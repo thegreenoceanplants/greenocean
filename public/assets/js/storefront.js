@@ -446,7 +446,7 @@ function viewCheckout(){
   const itemRows=DB.cart.map(l=>{const p=prod(l.id);return p?`<div class="checkout-item"><span class="checkout-item-img">${pic(p,'thumb')}</span><span class="checkout-item-copy"><b>${esc(p.name)}</b><small>${esc(p.sub||'Nursery fresh')}</small><span>Qty ${l.qty}</span></span><b>${money(p.price*l.qty)}</b></div>`:''}).join('');
   return header()+`<main class="checkout-page"><div class="wrap checkout-flow">
     <div class="checkout-topline"><a href="#/cart" class="checkout-back-link">${ic('back',15)} Back to basket</a><span>${ic('lock',13)} Secure checkout</span></div>
-    ${DB.session?'':`<div class="checkout-guest-note">${ic('user',15)}<span>Checking out as a guest — no account needed. Already have one? <a href="#/login">Sign in</a> for faster checkout and order history.</span></div>`}
+    ${DB.session?'':`<div class="checkout-guest-note">${ic('user',15)}<span>Checking out as a guest — no account needed. After your order we will email you a free account so your orders are never lost. Already have one? <a href="#/login">Sign in</a> for faster checkout and order history.</span></div>`}
     <div class="checkout-progress" aria-label="Checkout progress">
       ${[['1','Basket','cart'],['2','Address','pin'],['3','Order summary','doc'],['4','Payment','wallet']].map((x,i)=>`<div class="checkout-step ${CO_STEP===i+1?'active':''} ${CO_STEP>i+1?'done':''}" data-co-step="${i+1}"><span class="checkout-step-dot">${CO_STEP>i+1?ic('check',13):x[0]}</span><span><b>${x[1]}</b><small>${i===0?'Review items':i===1?'Delivery details':i===2?'Coupon & total':'Choose payment'}</small></span></div>`).join('')}
     </div>
@@ -573,6 +573,7 @@ function placeOrder(f,server){
   if(server&&server.total!=null){ off=server.discount||0; ship=server.delivery||0; }
   DB.orders.unshift({id,name:d.name,phone:d.phone,email:d.email,address:d.address+', '+d.city+' '+d.pin,
     mailed:!!(server&&server.customerMailed),
+    accountCreated:!!(server&&server.accountCreated),accountLinked:!!(server&&server.accountLinked),
     items,total:server&&server.total!=null?server.total:sub-off+ship,pay:d.pay||'COD',status:'Processing',date:today(),note:d.note||'',coupon:c?c.code:'',
     via:DB.settings.orderMode==='whatsapp'?'WhatsApp':'Website'});
   let cust=DB.customers.find(x=>x.email===d.email);
@@ -623,6 +624,10 @@ function viewThanks(id){
     <div style="text-align:left">${o.items.map(i=>`<div class="sumrow"><span>${esc(i.name)} × ${i.qty}</span><b>${money(i.price*i.qty)}</b></div>`).join('')}
       <div class="sumrow total"><span>Total (${esc(o.pay)})</span><span>${money(o.total)}</span></div>
       <p style="font-size:13px;color:var(--muted);margin-top:10px">${ic('pin',14)} ${esc(o.address)}</p></div>
+    ${o.accountCreated?`<div style="background:#EFF6F1;border:1px solid #CFE3D6;border-radius:10px;padding:14px 16px;margin-top:14px;text-align:left">
+      <p style="font-size:14px;line-height:1.65;margin:0"><b>Your account is ready 🌿</b> We have created a Green Ocean account for <b>${esc(o.email)}</b> and sent your password to that email. Sign in any time to see your orders — even if you forget the order ID. Please change the password after your first sign-in.</p>
+      <p style="margin:10px 0 0"><a class="btn btn-primary btn-sq" href="#/login">Sign in</a></p></div>`
+    :o.accountLinked?`<p style="font-size:13.5px;color:var(--muted);margin-top:14px;line-height:1.65">This order is saved to your Green Ocean account — <a href="#/login" style="color:#14532d;font-weight:700">sign in</a> any time to see all your orders.</p>`:''}
     <p style="font-size:13px;color:var(--muted);margin-top:14px">Save your order ID <b>${esc(o.id)}</b> — with it and your mobile number you can track this order any time, no login needed.</p>
     <div style="display:flex;gap:10px;justify-content:center;margin-top:14px;flex-wrap:wrap">
       <a class="btn btn-primary btn-sq" href="${orderConfirmWhatsAppLink(o)}" target="_blank" rel="noopener">${ic('whatsapp',15)} Confirm on WhatsApp</a>

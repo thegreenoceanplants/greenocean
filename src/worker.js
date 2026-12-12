@@ -9,7 +9,10 @@
  * Secrets (Cloudflare → Worker → Settings → Variables and Secrets):
  *   ADMIN_PASSWORD         required to change anything from the admin panel
  *   BREVO_API_KEY          optional — sends thank-you emails/newsletters to customers
- *   SUPABASE_SERVICE_ROLE_KEY optional — enables Admin listing/block/unblock/delete of Supabase Auth users
+ *   SUPABASE_SERVICE_ROLE_KEY optional — enables Admin listing/block/unblock/delete of Supabase Auth
+ *                          users, and guest-order auto-account (a guest order creates a Supabase
+ *                          account for the customer's email and emails them a random password;
+ *                          needs BREVO_API_KEY too, otherwise the step is skipped quietly)
  *   TURNSTILE_SECRET_KEY   optional — when set, COD checkout must pass Turnstile; until then COD
  *                          orders are flagged "pending confirmation" for the owner to verify
  *   RAZORPAY_WEBHOOK_SECRET optional — enables POST /api/webhooks/razorpay (order recovery)
@@ -69,6 +72,91 @@ async function rememberRegisteredAccount(env, user) {
   const old = (await env.DATA.get(key, "json")) || {};
   const account = { ...old, id: user.id, email: user.email, name: user.name || old.name || "", phone: user.phone || old.phone || "", provider: user.provider || old.provider || "email", registered: true, firstSeenAt: old.firstSeenAt || now, lastSeenAt: now };
   await env.DATA.put(key, JSON.stringify(account)); return account;
+}
+
+/* ---------- guest-order auto-account ----------
+   A guest order creates a Supabase account for the customer's email so the
+   order is never "lost": they can sign in later and see every order, even
+   if they forget the order ID. The random password is returned ONLY to the
+   caller for the confirmation email — it is never stored, logged, or put in
+   any API response. Without SUPABASE_SERVICE_ROLE_KEY (or without
+   BREVO_API_KEY to deliver the password) the step is skipped quietly and
+   the order still goes through exactly as before. */
+function strongPassword(len = 16) {
+  const sets = ["ABCDEFGHJKMNPQRSTUVWXYZ", "abcdefghjkmnpqrstuvwxyz", "23456789", "!@#$%*?"];
+  const all = sets.join("");
+  const pick = (set) => { const b = new Uint8Array(1); crypto.getRandomValues(b); return set[b[0] % set.length]; };
+  const chars = sets.map(pick); // one of each kind, guaranteed
+  while (chars.length < len) chars.push(pick(all));
+  for (let i = chars.length - 1; i > 0; i--) { const b = new Uint8Array(1); crypto.getRandomValues(b); const j = b[0] % (i + 1); [chars[i], chars[j]] = [chars[j], chars[i]]; }
+  return chars.join("");
+}
+async function supabaseFindUserByEmail(env, email) {
+  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  const headers = { apikey: key, authorization: `Bearer ${key}` };
+  for (let page = 1; page <= 10; page++) {
+    const r = await fetch(`${SUPABASE_URL}/auth/v1/admin/users?page=${page}&per_page=200`, { headers });
+    if (!r.ok) return { error: true };
+    const data = await r.json();
+    const users = Array.isArray(data) ? data : (Array.isArray(data.users) ? data.users : []);
+    const hit = users.find((u) => String(u.email || "").trim().toLowerCase() === email);
+    if (hit) return { user: hit };
+    if (users.length < 200) break;
+  }
+  return { user: null };
+}
+async function ensureGuestAccount(env, { email, name, phone, address }) {
+  email = String(email || "").trim().toLowerCase();
+  if (!RULES.email(email)) return { state: "skipped", reason: "bad-email" };
+  if (!env.SUPABASE_SERVICE_ROLE_KEY) return { state: "skipped", reason: "no-service-key" };
+  if (!env.BREVO_API_KEY) return { state: "skipped", reason: "no-brevo-key" }; // password could never reach the customer
+  try {
+    const marker = "autoacct:" + email;
+    const known = await env.DATA.get("account:" + email, "json");
+    if (known && known.registered) return { state: "existing", userId: String(known.id || "") };
+    if (await env.DATA.get(marker)) return { state: "existing", userId: "" };
+    const found = await supabaseFindUserByEmail(env, email);
+    if (found.error) return { state: "failed", reason: "supabase-unreachable" };
+    if (found.user) {
+      const meta = found.user.user_metadata || {};
+      await rememberRegisteredAccount(env, { id: String(found.user.id), email,
+        name: String(meta.name || meta.full_name || name || ""), phone: String(meta.phone || phone || ""),
+        provider: String((found.user.app_metadata && found.user.app_metadata.provider) || "email") });
+      await env.DATA.put(marker, "1");
+      return { state: "existing", userId: String(found.user.id) };
+    }
+    const password = strongPassword();
+    const key = env.SUPABASE_SERVICE_ROLE_KEY;
+    const r = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
+      method: "POST",
+      headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify({ email, password, email_confirm: true,
+        user_metadata: { name: String(name || "").slice(0, 80), phone: String(phone || "").replace(/[^0-9]/g, "").slice(-10), auto_created: true } }),
+    });
+    if (!r.ok) {
+      const txt = await r.text().catch(() => "");
+      if (r.status === 422 || /already|exists|registered/i.test(txt)) {
+        await env.DATA.put(marker, "1");
+        return { state: "existing", userId: "" };
+      }
+      return { state: "failed", reason: "create-failed-" + r.status };
+    }
+    const user = await r.json();
+    const userId = String(user && user.id || "");
+    // Profile row so the account page shows name/phone/address right away.
+    // Best effort only — the account works without it.
+    try {
+      await fetch(`${SUPABASE_URL}/rest/v1/profiles`, {
+        method: "POST",
+        headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json", prefer: "resolution=merge-duplicates" },
+        body: JSON.stringify({ id: userId, name: String(name || "").slice(0, 80), email,
+          phone: String(phone || "").replace(/[^0-9]/g, "").slice(-10), address: String(address || "").slice(0, 300) }),
+      });
+    } catch (e) {}
+    await rememberRegisteredAccount(env, { id: userId, email, name, phone, provider: "email" });
+    await env.DATA.put(marker, "1");
+    return { state: "created", userId, password };
+  } catch (e) { return { state: "failed", reason: "exception" }; }
 }
 
 async function readJSON(req, limit = 200000) {
@@ -909,6 +997,29 @@ async function api(req, env, url, ctx, internal = false) {
       text: lowStockNow.map((p) => `${p.name}: ${p.stock} left`).join("\n"),
       html: shell("Low stock alert", `<p style="font-size:15px;line-height:1.6">These items just dropped to ${LOW_STOCK_AT} or fewer after order ${id}:</p><table style="width:100%;font-size:14px">${lowStockNow.map((p) => row(p.name, p.stock + " left")).join("")}</table><p style="font-size:14px;color:#6B7A72;margin-top:14px">Update stock from Admin → Inventory once you've restocked.</p>`, env),
     }).catch(() => {}));
+    /* Guest order → auto-account (see ensureGuestAccount). Runs after the
+       order is safely saved and can never fail the order. The password, when
+       a new account was created, goes only into the customer email below. */
+    let autoAccount = { state: accountRegistered ? "signed-in" : "skipped" };
+    if (!accountRegistered) {
+      autoAccount = await ensureGuestAccount(env, { email: order.email, name: order.name, phone: order.phone, address: order.address });
+      if (autoAccount.state === "created" || autoAccount.state === "existing") {
+        order.accountRegistered = true;
+        if (autoAccount.userId) order.accountId = autoAccount.userId;
+        try { await env.DATA.put(orderKey, JSON.stringify(order)); } catch (e) {}
+      }
+    }
+    const accountSection = autoAccount.state === "created"
+      ? `<div style="background:#EFF6F1;border:1px solid #CFE3D6;border-radius:10px;padding:16px;margin:16px 0">
+          <p style="font-size:15px;line-height:1.6;margin:0 0 8px"><b>Your Green Ocean account is ready 🌿</b></p>
+          <p style="font-size:14px;line-height:1.65;margin:0 0 8px">We have created an account for you so this order is never lost — sign in any time to see your orders and track delivery, even if you forget the order ID.</p>
+          <table style="width:100%;font-size:14px">${row("Sign-in email", order.email)}${row("Password", autoAccount.password)}</table>
+          <p style="font-size:14px;line-height:1.65;margin:8px 0 0">Please change this password after your first sign-in. We will never ask for your password on phone or WhatsApp.</p>
+          <p style="margin:12px 0 0"><a href="${url.origin}/#/login" style="display:inline-block;background:#0F4632;color:#fff;text-decoration:none;padding:10px 14px;border-radius:8px">Sign in to see your order</a>
+          <a href="${url.origin}/#/track?id=${encodeURIComponent(id)}" style="display:inline-block;margin-left:8px;color:#14532d;font-weight:700;text-decoration:none">Track this order</a></p></div>`
+      : autoAccount.state === "existing"
+      ? `<p style="font-size:14px;line-height:1.65;margin:14px 0">This order is saved to your Green Ocean account. <a href="${url.origin}/#/login" style="color:#14532d;font-weight:700;text-decoration:none">Sign in</a> any time to see your orders and track delivery — or <a href="${url.origin}/#/track?id=${encodeURIComponent(id)}" style="color:#14532d;font-weight:700;text-decoration:none">track this order</a> without signing in.</p>`
+      : "";
     const lines = items.map((i) => `<tr><td style="padding:6px 0">${esc(i.name)} × ${i.qty}</td><td style="padding:6px 0;text-align:right">${inr(i.price * i.qty)}</td></tr>`).join("");
     const table = `<table style="width:100%;border-collapse:collapse;font-size:14px">${lines}
       <tr><td style="padding:6px 0;color:#6B7A72">Delivery</td><td style="text-align:right">${ship ? inr(ship) : "Free"}</td></tr>
@@ -921,9 +1032,11 @@ async function api(req, env, url, ctx, internal = false) {
         html: shell(`New order ${id}`, `<table style="width:100%;font-size:14px">${row("Customer", order.name)}${row("Mobile", order.phone)}${row("Email", order.email)}${row("Address", order.address)}${row("Payment", order.pay)}${row("Came via", order.via)}${order.note ? row("Gift note", order.note) : ""}</table><hr style="border:0;border-top:1px solid #E2E7E3;margin:14px 0">${table}`, env),
       }),
       mailCustomer(env, { to: order.email, name: order.name, subject: `Thank you, ${order.name.split(" ")[0]}! Your Green Ocean order ${id} is received 🌿`,
-        html: shell(`Thank you, ${order.name.split(" ")[0]}! 🌿`, `<p style="font-size:15px;line-height:1.6">We have received your order and our nursery team is already picking the healthiest plants for you. Your payment method is <b>${esc(order.pay)}</b>. We will contact you on <b>${esc(order.phone)}</b> only if we need to confirm a delivery detail.</p>${table}<p style="margin:14px 0"><a href="${url.origin}/invoice/${encodeURIComponent(id)}?email=${encodeURIComponent(order.email)}&phone=${encodeURIComponent(order.phone.slice(-4))}" style="color:#14532d;font-weight:700;text-decoration:none">📄 Download your invoice</a></p><p style="font-size:14px;color:#6B7A72;margin-top:14px">Delivering to: ${esc(order.address)}</p><p style="font-size:14px;line-height:1.6">Questions? Just reply to this email.<br>— Team Green Ocean</p>`, env) }),
+        html: shell(`Thank you, ${order.name.split(" ")[0]}! 🌿`, `<p style="font-size:15px;line-height:1.6">We have received your order and our nursery team is already picking the healthiest plants for you. Your payment method is <b>${esc(order.pay)}</b>. We will contact you on <b>${esc(order.phone)}</b> only if we need to confirm a delivery detail.</p>${table}<p style="margin:14px 0"><a href="${url.origin}/invoice/${encodeURIComponent(id)}?email=${encodeURIComponent(order.email)}&phone=${encodeURIComponent(order.phone.slice(-4))}" style="color:#14532d;font-weight:700;text-decoration:none">📄 Download your invoice</a></p><p style="font-size:14px;color:#6B7A72;margin-top:14px">Delivering to: ${esc(order.address)}</p>${accountSection}<p style="font-size:14px;line-height:1.6">Questions? Just reply to this email.<br>— Team Green Ocean</p>`, env) }),
     ]);
-    return json({ ok: true, id, total: order.total, subtotal: sub, discount: off, delivery: ship, coupon, ownerMailed: ownerMail.sent, customerMailed: custMail.sent });
+    // Only flags go back to the browser — never the password.
+    return json({ ok: true, id, total: order.total, subtotal: sub, discount: off, delivery: ship, coupon, ownerMailed: ownerMail.sent, customerMailed: custMail.sent,
+      accountCreated: autoAccount.state === "created", accountLinked: autoAccount.state === "existing" });
   }
 
 
@@ -1196,6 +1309,50 @@ async function api(req, env, url, ctx, internal = false) {
     if (p === "/api/admin/auth-users" && m === "GET") {
       const result = await supabaseAdminUsers(env);
       return result.ok ? json({ ok: true, users: result.users }) : bad(result.error, result.status || 500);
+    }
+    /* Admin password reset: a fresh random password is set server-side and
+       emailed ONLY to the customer. The admin never sees it — the response
+       carries no password, and nothing is stored or logged. The email
+       address comes from Supabase, never from the request body. */
+    if (p === "/api/admin/customers/reset-password" && m === "POST") {
+      if (await limited(env, req, "adminreset", 10, 3600)) return bad("Too many password resets. Please wait a while and try again.", 429);
+      const body = await readJSON(req).catch(() => ({}));
+      const uid = String(body.id || "").trim();
+      if (!/^[A-Za-z0-9-]{20,80}$/.test(uid)) return bad("A valid Supabase user id is required.");
+      if (!env.SUPABASE_SERVICE_ROLE_KEY) return bad("Add SUPABASE_SERVICE_ROLE_KEY as a Worker secret to reset customer passwords.", 503);
+      if (!env.BREVO_API_KEY) return bad("Add BREVO_API_KEY as a Worker secret first — the new password is emailed to the customer, so it cannot be reset without email.", 503);
+      if (await limitedKey(env, "rl:adminreset:" + uid, 3, 3600)) return bad("This customer's password was already reset recently. Please wait before resetting again.", 429);
+      const key = env.SUPABASE_SERVICE_ROLE_KEY;
+      const headers = { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json" };
+      let custEmail = "", custName = "";
+      try {
+        const gr = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(uid)}`, { headers });
+        if (!gr.ok) return bad("Could not find that customer account.", 404);
+        const gu = await gr.json();
+        custEmail = String(gu.email || "").trim().toLowerCase();
+        custName = String((gu.user_metadata && (gu.user_metadata.name || gu.user_metadata.full_name)) || custEmail.split("@")[0] || "Customer").slice(0, 80);
+      } catch (e) { return bad("Could not reach Supabase Auth.", 502); }
+      if (!RULES.email(custEmail)) return bad("That account has no valid email address.", 400);
+      const password = strongPassword();
+      try {
+        const ur = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(uid)}`,
+          { method: "PUT", headers, body: JSON.stringify({ password }) });
+        if (!ur.ok) return bad("Could not reset that customer's password.", 502);
+      } catch (e) { return bad("Could not reach Supabase Auth.", 502); }
+      const mail = {
+        to: custEmail, name: custName,
+        subject: "Your Green Ocean password has been reset 🌿",
+        html: shell("Your password has been reset", `<p style="font-size:15px;line-height:1.65">Hello ${esc(custName.split(" ")[0])}, as requested, we have reset the password for your Green Ocean account.</p>
+          <table style="width:100%;font-size:14px">${row("Sign-in email", custEmail)}${row("New password", password)}</table>
+          <p style="font-size:14px;line-height:1.65;margin:10px 0 0">Please sign in and change this password right away from your account page. If you did not ask for this reset, please contact us immediately. We will never ask for your password on phone or WhatsApp.</p>
+          <p style="margin:14px 0 0"><a href="${url.origin}/#/login" style="display:inline-block;background:#0F4632;color:#fff;text-decoration:none;padding:10px 14px;border-radius:8px">Sign in to Green Ocean</a></p>`, env),
+      };
+      let sent = await mailCustomer(env, mail);
+      if (!sent.sent) sent = await mailCustomer(env, mail); // one retry — the password is already changed
+      const at = new Date().toISOString();
+      await env.DATA.put(`adminlog:${at}:${crypto.randomUUID()}`, JSON.stringify({ at, action: "auth-reset-password", userId: uid, email: custEmail, actor: "admin", emailed: !!sent.sent }));
+      if (!sent.sent) return bad("The password was reset but the email could not be sent. Ask the customer to use “Forgot password?” on the sign-in page.", 502);
+      return json({ ok: true, action: "reset-password", emailed: true });
     }
     if (["block","unblock","delete"].some(a => p === `/api/admin/customers/${a}`) && m === "POST") {
       const action = p.split("/").pop(); const body = await readJSON(req).catch(() => ({}));
