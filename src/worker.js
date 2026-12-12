@@ -315,7 +315,31 @@ function randomCode(len = 8) {
   const bytes = new Uint8Array(len); crypto.getRandomValues(bytes);
   return [...bytes].map((b) => alphabet[b % alphabet.length]).join("");
 }
-const newOrderId = () => "GO" + todayIST().slice(2).replace(/-/g, "") + "-" + randomCode(8);
+/* Order ID: GO + financial-year start year (Apr–Mar, IST) + 6 random digits,
+   e.g. GO2026482917 for any order from 1 Apr 2026 to 31 Mar 2027. The owner
+   reads the financial year straight off the ID for sales tracking. Tracking
+   also requires the checkout mobile number and is rate-limited, so the
+   6-digit random part cannot be brute-forced. Old GO<date>-<code> ids keep
+   working: every lookup is by exact id. */
+const fyStartYearIST = () => { const t = todayIST(); const y = +t.slice(0, 4), m = +t.slice(5, 7); return m >= 4 ? y : y - 1; };
+function randomDigits(len = 6) {
+  let out = "";
+  while (out.length < len) {
+    const bytes = new Uint8Array(len - out.length); crypto.getRandomValues(bytes);
+    for (const b of bytes) { if (b < 250 && out.length < len) out += String(b % 10); } // rejection sampling: no modulo bias
+  }
+  return out;
+}
+const newOrderId = () => "GO" + fyStartYearIST() + randomDigits(6);
+/* Uniqueness is checked against the orderid: index; on a collision a fresh
+   random id is drawn. 1,000,000 ids per financial year, so retries stay rare. */
+async function uniqueOrderId(env) {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const id = newOrderId();
+    if (!(await env.DATA.get("orderid:" + id))) return id;
+  }
+  throw new Error("Could not allocate a unique order id");
+}
 
 /* Admin-content URL hygiene: a stored javascript:/data:text link or image must never reach a browser. */
 const LINK_KEYS = new Set(["link", "href", "url", "primaryLink", "secondaryLink", "instagram", "facebook", "youtube", "trackingUrl", "domain"]);
@@ -954,7 +978,7 @@ async function api(req, env, url, ctx, internal = false) {
     if (paymentInfo && paymentInfo.amountPaid < computedTotal - 1) return await failOrder(`The order total is ${inr(computedTotal)} but ${inr(paymentInfo.amountPaid)} was paid.`);
     const total = computedTotal;
     const overpaid = !!paymentInfo && paymentInfo.amountPaid > computedTotal + 1;
-    const id = newOrderId(); // long random suffix: order ids must not be guessable
+    const id = await uniqueOrderId(env); // GO + FY year + 6 random digits, uniqueness-checked
     const createdAt = new Date().toISOString();
     const verifiedUser = await supabaseUserFromRequest(req);
     const orderEmail = String(d.email).trim().toLowerCase();
