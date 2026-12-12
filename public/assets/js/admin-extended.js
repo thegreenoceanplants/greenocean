@@ -160,7 +160,7 @@ function mergeAuthCustomers(){
   DB.customers.sort((a,b)=>(b.spent||0)-(a.spent||0));
 }
 const _baseLoadInbox=loadInbox;
-loadInbox=async function(force){await _baseLoadInbox(force);if(!API.on||!API.key||!DB.admin)return;const now=Date.now();if(force||now-API.authAt>60000){API.authAt=now;try{const r=await API.call('/api/admin/auth-users',{admin:true,timeout:20000});if(r.ok){API.authUsers=r.users||[];API.authAdminAvailable=true;API.authAdminNote='';mergeAuthCustomers();}else{API.authAdminAvailable=false;API.authAdminNote=r.error||'Supabase Auth admin access is not configured.';}}catch(e){API.authAdminAvailable=false;API.authAdminNote='Could not load Supabase Auth users.';}}if(API.authUsers&&API.authUsers.length)mergeAuthCustomers();if(force||now-API.newsAt>30000){API.newsAt=now;try{const n=await API.call('/api/admin/newsletter',{admin:true,timeout:15000});if(n.ok){API.newsletterDraft=n.draft||{subject:'',body:''};API.newsletterCampaigns=n.campaigns||[];}}catch(e){}}save();if(appPath().startsWith('/csboss/customers')||appPath().startsWith('/csboss/newsletter'))softRepaint();};
+loadInbox=async function(force){await _baseLoadInbox(force);if(!API.on||!API.key||!DB.admin)return;const now=Date.now();if(force||now-API.authAt>60000){API.authAt=now;try{const r=await API.call('/api/admin/auth-users',{admin:true,timeout:20000});if(r.ok){API.authUsers=r.users||[];API.authAdminAvailable=true;API.authAdminNote='';mergeAuthCustomers();}else{API.authAdminAvailable=false;API.authAdminNote=r.error||'Supabase Auth admin access is not configured.';}}catch(e){API.authAdminAvailable=false;API.authAdminNote='Could not load Supabase Auth users.';}}if(API.authUsers&&API.authUsers.length)mergeAuthCustomers();if(force||now-API.newsAt>30000){API.newsAt=now;try{const n=await API.call('/api/admin/newsletter',{admin:true,timeout:15000});if(n.ok){API.newsletterDraft=n.draft||{subject:'',body:''};API.newsletterCampaigns=n.campaigns||[];}}catch(e){}}save();if(appPath().startsWith('/csboss/customers')||appPath().startsWith('/csboss/newsletter'))softRepaint();if(appPath().startsWith('/csboss/loyalty'))loadLoyalty(false);};
 
 function admCustomers(){
   const visible=DB.customers||[],registered=visible.filter(c=>c.registered||(DB.registeredEmails||[]).includes((c.email||'').toLowerCase())).length,blocked=visible.filter(c=>c.blocked).length,repeat=visible.filter(c=>(+c.orders||0)>1).length,spend=visible.reduce((n,c)=>n+(+c.spent||0),0);
@@ -185,4 +185,181 @@ document.addEventListener('click',e=>{
   e.preventDefault();e.stopImmediatePropagation();const alternatives=DB.categories.filter(x=>x.id!==c.id);if(!alternatives.length){toast('Add another category before deleting this one, because products still use it.',true);return;}
   openModal('Delete category safely',`<p style="margin:0 0 12px;color:var(--muted)"><b>${esc(c.name)}</b> is used by ${used.length} product${used.length===1?'':'s'}. Choose where those products should move before deleting the category.</p><div class="field"><label>Move products to</label><select class="inp" id="catReassign">${alternatives.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></div>`,`<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-danger btn-sq" id="catDeleteSafe">Reassign & delete</button>`);
   $('#catDeleteSafe').onclick=()=>{const to=$('#catReassign').value;DB.products.forEach(p=>{if(p.cat===c.id)p.cat=to;});DB.categories=DB.categories.filter(x=>x.id!==c.id);save();closeLayer();paint();toast('Products reassigned and category deleted');};
+},true);
+
+/* ================= LOYALTY & REWARDS (admin) =================
+   Settings + every customer's stamps/rewards. The real gift item is shown
+   ONLY here (and in the admin order view) so packing is never wrong; the
+   customer only ever sees "Surprise gift". Data comes from the Worker
+   (/api/admin/loyalty, admin-guarded) — nothing loyalty-related is kept in
+   the published store or in this browser's saved DB. */
+API.loyalty=API.loyalty||null; API.loyaltyAt=API.loyaltyAt||0; API.loyaltyErr=API.loyaltyErr||'';
+async function loadLoyalty(force){
+  if(!API.on||!API.key||!DB.admin)return;
+  if(!force&&Date.now()-API.loyaltyAt<15000)return;
+  API.loyaltyAt=Date.now();
+  const r=await API.call('/api/admin/loyalty',{admin:true,timeout:20000});
+  if(r.ok){API.loyalty=r;API.loyaltyErr='';}
+  else{API.loyaltyErr=r.error||'Could not load loyalty data.';if(r.status===401){adminSignOut();toast('Please sign in to the admin panel again',true);return;}}
+  if(appPath().startsWith('/csboss/loyalty'))softRepaint(true);
+}
+function loyaltyRewardPill(r){
+  if(r.status==='ready')return '<span class="pill green">Ready to use</span>';
+  if(r.status==='used')return `<span class="pill blue">Used · order ${esc(r.usedOrderId||'')}</span>`;
+  return '<span class="pill grey">Withdrawn</span>';
+}
+function admLoyalty(){
+  const L=API.loyalty;
+  if(!API.on)return adminShell('loyalty',`<div class="panel empty">${ic('gift',28)}<h3>Loyalty works on the live website</h3><p>Stamps and rewards are kept on the server, so open the live admin panel to manage them.</p></div>`,'Loyalty & Rewards','Stamps, surprise-gift reward and customer cards.');
+  if(!L)return adminShell('loyalty',`<div class="panel empty">${ic('gift',28)}<h3>${API.loyaltyErr?esc(API.loyaltyErr):'Loading loyalty…'}</h3><p>One moment please.</p></div>`,'Loyalty & Rewards','Stamps, surprise-gift reward and customer cards.');
+  const st=L.settings||{stampsPerReward:5,rewardProductId:''}, rp=L.rewardProduct, t=L.totals||{};
+  const productOptions=`<option value="">— Not set yet (rewards cannot be claimed) —</option>`+(DB.products||[]).map(p=>
+    `<option value="${esc(p.id)}" ${String(st.rewardProductId)===String(p.id)?'selected':''}>${esc(p.name)} · ${money(p.price)} · stock ${+p.stock||0}${p.active===false?' · hidden from shop':''}</option>`).join('');
+  const settingsPanel=`<div class="panel" style="margin-bottom:14px"><div class="card-h"><h3>Reward settings</h3>
+    ${rp?`<span class="pill green">Gift: ${esc(rp.name)} · stock ${rp.stock}</span>`:'<span class="pill amber">Gift item not set</span>'}</div>
+    <form data-act="loyaltySettings">
+      <div class="row2">
+        <div class="field"><label>Stamps needed for one reward</label>
+          <input class="inp" type="number" name="stampsPerReward" min="1" max="50" step="1" value="${+st.stampsPerReward||5}">
+          <small class="hint">One stamp per completed order (online = paid, COD = delivered). Default 5.</small></div>
+        <div class="field"><label>Free surprise gift item</label>
+          <select class="inp" name="rewardProductId">${productOptions}</select>
+          <small class="hint">This exact product goes free with the customer's order. The customer is never told its name — they only see “Surprise gift”. You can change it any time; rewards already earned stay valid.</small></div>
+      </div>
+      ${rp&&rp.stock<3?`<p style="margin:0 0 10px;color:var(--red);font-size:12.5px"><b>Gift stock is low (${rp.stock} left).</b> Restock it, or customers with a ready reward will not be able to claim until it is back.</p>`:''}
+      ${!rp?`<p style="margin:0 0 10px;color:#8A6D1A;font-size:12.5px"><b>Set the gift item to switch rewards on.</b> Stamps are already being collected; customers just cannot claim until an item is chosen. Tip: a product hidden from the shop also works as the gift.</p>`:''}
+      <button class="btn btn-primary btn-sq" type="submit">Save loyalty settings</button>
+    </form></div>`;
+  const stats=`<div class="customer-summary">
+    <div class="admin-mini-stat"><span class="msi">${ic('users',16)}</span><span><small>Customers with stamps</small><b>${t.customers||0}</b></span></div>
+    <div class="admin-mini-stat"><span class="msi">${ic('star',16)}</span><span><small>Stamps on cards</small><b>${t.stampsOnCards||0}</b></span></div>
+    <div class="admin-mini-stat"><span class="msi">${ic('gift',16)}</span><span><small>Rewards ready</small><b>${t.rewardsReady||0}</b></span></div>
+    <div class="admin-mini-stat"><span class="msi">${ic('check',16)}</span><span><small>Rewards used</small><b>${t.rewardsUsed||0}</b></span></div></div>`;
+  const rows=(L.customers||[]).map(c=>{
+    const rewards=(c.rewards||[]).map(r=>`<div style="margin:2px 0">${loyaltyRewardPill(r)}${r.status==='used'&&r.itemName?` <small>packed: <b>${esc(r.itemName)}</b></small>`:''}${r.flag?`<div style="color:var(--red);font-size:11px;line-height:1.45;max-width:340px">⚠️ ${esc(r.flag)}</div>`:''}</div>`).join('');
+    const log=(c.log||[]).slice(0,6).map(x=>`<div style="font-size:11px;color:var(--muted);line-height:1.5">${esc(String(x.at||'').slice(0,10))} · ${x.delta>0?'+':''}${x.delta||0} · ${esc(x.reason||x.type||'')}${x.orderId?' · '+esc(x.orderId):''} (${esc(x.actor||'system')})</div>`).join('');
+    return `<tr><td><b>${esc(c.name||'Customer')}</b><br><small style="color:var(--muted)">${esc(c.email)}</small></td>
+      <td><b>${c.stamps}</b> / ${c.stampsPerReward}<br><small style="color:var(--muted)">${c.totalStampsEarned} earned in total</small></td>
+      <td>${rewards||'<small style="color:var(--muted)">No reward yet</small>'}</td>
+      <td>${log||'<small style="color:var(--muted)">—</small>'}</td>
+      <td><button class="btn btn-sm btn-line btn-sq" data-loyalty-adjust="${esc(c.email)}" data-loyalty-name="${esc(c.name||'')}">Add / remove stamps</button></td></tr>`;
+  }).join('');
+  const table=`<div class="panel"><div class="card-h"><h3>Customer loyalty cards</h3>
+    <button class="btn btn-line btn-sq btn-sm" data-loyalty-adjust="" data-loyalty-name="">Adjust any customer by email</button></div>
+    <div class="scroll-x"><table class="tbl"><thead><tr><th>Customer</th><th>Stamps</th><th>Rewards (real item — admin only)</th><th>Recent activity</th><th></th></tr></thead>
+    <tbody>${rows||'<tr><td colspan="5"><div class="empty">No stamps yet. The first completed order will start a card here.</div></td></tr>'}</tbody></table></div>
+    <p style="margin:12px 0 0;color:var(--adm-muted);font-size:10.5px">Cancelling or refunding an order takes its stamp back automatically; if that stamp had unlocked an unused reward, the reward is withdrawn and the other stamps return to the card. If the gift already went out, the reward is flagged above instead. Manual changes always need a reason and stay on the record. Customers get an email when a stamp lands and when a reward unlocks — the gift item is never named in it.</p></div>`;
+  return adminShell('loyalty',settingsPanel+stats+table,'Loyalty & Rewards',
+    `${t.customers||0} customers · ${t.rewardsReady||0} rewards ready · gift: ${rp?rp.name:'not set'}`);
+}
+function loyaltyAdjustModal(email,name){
+  openModal('Add / remove stamps',`<form id="loyAdjForm" novalidate>
+    <div class="field"><label>Customer email</label><input class="inp" name="email" type="email" value="${esc(email||'')}" placeholder="customer@example.com" ${email?'readonly':''}></div>
+    ${name?`<p style="margin:-4px 0 10px;color:var(--muted);font-size:12.5px">${esc(name)}</p>`:''}
+    <div class="field"><label>Stamps to add (+) or remove (−)</label><input class="inp" name="delta" type="number" step="1" min="-50" max="50" value="1"></div>
+    <div class="field"><label>Reason (stays on the record)</label><input class="inp" name="reason" placeholder="e.g. Offline order delivered / correction"></div>
+    <p class="fulfill-note">Adding stamps can unlock a reward, and the customer gets the usual stamp/reward email. Removing stamps never touches a gift that already went out.</p></form>`,
+    `<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="loyAdjSave">Save stamps</button>`);
+  $('#loyAdjSave').onclick=async()=>{
+    const d=Object.fromEntries(new FormData($('#loyAdjForm')).entries());
+    const btn=$('#loyAdjSave'),label=btn.textContent;btn.disabled=true;btn.textContent='Saving…';
+    const r=await API.call('/api/admin/loyalty/adjust',{method:'POST',admin:true,body:{email:d.email,delta:+d.delta,reason:d.reason},timeout:20000});
+    btn.disabled=false;btn.textContent=label;
+    if(!r.ok){toast(r.error,true);return;}
+    closeLayer();
+    toast(r.rewardsUnlocked?`Stamps saved — reward unlocked for ${d.email}`:`Stamps saved for ${d.email} (${r.applied>0?'+':''}${r.applied})`);
+    await loadLoyalty(true);
+  };
+}
+document.addEventListener('submit',async e=>{
+  const f=e.target; if(!f||f.dataset.act!=='loyaltySettings')return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const d=Object.fromEntries(new FormData(f).entries());
+  const btn=f.querySelector('button[type="submit"]'),label=btn?btn.textContent:'';
+  if(btn){btn.disabled=true;btn.textContent='Saving…';}
+  const r=await API.call('/api/admin/loyalty/settings',{method:'PUT',admin:true,
+    body:{stampsPerReward:+d.stampsPerReward,rewardProductId:d.rewardProductId},timeout:30000});
+  if(btn){btn.disabled=false;btn.textContent=label;}
+  if(!r.ok){toast(r.error,true);return;}
+  toast(r.unlocked?`Loyalty settings saved — ${r.unlocked} reward(s) unlocked and emailed`:'Loyalty settings saved');
+  await loadLoyalty(true);
+},true);
+document.addEventListener('click',e=>{
+  const t=e.target.closest&&e.target.closest('[data-loyalty-adjust]'); if(!t)return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  loyaltyAdjustModal(t.dataset.loyaltyAdjust||'',t.dataset.loyaltyName||'');
+},true);
+
+/* ================= AUTO REFUND (admin actions) =================
+   Refund now / Retry from the order view, and Cancel for a paid online
+   order opens a cancel + refund choice (full amount by default, admin may
+   reduce it or cancel without refunding). COD cancel keeps the old path.
+   The Worker re-checks the amount and makes repeats safe, so a double
+   click or a second tab cannot refund twice. */
+function cancelRefundModal(o){
+  const info=refundInfo(o);
+  openModal('Cancel order #'+o.id,`<p style="margin:0 0 12px;color:var(--muted);line-height:1.6">This order was paid online via <b>${esc(info.gateway)}</b> (${money(info.paid)} paid, ${money(info.remaining)} still refundable). Cancelling releases the reserved stock.</p>
+    <div class="field"><label>Refund amount to send back (₹)</label>
+      <input class="inp" id="cancelRefundAmount" type="number" min="1" step="0.01" max="${info.remaining}" value="${info.remaining}">
+      <small class="hint">Full remaining amount is filled in. Reduce it only if you are keeping part, e.g. the delivery charge.</small></div>
+    <div class="field"><label>Reason (optional)</label><input class="inp" id="cancelRefundReason" placeholder="e.g. Out of stock / customer asked to cancel"></div>
+    <p class="fulfill-note">The refund goes to the customer's original payment method and usually reaches within 5–7 working days. The customer is emailed automatically.</p>`,
+    `<button class="btn btn-line btn-sq" data-close="1">Close</button>
+     <button class="btn btn-line btn-sq" id="cancelNoRefund">Cancel without refund</button>
+     <button class="btn btn-danger btn-sq" id="cancelWithRefund">Cancel order &amp; refund</button>`);
+  $('#cancelNoRefund').onclick=()=>{
+    if(!confirm('Cancel order '+o.id+' WITHOUT refunding '+money(info.remaining)+'? You can still refund later from the order view.'))return;
+    closeLayer();
+    updateOrder(o,{status:'Cancelled',skipRefund:true}).then(ok=>{if(ok)toast('Order cancelled without refund');});
+  };
+  $('#cancelWithRefund').onclick=async()=>{
+    const amount=parseFloat($('#cancelRefundAmount').value);
+    const reason=$('#cancelRefundReason').value||'';
+    if(!(amount>0)){toast('Enter a refund amount greater than ₹0.',true);return;}
+    if(amount>info.remaining){toast('Only '+money(info.remaining)+' is still refundable on this order.',true);return;}
+    const btn=$('#cancelWithRefund'),label=btn.textContent;btn.disabled=true;btn.textContent='Cancelling & refunding…';
+    const ok=await updateOrder(o,{status:'Cancelled',refundAmount:amount,refundReason:reason});
+    btn.disabled=false;btn.textContent=label;
+    if(!ok)return;
+    closeLayer();
+    if(o._refundError)toast('Order cancelled, but the refund failed: '+o._refundError+' Open the order and press Retry refund.',true);
+    else toast('Order cancelled — refund of '+money(amount)+' started via '+info.gateway);
+  };
+}
+document.addEventListener('click',async e=>{
+  const t=e.target.closest&&e.target.closest('[data-refund-now],[data-refund-retry],[data-cancel-admin]');
+  if(!t)return;
+  if(t.dataset.cancelAdmin){
+    const o=DB.orders.find(x=>x.id===t.dataset.cancelAdmin);
+    if(!o)return;
+    const info=refundInfo(o);
+    if(!info.gateway||info.remaining<=0)return; /* COD / fully refunded: legacy cancel path */
+    e.preventDefault();e.stopImmediatePropagation();
+    cancelRefundModal(o);return;
+  }
+  e.preventDefault();e.stopImmediatePropagation();
+  const id=t.dataset.refundNow||t.dataset.refundRetry;
+  const o=DB.orders.find(x=>x.id===id);
+  if(!o)return;
+  if(!API.on){toast('Open the live store dashboard to send refunds.',true);return;}
+  let amount,reason='';
+  if(t.dataset.refundNow){
+    amount=parseFloat((document.getElementById('refundAmountInput')||{}).value);
+    reason=(document.getElementById('refundReasonInput')||{}).value||'';
+    if(!(amount>0)){toast('Enter a refund amount greater than ₹0.',true);return;}
+    if(!confirm('Send a refund of '+money(amount)+' for order '+id+' back to the customer\'s original payment method?'))return;
+  }else{
+    amount=parseFloat(t.dataset.amount);
+    if(!confirm('Retry the refund of '+money(amount)+' for order '+id+'? It first checks with the gateway, so the customer cannot be refunded twice.'))return;
+  }
+  const label=t.textContent;t.disabled=true;t.textContent='Sending refund…';
+  const r=await API.call('/api/admin/order/'+encodeURIComponent(id)+'/refund',
+    {method:'POST',admin:true,body:{amount,reason},timeout:30000});
+  t.disabled=false;t.textContent=label;
+  await loadInbox(true);
+  if(!r.ok){toast('Refund failed: '+r.error,true);orderView(id);return;}
+  toast(r.duplicate
+    ?'This refund was already started — no second refund was sent.'
+    :'Refund of '+money(r.refund.amount)+' started via '+r.refund.gateway+' — customer emailed');
+  orderView(id);
 },true);

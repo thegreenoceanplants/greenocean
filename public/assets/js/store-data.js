@@ -72,7 +72,7 @@ const SEED=()=>({
   {id:'pg5',title:'Contact',slug:'contact',active:true,body:'Nursery: Balihari, Dhanbad, Jharkhand 828116\nPhone: +91 97189 85034\nEmail: support@greenocean.co.in\n\nWe answer calls between 9am and 7pm, all days except Sunday.'}],
  subscribers:[],
  users:[],
- cart:[],wish:[],session:null,admin:false,counter:1001
+ cart:[],wish:[],wishOwner:'',wishDirty:false,wishMergePending:false,session:null,admin:false,counter:1001
 });
 
 let DB;
@@ -139,6 +139,14 @@ function load(){
   catch(e){DB=SEED();}
   if(!DB||!DB.products)DB=SEED();
   if(!DB.users)DB.users=[];
+  /* wishlist: DB.wish is this browser's copy. DB.wishOwner says whose it is
+     ('' = guest list, otherwise the signed-in account id it belongs to) and
+     DB.wishDirty marks account changes not yet saved to the server. */
+  if(!Array.isArray(DB.wish))DB.wish=[];
+  DB.wish=[...new Set(DB.wish.filter(x=>typeof x==='string'&&x))].slice(0,200);
+  if(typeof DB.wishOwner!=='string')DB.wishOwner='';
+  DB.wishDirty=!!DB.wishDirty&&!!DB.wishOwner;
+  DB.wishMergePending=!!DB.wishMergePending;
   /* scrub old demo credentials that may still sit in this browser */
   if(DB.settings&&DB.settings.adminPass===('admin'+'123'))DB.settings.adminPass='';
   DB.users=DB.users.filter(u=>u&&u.id!=='u_demo'&&!u.pass);
@@ -251,8 +259,16 @@ function setQty(id,q){
 }
 function toggleWish(id){
   if(DB.wish.includes(id)){DB.wish=DB.wish.filter(w=>w!==id);toast('Removed from wishlist');}
-  else{DB.wish.push(id);toast('Saved to wishlist');}
+  else{
+    if(DB.wish.length>=200){toast('Your wishlist is full (200 items)',true);return;}
+    DB.wish.push(id);toast('Saved to wishlist');
+  }
+  /* Signed in: the account list on the server is updated right away (see
+     WISH in supabase-auth.js). Offline/server down: wishDirty stays set and
+     the browser copy keeps working until the next successful sync. */
+  if(DB.session&&DB.session.id&&!DB.wishMergePending){DB.wishOwner=DB.session.id;DB.wishDirty=true;}
   save(); paint();
+  if(typeof WISH!=='undefined')WISH.push();
 }
 function stars(r){ const full=Math.round(r); let s=''; for(let i=0;i<5;i++)s+=`<i>${i<full?'★':'☆'}</i>`; return s; }
 function discount(p){ return p.mrp>p.price?Math.round((1-p.price/p.mrp)*100):0; }

@@ -34,7 +34,7 @@ const API={on:false,key:null,fullStore:false,storeMissing:false,lastPub:'',pubGe
     API.watch();
     if(DB.admin&&API.key)loadAdminStore();
     // API and Supabase initialise in parallel. Once the Worker is online, sync any already-active session too.
-    try{if(typeof sb!=='undefined'&&sb&&typeof SB!=='undefined'){const x=await sb.auth.getSession();const sess=x&&x.data&&x.data.session;if(sess)SB.syncAccount(sess);}}catch(e){}
+    try{if(typeof sb!=='undefined'&&sb&&typeof SB!=='undefined'){const x=await sb.auth.getSession();const sess=x&&x.data&&x.data.session;if(sess){SB.syncAccount(sess);if(typeof WISH!=='undefined')WISH.onLogin(sess);}}}catch(e){}
   },
   /* keep every open page in step with the admin panel, without a refresh */
   watch(){
@@ -167,7 +167,7 @@ function adminSignOut(){ DB.admin=false; API.key=null; API.fullStore=false;
   /* customer data must not stay in this browser after admin sign-out */
   DB.orders=[];DB.customers=[];DB.subscribers=[];DB.hiddenCustomers=[];
   DB.registeredEmails=[];DB.registeredAccounts=[];
-  API.messages=[];API.returns=[];API.pendingReviews=[];API.inventoryLogs=[];
+  API.messages=[];API.returns=[];API.pendingReviews=[];API.inventoryLogs=[];API.loyalty=null;API.loyaltyAt=0;
   save(); go('#/'); }
 function deriveCustomers(orders){
   const m=new Map();
@@ -194,7 +194,7 @@ async function loadInbox(force){
 }
 async function updateOrder(o,patch){
   if(!o)return false;const prev={...o};Object.assign(o,patch);save();paint();
-  if(API.on&&o._key){const r=await API.call('/api/admin/item/'+encodeURIComponent(o._key),{method:'PATCH',admin:true,body:patch});if(!r.ok){Object.keys(o).forEach(k=>delete o[k]);Object.assign(o,prev);save();paint();toast('Could not update the order: '+r.error,true);return false;}Object.assign(o,r.item||patch);save();paint();if(API.on)loadInbox(true);}
+  if(API.on&&o._key){const r=await API.call('/api/admin/item/'+encodeURIComponent(o._key),{method:'PATCH',admin:true,body:patch});if(!r.ok){Object.keys(o).forEach(k=>delete o[k]);Object.assign(o,prev);save();paint();toast('Could not update the order: '+r.error,true);return false;}Object.assign(o,r.item||patch);o._refund=r.refund||null;o._refundError=r.refundError||'';save();paint();if(API.on)loadInbox(true);}
   return true;
 }
 async function setOrderStatus(o,status){return updateOrder(o,{status});}
@@ -239,6 +239,32 @@ function readReviewImage(file,done){
 /* coupon messages shown under the box */
 let CPN_MSG=null;
 let CO_STEP=1, CO_COUPON='', CO_COUPON_OBJ=null;
+/* Loyalty surprise gift: CO_LOYALTY is only the customer's tick at checkout.
+   The gift item and its ₹0 price are decided by the server — the browser
+   never learns what the item is, it only ever shows "Surprise gift". */
+let CO_LOYALTY=false;
+const LOYALTY={data:null,forEmail:'',loading:null,
+  async load(force){
+    if(!API.on||!DB.session||!DB.session.email)return null;
+    const email=String(DB.session.email).toLowerCase();
+    if(!force&&LOYALTY.data&&LOYALTY.forEmail===email)return LOYALTY.data;
+    if(LOYALTY.loading&&!force)return LOYALTY.loading;
+    LOYALTY.loading=(async()=>{
+      try{
+        const tok=(typeof SB!=='undefined')?await SB.accessToken():'';
+        if(!tok)return null;
+        const r=await API.call('/api/account/loyalty',{authToken:tok,timeout:10000});
+        if(!r.ok||!r.loyalty)return null;
+        if(!DB.session||String(DB.session.email||'').toLowerCase()!==email)return null; /* signed out / switched meanwhile */
+        LOYALTY.data=r.loyalty; LOYALTY.forEmail=email;
+        return LOYALTY.data;
+      }catch(e){ return null; }
+      finally{ LOYALTY.loading=null; }
+    })();
+    return LOYALTY.loading;
+  },
+  clear(){ LOYALTY.data=null; LOYALTY.forEmail=''; LOYALTY.loading=null; CO_LOYALTY=false; }
+};
 function couponFirstOrderOnly(c){return !!(c&&(c.firstOrderOnly||String(c.code||'').toUpperCase()==='FREESHIP'));}
 function homePromoCoupon(){return (DB.coupons||[]).find(k=>k.active&&k.homePromo)||null;}
 function freeShipPromoCoupon(){return (DB.coupons||[]).find(k=>k.active&&String(k.code||'').toUpperCase()==='FREESHIP')||null;}
@@ -311,6 +337,7 @@ function updateCheckoutSummary(){
   document.querySelectorAll('[data-co-delivery]').forEach(x=>x.textContent=a.ship?money(a.ship):'Free');
   document.querySelectorAll('[data-co-total]').forEach(x=>x.textContent=money(a.total));
   const dr=document.getElementById('coDiscountRow'); if(dr){dr.style.display=a.off?'flex':'none';const v=dr.querySelector('b');if(v)v.textContent='− '+money(a.off);}
+  document.querySelectorAll('[data-co-gift]').forEach(x=>x.style.display=CO_LOYALTY?'flex':'none');
   const ar=document.getElementById('couponAppliedRow');
   if(ar)ar.innerHTML=a.c?`<span class="checkout-coupon-ok">${ic('check',13)} ${esc(a.c.code)} applied</span><button type="button" class="checkout-text-btn" data-act="removeCoupon">Remove</button>`:'';
   const msg=document.getElementById('cpnMsg');

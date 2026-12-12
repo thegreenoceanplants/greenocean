@@ -494,11 +494,13 @@ function viewCheckout(){
               <div id="cpnMsg" class="cpn-msg" role="status"></div><div id="couponAppliedRow" class="checkout-coupon-applied"></div>
               <p class="checkout-coupon-note">For security, coupons are not remembered. If you go back or leave checkout, enter the code again.</p>
             </div>
+            <div id="loyaltyGiftBox"></div>
           </div>
           <aside class="checkout-card checkout-side-card">
             <h3>Price details</h3>
             <div class="checkout-total-line"><span>Subtotal</span><b data-co-subtotal>${money(a.sub)}</b></div>
             <div class="checkout-total-line" id="coDiscountRow" style="display:none"><span>Coupon discount</span><b class="checkout-saving">− ${money(a.off)}</b></div>
+            <div class="checkout-total-line" data-co-gift style="display:none"><span>Surprise gift (loyalty reward)</span><b class="checkout-saving">Free</b></div>
             <div class="checkout-total-line"><span>Delivery</span><b data-co-delivery>${a.ship?money(a.ship):'Free'}</b></div>
             <div class="checkout-total-line grand"><span>Order total</span><b data-co-total>${money(a.total)}</b></div>
             <button type="button" class="btn btn-primary btn-sq btn-block checkout-next" data-act="checkoutNext" data-step="4">Continue to payment ${ic('arrow',15)}</button>
@@ -525,6 +527,7 @@ function viewCheckout(){
           <aside class="checkout-card checkout-side-card checkout-final-card">
             <div class="checkout-card-title"><div><h3>Final total</h3><p>Coupon must have been applied in the previous step.</p></div></div>
             <div class="checkout-total-line"><span>Subtotal</span><b data-co-subtotal>${money(a.sub)}</b></div>
+            <div class="checkout-total-line" data-co-gift style="display:none"><span>Surprise gift (loyalty reward)</span><b class="checkout-saving">Free</b></div>
             <div class="checkout-total-line"><span>Delivery</span><b data-co-delivery>${a.ship?money(a.ship):'Free'}</b></div>
             <div class="checkout-total-line grand"><span>To pay</span><b data-co-total>${money(a.total)}</b></div>
             <p class="checkout-terms">By placing this order you agree to our <a href="#/page/terms">Terms & Conditions</a> and <a href="#/page/privacy">Privacy Policy</a>.</p>
@@ -568,6 +571,8 @@ function placeOrder(f,server){
   let off=0, ship=sub>=s.freeShipAbove?0:s.shipFee;
   if(c){ if(c.type==='percent')off=Math.round(sub*c.value/100); if(c.type==='ship')ship=0; }
   const items=DB.cart.map(l=>{const p=prod(l.id);return{id:p.id,name:p.name,price:p.price,qty:l.qty,art:p.art,img:p.img};});
+  /* server confirmed the reward was spent — show only "Surprise gift" */
+  if(server&&server.loyaltyRewardApplied)items.push({id:'loyalty-surprise',name:'Surprise gift',price:0,qty:1,art:'',img:'',loyaltyReward:true});
   items.forEach(i=>{const p=prod(i.id); if(p)p.stock=Math.max(0,p.stock-i.qty);});
   const id=server&&server.id?server.id:String(DB.counter++);
   if(server&&server.total!=null){ off=server.discount||0; ship=server.delivery||0; }
@@ -590,7 +595,9 @@ function placeOrder(f,server){
   gaEvent('purchase',{transaction_id:id,currency:'INR',value:server&&server.total!=null?server.total:sub-off+ship,shipping:ship,
     items:items.map(i=>({item_id:i.id,item_name:i.name,price:i.price,quantity:i.qty}))});
   metaEvent('Purchase',{content_ids:items.map(i=>i.id),content_type:'product',currency:'INR',value:server&&server.total!=null?server.total:sub-off+ship});
-  DB.cart=[]; DB.coupon=''; CO_COUPON=''; CO_COUPON_OBJ=null; CPN_MSG=null; CO_STEP=1; save(); go('#/thanks/'+id); return id;
+  DB.cart=[]; DB.coupon=''; CO_COUPON=''; CO_COUPON_OBJ=null; CPN_MSG=null; CO_STEP=1; CO_LOYALTY=false;
+  if(typeof LOYALTY!=='undefined')LOYALTY.load(true); /* stamp/reward counts changed */
+  save(); go('#/thanks/'+id); return id;
 }
 const THANKS_TRIED={};
 function thanksNotFound(id,loading){
@@ -621,7 +628,8 @@ function viewThanks(id){
     <a class="btn btn-primary btn-sq" href="${orderWhatsAppLink(o)}" target="_blank" rel="noopener" style="margin-bottom:18px">${ic('phone',15)} Open WhatsApp again</a>`:
     `<h2 style="font-family:var(--serif);margin:0 0 6px">Order ${esc(o.id)} is placed</h2>
     <p style="color:var(--muted);margin:0 0 18px">We will pack it fresh and dispatch within 24 hours.${o.mailed?` A confirmation email is on its way to ${esc(o.email)}.`:''}</p>`}
-    <div style="text-align:left">${o.items.map(i=>`<div class="sumrow"><span>${esc(i.name)} × ${i.qty}</span><b>${money(i.price*i.qty)}</b></div>`).join('')}
+    ${o.items.some(i=>i.loyaltyReward)?`<div style="background:#EFF6F1;border:1px solid #CFE3D6;border-radius:10px;padding:14px 16px;margin:0 0 14px;text-align:left"><p style="font-size:14.5px;line-height:1.65;margin:0"><b>🎁 Surprise gift! Your order comes with a free surprise — it could be a plant or plant food.</b> Your loyalty reward has been added to this order, completely free.</p></div>`:''}
+    <div style="text-align:left">${o.items.map(i=>`<div class="sumrow"><span>${esc(i.name)} × ${i.qty}</span><b>${i.loyaltyReward?'Free':money(i.price*i.qty)}</b></div>`).join('')}
       <div class="sumrow total"><span>Total (${esc(o.pay)})</span><span>${money(o.total)}</span></div>
       <p style="font-size:13px;color:var(--muted);margin-top:10px">${ic('pin',14)} ${esc(o.address)}</p></div>
     ${o.accountCreated?`<div style="background:#EFF6F1;border:1px solid #CFE3D6;border-radius:10px;padding:14px 16px;margin-top:14px;text-align:left">
@@ -675,7 +683,7 @@ async function syncMyOrders(force){
 }
 function requestReturn(id){
   const o=DB.orders.find(x=>x.id===id);if(!o)return;
-  const items=(o.items||[]).map(i=>`<label class="return-item"><input type="checkbox" name="retItem" value="${esc(i.id)}" checked style="width:16px;height:16px"><span><b>${esc(i.name)}</b><small>Ordered qty ${i.qty} · ${money(i.price)} each</small></span><select class="inp" name="qty_${esc(i.id)}" style="width:74px;padding:6px">${Array.from({length:Math.max(1,+i.qty||1)},(_,n)=>`<option value="${n+1}">${n+1}</option>`).join('')}</select></label>`).join('');
+  const items=(o.items||[]).filter(i=>!i.loyaltyReward).map(i=>`<label class="return-item"><input type="checkbox" name="retItem" value="${esc(i.id)}" checked style="width:16px;height:16px"><span><b>${esc(i.name)}</b><small>Ordered qty ${i.qty} · ${money(i.price)} each</small></span><select class="inp" name="qty_${esc(i.id)}" style="width:74px;padding:6px">${Array.from({length:Math.max(1,+i.qty||1)},(_,n)=>`<option value="${n+1}">${n+1}</option>`).join('')}</select></label>`).join('');
   openModal('Return / refund — '+o.id,`<form id="retForm" novalidate><p class="fulfill-note">Green Ocean's 7-day healthy plant guarantee applies to eligible delivered orders. Select the affected item(s) and tell us what happened.</p><div class="return-items">${items}</div>
     <div class="row2"><div class="field"><label>Preferred solution</label><select class="inp" name="preferred"><option>Refund</option><option>Replacement</option></select></div><div class="field"><label>Reason</label><select class="inp" name="reason"><option>Plant arrived damaged or unhealthy</option><option>Wrong item received</option><option>Planter / product damaged</option><option>Missing item</option><option>Other issue</option></select></div></div>
     <div class="field"><label>What happened?</label><textarea class="inp" name="details" data-v="msg" data-label="Details" placeholder="Describe the issue, condition on arrival and anything our team should know."></textarea></div></form>`,
@@ -707,6 +715,24 @@ function viewTrack(query){
     <p style="font-size:12.5px;color:var(--muted);text-align:center;margin:16px 0 0">Ordered with an account? <a href="#/login">Sign in</a> to see all your orders. Need help? <a href="https://wa.me/${waNumber()}" target="_blank" rel="noopener">WhatsApp us</a>.</p>
    </div></div>`+footer();
 }
+
+/* Plain refund status for the customer (amount + on its way / sent).
+   The server sends only this summary — no gateway ids or internal errors. */
+function refundNoteHTML(o){
+  let rf=o&&o.refund;
+  if(!rf&&o&&Array.isArray(o.refunds)){
+    const act=o.refunds.filter(e=>['initiated','processing','done'].includes(e.status));
+    if(act.length){const amount=act.reduce((n,e)=>n+Number(e.amount||0),0);
+      rf={status:act.every(e=>e.status==='done')?'done':'processing',amount};}
+  }
+  if(!rf&&o&&o.refundStatus==='Approved'&&Number(o.refundAmount)>0)
+    rf={status:'processing',amount:Number(o.refundAmount)};
+  if(!rf)return '';
+  const done=rf.status==='done';
+  return `<div class="return-request-note" style="margin-top:10px"><b>${done?'Refund sent':'Refund on its way'}: ${money(rf.amount)}</b><br><span>${esc(rf.message||(done
+    ?'Sent to your original payment method. Your bank may take a few working days to show it.'
+    :'Going back to your original payment method. It usually reaches within 5–7 working days, depending on your bank. If it has not reached you after 7 working days, please contact us.'))}</span></div>`;
+}
 function trackResultHTML(o){
   return `<article class="customer-order-card" style="margin:0">
     <div class="customer-order-head"><div><h3>Order #${esc(o.id)}</h3>
@@ -716,6 +742,7 @@ function trackResultHTML(o){
     ${(o.courier||o.awb)?`<div class="customer-track"><span><b>${esc(o.courier||'Courier shipment')}</b><small>${o.awb?'Tracking / AWB: '+esc(o.awb):'Tracking details will update here.'}</small></span>${o.trackingUrl?`<a class="btn btn-line btn-sq btn-sm" href="${esc(safeLink(o.trackingUrl))}" target="_blank" rel="noopener">Track shipment ${ic('arrow',12)}</a>`:''}</div>`:''}
     ${(o.items||[]).map(i=>`<div class="sumrow"><span>${esc(i.name)} × ${i.qty}</span><b>${money(i.price*i.qty)}</b></div>`).join('')}
     <div class="sumrow total"><span>Total</span><span>${money(o.total)}</span></div>
+    ${refundNoteHTML(o)}
     <p style="font-size:12.5px;color:var(--muted);margin:10px 0 0">Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend. Questions about this order? <a href="https://wa.me/${waNumber()}?text=${encodeURIComponent('Hi Green Ocean, I have a question about order #'+o.id)}" target="_blank" rel="noopener">Message us on WhatsApp</a>.</p>
   </article>`;
 }
@@ -732,8 +759,9 @@ function viewOrders(){
    ${mine.length?mine.map(o=>`<article class="customer-order-card"><div class="customer-order-head"><div><h3>Order #${esc(o.id)}</h3><div class="customer-order-meta">${esc(o.date)} · ${esc(o.pay)} · ${o.items.reduce((n,i)=>n+(+i.qty||0),0)} item(s)</div></div><span class="order-status ${orderStatusClass(o.status)}">${esc(o.status)}</span></div>
       ${orderTimeline(o)}
       ${(o.courier||o.awb)?`<div class="customer-track"><span><b>${esc(o.courier||'Courier shipment')}</b><small>${o.awb?'Tracking / AWB: '+esc(o.awb):'Tracking details will update here.'}</small></span>${o.trackingUrl?`<a class="btn btn-line btn-sq btn-sm" href="${esc(safeLink(o.trackingUrl))}" target="_blank" rel="noopener">Track shipment ${ic('arrow',12)}</a>`:''}</div>`:''}
-      ${o.items.map(i=>`<div class="crow" style="padding:7px 0">${pic(i,'thumb')}<div style="flex:1"><b style="font-size:12.5px">${esc(i.name)}</b><div style="font-size:11px;color:var(--muted)">Qty ${i.qty}</div></div><b>${money(i.price*i.qty)}</b></div>`).join('')}
+      ${o.items.map(i=>`<div class="crow" style="padding:7px 0">${pic(i,'thumb')}<div style="flex:1"><b style="font-size:12.5px">${esc(i.name)}${i.loyaltyReward?' 🎁':''}</b><div style="font-size:11px;color:var(--muted)">Qty ${i.qty}${i.loyaltyReward?' · loyalty reward':''}</div></div><b>${i.loyaltyReward?'Free':money(i.price*i.qty)}</b></div>`).join('')}
       ${o.returnStatus?`<div class="return-request-note"><b>Return status:</b> ${esc(o.returnStatus)}${o.returnRequestId?' · '+esc(o.returnRequestId):''}</div>`:''}
+      ${refundNoteHTML(o)}
       <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap"><b style="margin-right:auto">${money(o.total)}</b>
         ${['Processing','Packed'].includes(o.status)?`<button class="btn btn-danger btn-sq btn-sm" data-cancel="${o.id}">Cancel order</button>`:''}
         ${o.status==='Delivered'&&!o.returnStatus?`<button class="btn btn-line btn-sq btn-sm" data-request-return="${o.id}">${ic('back',13)} Request return / refund</button>`:''}
@@ -796,6 +824,8 @@ function viewAccount(){
         <a class="account-stat" href="#/page/contact"><span class="account-stat-icon">${ic('shield',18)}</span><span><small>Customer support</small><b>Need help?</b><span class="mini">Contact Green Ocean</span></span></a>
       </section>
 
+      <div id="loyaltyCard"></div>
+
       <div class="account-content-grid">
         <section class="account-card account-profile">
           <div class="account-card-head"><span class="acct-ico">${ic('user',19)}</span><div><h2>Profile & delivery details</h2><p>These details help us make checkout and delivery faster.</p></div><span class="head-meta">${score}% complete</span></div>
@@ -851,6 +881,52 @@ function viewAccount(){
       <section class="account-promo"><b>Keep your plants thriving.</b><p>Explore simple care guides for watering, light, repotting and everyday plant health.</p><a class="btn btn-primary btn-sq" href="#/blog">Explore Plant Care Blog</a></section>
     </section>
   </div></main>`;
+}
+
+
+/* ---------- Loyalty card & checkout gift ----------
+   The server sends stamp counts only — the gift item is never named here.
+   Both spots are filled in place after the page paints, so a checkout in
+   progress is never repainted or reset. */
+function loyaltyStampsHTML(l){
+  const per=Math.max(1,l.stampsPerReward||5), got=Math.min(per,l.stamps||0);
+  return `<div class="loyalty-stamps" aria-label="${got} of ${per} stamps">${Array.from({length:per},(_,i)=>
+    `<span class="loyalty-stamp ${i<got?'on':''}">${ic(i<got?'check':'leaf',15)}</span>`).join('')}</div>`;
+}
+function loyaltyCardHTML(l){
+  if(!l)return '';
+  const ready=l.rewardsReady||0;
+  return `<section class="account-card loyalty-card">
+    <div class="account-card-head"><span class="acct-ico">${ic('gift',19)}</span>
+      <div><h2>Loyalty card</h2><p>One stamp for every completed order. Collect ${l.stampsPerReward} stamps to unlock a free surprise gift.</p></div>
+      ${ready?`<span class="head-meta">🎁 ${ready} reward${ready===1?'':'s'} ready</span>`:''}</div>
+    ${loyaltyStampsHTML(l)}
+    <p class="loyalty-line">${ready
+      ? `<b>Your free surprise gift is ready!</b> Add anything to your basket and tick <b>“Add my free surprise gift”</b> at checkout — it will be added to that order completely free.`
+      : l.stamps
+        ? `You have <b>${l.stamps} of ${l.stampsPerReward} stamps</b> — ${l.remaining===1?'just <b>1 more order</b>':`<b>${l.remaining} more orders</b>`} to unlock your free surprise gift.`
+        : `Your first completed order earns your first stamp.`}</p>
+    <p class="loyalty-surprise">🎁 <b>${esc(l.message||'Surprise gift! Your order comes with a free surprise — it could be a plant or plant food.')}</b></p>
+    ${ready?`<a class="btn btn-primary btn-sq" href="#/shop">Shop & claim my gift ${ic('arrow',13)}</a>`:''}
+  </section>`;
+}
+function loyaltyGiftBoxHTML(l){
+  if(!l)return '';
+  if(l.rewardsReady>0)return `<div class="checkout-loyalty-box">
+    <label class="checkout-loyalty-toggle"><input type="checkbox" id="coLoyalty" ${CO_LOYALTY?'checked':''}>
+      <span><b>🎁 Add my free surprise gift</b><small>${esc(l.message||'Surprise gift! Your order comes with a free surprise — it could be a plant or plant food.')} Added to this order completely free${l.rewardsReady>1?` (${l.rewardsReady} rewards ready — one will be used)`:''}.</small></span></label></div>`;
+  if(l.stamps>0)return `<div class="checkout-loyalty-note">${ic('gift',15)}<span>Loyalty card: <b>${l.stamps} of ${l.stampsPerReward} stamps</b> — ${l.remaining===1?'1 more completed order':l.remaining+' more completed orders'} to unlock a free surprise gift.</span></div>`;
+  return '';
+}
+async function fillLoyaltyUI(){
+  if(typeof LOYALTY==='undefined'||!DB.session)return;
+  const card=document.getElementById('loyaltyCard'), box=document.getElementById('loyaltyGiftBox');
+  if(!card&&!box)return;
+  const l=await LOYALTY.load(false);
+  if(!l)return;
+  const cardNow=document.getElementById('loyaltyCard'), boxNow=document.getElementById('loyaltyGiftBox');
+  if(cardNow)cardNow.innerHTML=loyaltyCardHTML(l);
+  if(boxNow){ boxNow.innerHTML=loyaltyGiftBoxHTML(l); if(typeof updateCheckoutSummary==='function')updateCheckoutSummary(); }
 }
 
 function viewFaq(p){

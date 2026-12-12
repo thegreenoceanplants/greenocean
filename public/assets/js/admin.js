@@ -1,6 +1,6 @@
 /* ================= ADMIN ================= */
 const NAV=[['dashboard','Dashboard','home'],['products','Products','box'],['categories','Categories','grid'],['orders','Orders','bag'],['returns','Returns & Refunds','back'],
- ['customers','Customers','users'],['messages','Messages','mail'],['inventory','Inventory','stack'],['banners','Banners & Sliders','image'],['offers','Offers & Coupons','tag'],
+ ['customers','Customers','users'],['loyalty','Loyalty & Rewards','gift'],['messages','Messages','mail'],['inventory','Inventory','stack'],['banners','Banners & Sliders','image'],['offers','Offers & Coupons','tag'],
  ['blog','Blog / Content','doc'],['reviews','Reviews','star'],['pages','Pages','pages'],['content','Site Content','pages'],['newsletter','Newsletter','mail'],
  ['settings','Website Settings','globe'],['appearance','Appearance','brush'],['media','Media & Image Sizes','image'],['reports','Reports','chart'],['account','Settings','gear']];
 
@@ -34,7 +34,7 @@ function adminShell(page,body,title,sub,actions){
   const groups=[
     ['Overview',['dashboard','reports']],
     ['Commerce',['orders','returns','products','categories','inventory','customers']],
-    ['Customer & growth',['messages','offers','newsletter','reviews']],
+    ['Customer & growth',['messages','offers','loyalty','newsletter','reviews']],
     ['Storefront',['banners','media','content','pages','blog','appearance']],
     ['System',['settings','account']]
   ];
@@ -312,6 +312,47 @@ function catForm(id){
     catch(e){btn.disabled=false;btn.textContent=label;toast(e.message||'Photo upload failed',true);}};
 }
 /* ---------- orders ---------- */
+
+/* ---------- auto refund (admin) ----------
+   Mirrors the Worker's refund maths for display only; the server re-checks
+   every amount. Refunds go back to the customer's original payment method
+   through Razorpay/Cashfree — no gateway dashboard needed. COD orders have
+   no online payment, so they never show a refund button. */
+function refundInfo(o){
+  const gateway=(o.payment&&o.payment.gateway)||o.pay;
+  const gw=['Razorpay','Cashfree'].includes(gateway)?gateway:'';
+  const paid=Number(o.payment&&o.payment.amountPaid)>0?Number(o.payment.amountPaid):Number(o.total||0);
+  const entries=Array.isArray(o.refunds)?o.refunds:[];
+  const refunded=entries.length
+    ? entries.filter(e=>['initiated','processing','done'].includes(e.status)).reduce((n,e)=>n+Number(e.amount||0),0)
+    : (o.refundStatus==='Approved'?Number(o.refundAmount||0):0);
+  return {gateway:gw,paid,refunded,remaining:Math.max(0,Math.round((paid-refunded)*100)/100),entries};
+}
+function refundPill(e){
+  if(e.status==='done')return '<span class="pill green">Refunded</span>';
+  if(e.status==='failed')return '<span class="pill red">Refund failed</span>';
+  return '<span class="pill amber">Refund processing</span>';
+}
+function refundPanelHTML(o){
+  const info=refundInfo(o);
+  if(!info.gateway)
+    return `<div class="order-detail-box" style="margin-top:12px"><h4>Refund</h4><p>Cash on Delivery order — no online payment was taken, so there is no gateway refund to send.</p></div>`;
+  const rows=info.entries.slice().reverse().map(e=>`<div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;padding:7px 0;border-top:1px solid var(--adm-border,#E2E7E3)">
+    ${refundPill(e)}<b>${money(e.amount)}</b>
+    <span style="font-size:11.5px;color:var(--muted)">${esc(String(e.initiatedAt||'').slice(0,10))} · ${esc(e.gateway||info.gateway)}${e.gatewayRefundId?' · refund id '+esc(e.gatewayRefundId):''}<br>ref ${esc(e.reference||'')}${e.attempts>1?' · attempts '+e.attempts:''}</span>
+    ${e.status==='failed'?`<span style="flex-basis:100%;font-size:12px;color:var(--red)">${esc(e.error||'The gateway refused this refund.')}</span><button class="btn btn-sm btn-primary btn-sq" data-refund-retry="${esc(o.id)}" data-amount="${Number(e.amount)}">Retry refund of ${money(e.amount)}</button>`:''}
+  </div>`).join('');
+  const form=info.remaining>0?`<div class="row2" style="margin-top:10px">
+      <div class="field"><label>Refund amount (₹)</label><input class="inp" id="refundAmountInput" type="number" min="1" step="0.01" max="${info.remaining}" value="${info.remaining}">
+      <small class="hint">Full remaining amount is filled in. Reduce it only if you are keeping part, e.g. the delivery charge. It can never exceed what the customer paid.</small></div>
+      <div class="field"><label>Reason (optional)</label><input class="inp" id="refundReasonInput" placeholder="e.g. Order cancelled / plant damaged"></div>
+    </div>
+    <button class="btn btn-primary btn-sq" data-refund-now="${esc(o.id)}">Refund now via ${esc(info.gateway)}</button>
+    <p class="fulfill-note">The money goes back to the customer's original payment method and usually reaches within 5–7 working days. The customer gets an email automatically. Pressing twice cannot refund twice.</p>`
+    :`<p style="margin-top:8px"><b>Fully refunded.</b> Nothing more can be refunded on this order.</p>`;
+  return `<div class="order-detail-box" style="margin-top:12px"><h4>Refund · paid online via ${esc(info.gateway)}</h4>
+    <p>Paid <b>${money(info.paid)}</b> · Refunded <b>${money(info.refunded)}</b> · Still refundable <b>${money(info.remaining)}</b></p>${rows}${form}</div>`;
+}
 function admOrders(q){
   const f=(new URLSearchParams(q||'')).get('status')||'All';
   const tabs=['All','Processing','Packed','Shipped','Out for delivery','Delivered','Cancelled'];
@@ -321,7 +362,7 @@ function admOrders(q){
    <div class="ops-stats"><div class="ops-stat warn"><span class="oi">${ic('clock',16)}</span><span><small>Processing</small><b>${count('Processing')}</b></span></div><div class="ops-stat"><span class="oi">${ic('box',16)}</span><span><small>Packed</small><b>${count('Packed')}</b></span></div><div class="ops-stat blue"><span class="oi">${ic('truck',16)}</span><span><small>In transit</small><b>${count('Shipped')+count('Out for delivery')}</b></span></div><div class="ops-stat"><span class="oi">${ic('check',16)}</span><span><small>Delivered</small><b>${count('Delivered')}</b></span></div><div class="ops-stat red"><span class="oi">${ic('x',16)}</span><span><small>Cancelled</small><b>${count('Cancelled')}</b></span></div></div>
    <div class="ops-filterbar"><div class="ops-tabs">${tabs.map(t=>`<button class="tab ${f===t?'on':''}" data-link="#/csboss/orders?status=${encodeURIComponent(t)}">${t} (${t==='All'?DB.orders.length:count(t)})</button>`).join('')}</div></div>
    <div class="panel"><div class="scroll-x"><table class="tbl"><thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>Delivery</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-    ${list.map(o=>`<tr><td><span class="order-id">#${esc(o.id)}</span><br><small style="color:var(--adm-muted)">${esc(o.date)} · ${esc(o.pay)}</small></td><td class="order-customer"><b>${esc(o.name)}</b><small>${esc(o.phone)} · ${esc(o.email)}</small></td><td>${(o.items||[]).reduce((n,i)=>n+(+i.qty||0),0)}</td><td><b>${money(o.total)}</b></td><td class="order-ship">${o.courier?`<b>${esc(o.courier)}</b><small>${esc(o.awb||'Tracking pending')}</small>`:'<span style="color:var(--adm-muted)">Not assigned</span>'}</td><td><span class="order-status ${orderStatusClass(o.status)}">${esc(o.status)}</span></td><td><div class="order-actions"><button class="btn btn-sm btn-line btn-sq" data-view-order="${o.id}">${ic('eye',13)} View</button><a class="btn btn-sm btn-line btn-sq" target="_blank" rel="noopener" href="/invoice/${encodeURIComponent(o.id)}?email=${encodeURIComponent(o.email)}&phone=${encodeURIComponent(String(o.phone||'').replace(/[^0-9]/g,'').slice(-4))}">${ic('doc',13)} Invoice</a><button class="btn btn-sm btn-primary btn-sq" data-fulfill-order="${o.id}">${ic('edit',13)} Update</button></div></td></tr>`).join('')||`<tr><td colspan="7"><div class="empty">No orders in this view.</div></td></tr>`}</tbody></table></div></div>`,
+    ${list.map(o=>`<tr><td><span class="order-id">#${esc(o.id)}</span><br><small style="color:var(--adm-muted)">${esc(o.date)} · ${esc(o.pay)}</small></td><td class="order-customer"><b>${esc(o.name)}</b><small>${esc(o.phone)} · ${esc(o.email)}</small></td><td>${(o.items||[]).reduce((n,i)=>n+(+i.qty||0),0)}</td><td><b>${money(o.total)}</b></td><td class="order-ship">${o.courier?`<b>${esc(o.courier)}</b><small>${esc(o.awb||'Tracking pending')}</small>`:'<span style="color:var(--adm-muted)">Not assigned</span>'}</td><td><span class="order-status ${orderStatusClass(o.status)}">${esc(o.status)}</span>${(()=>{const ri=refundInfo(o),last=ri.entries[ri.entries.length-1];return last?`<div style="margin-top:5px">${refundPill(last)} <small>${money(ri.refunded)}</small></div>`:'';})()}</td><td><div class="order-actions"><button class="btn btn-sm btn-line btn-sq" data-view-order="${o.id}">${ic('eye',13)} View</button><a class="btn btn-sm btn-line btn-sq" target="_blank" rel="noopener" href="/invoice/${encodeURIComponent(o.id)}?email=${encodeURIComponent(o.email)}&phone=${encodeURIComponent(String(o.phone||'').replace(/[^0-9]/g,'').slice(-4))}">${ic('doc',13)} Invoice</a><button class="btn btn-sm btn-primary btn-sq" data-fulfill-order="${o.id}">${ic('edit',13)} Update</button></div></td></tr>`).join('')||`<tr><td colspan="7"><div class="empty">No orders in this view.</div></td></tr>`}</tbody></table></div></div>`,
    'Orders',`${DB.orders.length} total orders · ${count('Processing')+count('Packed')} need fulfilment`,
    `<button class="btn btn-line btn-sq" data-act="exportOrders">${ic('doc',15)} Export CSV</button>`);
 }
@@ -329,13 +370,14 @@ function orderView(id){
   const o=DB.orders.find(x=>x.id===id);if(!o)return;
   openModal('Order #'+o.id,`<div class="order-detail-head"><div><span class="order-status ${orderStatusClass(o.status)}">${esc(o.status)}</span><div class="order-detail-meta"><span>${esc(o.date)}</span><span>•</span><span>${esc(o.pay)}${o.payment&&o.payment.ref?' ('+esc(o.payment.ref)+')':''}</span><span>•</span><span>${money(o.total)}</span></div></div>${o.returnStatus?`<span class="return-status ${orderStatusClass(o.returnStatus)}">Return: ${esc(o.returnStatus)}</span>`:''}</div>
     ${orderTimeline(o)}<div class="order-detail-grid"><div class="order-detail-box"><h4>Customer</h4><p><b>${esc(o.name)}</b><br>${esc(o.phone)}<br>${esc(o.email)}</p></div><div class="order-detail-box"><h4>Delivery address</h4><p>${esc(o.address)}</p></div><div class="order-detail-box"><h4>Shipment</h4><p>${o.courier?`<b>${esc(o.courier)}</b><br>`:''}${o.awb?`AWB: ${esc(o.awb)}<br>`:''}${o.trackingUrl?`<a class="auth-link" href="${esc(o.trackingUrl)}" target="_blank" rel="noopener">Open tracking ↗</a>`:'Tracking not added yet'}</p></div><div class="order-detail-box"><h4>Admin note</h4><p>${esc(o.adminNote||'No internal note.')}</p></div></div>
-    ${(o.items||[]).map(i=>`<div class="crow">${pic(i,'thumb')}<div style="flex:1"><b style="font-size:12.5px">${esc(i.name)}</b><div style="font-size:11px;color:var(--muted)">${money(i.price)} × ${i.qty}</div></div><b>${money(i.price*i.qty)}</b></div>`).join('')}<div class="sumrow total"><span>Order total</span><span>${money(o.total)}</span></div>`,
+    ${refundPanelHTML(o)}
+    ${(o.items||[]).map(i=>`<div class="crow">${pic(i,'thumb')}<div style="flex:1"><b style="font-size:12.5px">${i.loyaltyReward?`🎁 Pack: ${esc(i.giftName||'Loyalty gift')} <span class="pill green">FREE loyalty gift</span>`:esc(i.name)}</b><div style="font-size:11px;color:var(--muted)">${i.loyaltyReward?'Customer sees only “Surprise gift”':money(i.price)+' × '+i.qty}</div></div><b>${i.loyaltyReward?'Free':money(i.price*i.qty)}</b></div>`).join('')}<div class="sumrow total"><span>Order total</span><span>${money(o.total)}</span></div>`,
     `${['Processing','Packed'].includes(o.status)?`<button class="btn btn-danger btn-sq" data-cancel-admin="${o.id}">Cancel</button>`:''}<button class="btn btn-line btn-sq" data-close="1">Close</button><button class="btn btn-primary btn-sq" data-fulfill-order="${o.id}">Update fulfilment</button>`);
 }
 function fulfillmentModal(id){
   const o=DB.orders.find(x=>x.id===id);if(!o)return;const opts=['Processing','Packed','Shipped','Out for delivery','Delivered','Cancelled'];
-  openModal('Update fulfilment — '+o.id,`<form id="fulfillForm"><div class="fulfill-grid"><div class="field"><label>Order status</label><select class="inp" name="status">${opts.map(st=>`<option ${o.status===st?'selected':''}>${st}</option>`).join('')}</select></div><div class="field"><label>Courier</label><input class="inp" name="courier" value="${esc(o.courier||'')}" placeholder="Delhivery, Blue Dart, DTDC..."></div><div class="field"><label>AWB / tracking number</label><input class="inp" name="awb" value="${esc(o.awb||'')}" placeholder="Tracking number"></div><div class="field"><label>Tracking URL</label><input class="inp" type="url" name="trackingUrl" value="${esc(o.trackingUrl||'')}" placeholder="https://..."></div><div class="field full"><label>Internal admin note</label><textarea class="inp" name="adminNote" placeholder="Packing, customer call, courier or delivery note...">${esc(o.adminNote||'')}</textarea></div></div><p class="fulfill-note">Changing to Cancelled releases reserved stock. Shipped or delivered orders should use Returns & Refunds instead of cancellation.</p></form>`,`<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="fulfillSave">Save update</button>`);
-  $('#fulfillSave').onclick=async()=>{const fd=Object.fromEntries(new FormData($('#fulfillForm')).entries()),btn=$('#fulfillSave'),label=btn.textContent;btn.disabled=true;btn.textContent='Saving…';const ok=await updateOrder(o,fd);btn.disabled=false;btn.textContent=label;if(ok){closeLayer();toast('Order '+o.id+' updated');}};
+  openModal('Update fulfilment — '+o.id,`<form id="fulfillForm"><div class="fulfill-grid"><div class="field"><label>Order status</label><select class="inp" name="status">${opts.map(st=>`<option ${o.status===st?'selected':''}>${st}</option>`).join('')}</select></div><div class="field"><label>Courier</label><input class="inp" name="courier" value="${esc(o.courier||'')}" placeholder="Delhivery, Blue Dart, DTDC..."></div><div class="field"><label>AWB / tracking number</label><input class="inp" name="awb" value="${esc(o.awb||'')}" placeholder="Tracking number"></div><div class="field"><label>Tracking URL</label><input class="inp" type="url" name="trackingUrl" value="${esc(o.trackingUrl||'')}" placeholder="https://..."></div><div class="field full"><label>Internal admin note</label><textarea class="inp" name="adminNote" placeholder="Packing, customer call, courier or delivery note...">${esc(o.adminNote||'')}</textarea></div></div><p class="fulfill-note">Changing to Cancelled releases reserved stock and, for a paid online order, automatically refunds the full remaining amount to the customer's original payment method (use the order View → Refund box to refund a smaller amount, or Cancel there to choose). Shipped or delivered orders should use Returns & Refunds instead of cancellation.</p></form>`,`<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="fulfillSave">Save update</button>`);
+  $('#fulfillSave').onclick=async()=>{const fd=Object.fromEntries(new FormData($('#fulfillForm')).entries()),btn=$('#fulfillSave'),label=btn.textContent;btn.disabled=true;btn.textContent='Saving…';const ok=await updateOrder(o,fd);btn.disabled=false;btn.textContent=label;if(ok){closeLayer();if(o._refundError)toast('Order cancelled, but the refund failed: '+o._refundError+' Open the order and press Retry refund.',true);else if(o._refund)toast('Order '+o.id+' updated — refund of '+money(o._refund.amount)+' started');else toast('Order '+o.id+' updated');}};
 }
 function admReturns(){
   const list=API.returns||[],c=st=>list.filter(r=>r.status===st).length,open=list.filter(r=>['Requested','Under review'].includes(r.status)).length,approved=list.filter(r=>['Approved','Refund approved','Replacement approved'].includes(r.status)).length,resolved=list.filter(r=>['Closed','Rejected'].includes(r.status)).length;
@@ -345,13 +387,28 @@ function admReturns(){
 }
 function returnView(key){
   const r=(API.returns||[]).find(x=>(x._key||x.id)===key);if(!r)return;
-  openModal('Return '+r.id,`<div class="order-detail-head"><div><span class="return-status ${orderStatusClass(r.status)}">${esc(r.status)}</span><div class="order-detail-meta"><span>Order ${esc(r.orderId)}</span><span>•</span><span>${esc(r.date)}</span></div></div><b>${money(r.amount||0)}</b></div><div class="order-detail-grid"><div class="order-detail-box"><h4>Customer</h4><p><b>${esc(r.name)}</b><br>${esc(r.email)}<br>${esc(r.phone||'')}</p></div><div class="order-detail-box"><h4>Request</h4><p><b>${esc(r.preferred)}</b><br>${esc(r.reason)}</p></div></div><div class="order-detail-box"><h4>Customer details</h4><p>${esc(r.details||'')}</p></div><div class="return-items">${(r.items||[]).map(i=>`<div class="return-item"><span>${ic('box',15)}</span><span><b>${esc(i.name)}</b><small>Qty ${i.qty}</small></span><b>${money(i.price*i.qty)}</b></div>`).join('')}</div>${r.adminNote?`<div class="order-detail-box"><h4>Admin note</h4><p>${esc(r.adminNote)}</p></div>`:''}`,
-    `<button class="btn btn-line btn-sq" data-close="1">Close</button>${['Requested'].includes(r.status)?`<button class="btn btn-line btn-sq" data-return-status="Under review" data-return-key="${esc(r._key)}">Start review</button>`:''}${!['Refund approved','Replacement approved','Rejected','Closed'].includes(r.status)?`<button class="btn btn-line btn-sq" data-return-status="Replacement approved" data-return-key="${esc(r._key)}">Approve replacement</button><button class="btn btn-primary btn-sq" data-return-status="Refund approved" data-return-key="${esc(r._key)}">Approve refund</button><button class="btn btn-danger btn-sq" data-return-status="Rejected" data-return-key="${esc(r._key)}">Reject</button>`:`<button class="btn btn-primary btn-sq" data-return-status="Closed" data-return-key="${esc(r._key)}">Close request</button>`}`);
+  openModal('Return '+r.id,`<div class="order-detail-head"><div><span class="return-status ${orderStatusClass(r.status)}">${esc(r.status)}</span><div class="order-detail-meta"><span>Order ${esc(r.orderId)}</span><span>•</span><span>${esc(r.date)}</span></div></div><b>${money(r.amount||0)}</b></div><div class="order-detail-grid"><div class="order-detail-box"><h4>Customer</h4><p><b>${esc(r.name)}</b><br>${esc(r.email)}<br>${esc(r.phone||'')}</p></div><div class="order-detail-box"><h4>Request</h4><p><b>${esc(r.preferred)}</b><br>${esc(r.reason)}</p></div></div><div class="order-detail-box"><h4>Customer details</h4><p>${esc(r.details||'')}</p></div><div class="return-items">${(r.items||[]).map(i=>`<div class="return-item"><span>${ic('box',15)}</span><span><b>${esc(i.name)}</b><small>Qty ${i.qty}</small></span><b>${money(i.price*i.qty)}</b></div>`).join('')}</div>${(()=>{const o=DB.orders.find(x=>x.id===r.orderId);if(!o)return '';const info=refundInfo(o);
+      if(!info.gateway)return `<div class="order-detail-box"><h4>Refund</h4><p>Cash on Delivery order — no online payment was taken, so any refund must be arranged manually with the customer.</p></div>`;
+      const last=info.entries[info.entries.length-1];
+      return `<div class="order-detail-box"><h4>Refund · paid online via ${esc(info.gateway)}</h4>
+        <p>Paid <b>${money(info.paid)}</b> · already refunded <b>${money(info.refunded)}</b> · still refundable <b>${money(info.remaining)}</b></p>
+        ${last?`<p>${refundPill(last)} <b>${money(last.amount)}</b> <span style="font-size:11.5px;color:var(--muted)">${esc(String(last.initiatedAt||'').slice(0,10))}${last.gatewayRefundId?' · refund id '+esc(last.gatewayRefundId):''}</span></p>${last.status==='failed'?`<p style="font-size:12px;color:var(--red)">${esc(last.error||'')}</p><button class="btn btn-sm btn-primary btn-sq" data-refund-retry="${esc(o.id)}" data-amount="${Number(last.amount)}">Retry refund of ${money(last.amount)}</button>`:''}`:''}
+        ${!['Refund approved','Replacement approved','Rejected','Closed'].includes(r.status)&&info.remaining>0?`<div class="field" style="margin-top:8px"><label>Refund amount to send (₹)</label><input class="inp" id="returnRefundAmount" type="number" min="1" step="0.01" max="${info.remaining}" value="${Math.min(Number(r.amount||0),info.remaining)}"><small class="hint">Approving sends this amount back to the customer's original payment method automatically via ${esc(info.gateway)} (usually 5–7 working days) and emails the customer. Reduce it only if you are keeping part, e.g. delivery charge.</small></div>`:''}
+      </div>`;})()}
+    ${r.adminNote?`<div class="order-detail-box"><h4>Admin note</h4><p>${esc(r.adminNote)}</p></div>`:''}`,
+    `<button class="btn btn-line btn-sq" data-close="1">Close</button>${['Requested'].includes(r.status)?`<button class="btn btn-line btn-sq" data-return-status="Under review" data-return-key="${esc(r._key)}">Start review</button>`:''}${!['Refund approved','Replacement approved','Rejected','Closed'].includes(r.status)?`<button class="btn btn-line btn-sq" data-return-status="Replacement approved" data-return-key="${esc(r._key)}">Approve replacement</button><button class="btn btn-primary btn-sq" data-return-status="Refund approved" data-return-key="${esc(r._key)}">Approve &amp; send refund</button><button class="btn btn-danger btn-sq" data-return-status="Rejected" data-return-key="${esc(r._key)}">Reject</button>`:`<button class="btn btn-primary btn-sq" data-return-status="Closed" data-return-key="${esc(r._key)}">Close request</button>`}`);
 }
 async function updateReturn(key,status){
-  const r=(API.returns||[]).find(x=>x._key===key);if(!r)return;let note='';if(['Rejected','Refund approved','Replacement approved'].includes(status)){note=prompt('Optional note for the customer / internal record:','')||'';}
-  if(API.on){const res=await API.call('/api/admin/return/'+encodeURIComponent(key),{method:'PATCH',admin:true,body:{status,adminNote:note}});if(!res.ok){toast(res.error,true);return;}Object.assign(r,res.item||{status,adminNote:note});}
-  else{r.status=status;r.adminNote=note;}closeLayer();paint();toast('Return request updated');if(API.on)loadInbox(true);
+  const r=(API.returns||[]).find(x=>x._key===key);if(!r)return;let note='';
+  const amtEl=status==='Refund approved'?document.getElementById('returnRefundAmount'):null;
+  const refundAmount=amtEl?parseFloat(amtEl.value):undefined;
+  if(status==='Refund approved'&&amtEl&&!(refundAmount>0)){toast('Enter a refund amount greater than ₹0.',true);return;}
+  if(['Rejected','Refund approved','Replacement approved'].includes(status)){note=prompt('Optional note for the customer / internal record:','')||'';}
+  if(API.on){const res=await API.call('/api/admin/return/'+encodeURIComponent(key),{method:'PATCH',admin:true,timeout:30000,body:{status,adminNote:note,...(refundAmount!==undefined?{refundAmount}:{})}});if(!res.ok){toast(res.error,true);loadInbox(true);return;}Object.assign(r,res.item||{status,adminNote:note});
+    closeLayer();paint();
+    toast(res.refund?('Refund of '+money(res.refund.amount)+' started via '+res.refund.gateway+' — customer emailed'):'Return request updated');
+    loadInbox(true);return;}
+  r.status=status;r.adminNote=note;closeLayer();paint();toast('Return request updated');
 }
 /* ---------- customers / inventory / newsletter / reviews ---------- */
 function admCustomers(){

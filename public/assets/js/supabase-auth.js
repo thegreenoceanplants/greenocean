@@ -32,6 +32,76 @@ function sbError(e){
   return m;
 }
 
+/* ================= ACCOUNT WISHLIST =================
+   Guest wishlist lives in this browser (DB.wish, wishOwner=''). On sign-in
+   it merges into the account list saved on the server, so the same list
+   appears on any phone/browser. While signed in every add/remove is saved
+   to the server at once. If the server cannot be reached nothing breaks:
+   the browser copy keeps working, wishDirty/wishMergePending stay set, and
+   sync retries on the next toggle, sign-in, or when the browser is back
+   online. On sign-out the browser copy is wiped so the next person on a
+   shared phone never sees it. */
+const WISH={
+  gen:0,busy:false,again:false,syncedFor:'',
+  clean(list){ return [...new Set((Array.isArray(list)?list:[]).filter(x=>typeof x==='string'&&x))].slice(0,200); },
+  onLogin(session){
+    if(!session||!session.user||!session.user.id)return;
+    const uid=session.user.id;
+    /* a list left by a DIFFERENT account is never merged into this one */
+    if(DB.wishOwner&&DB.wishOwner!==uid){DB.wish=[];DB.wishOwner='';DB.wishDirty=false;DB.wishMergePending=false;}
+    if(DB.wishOwner!==uid)DB.wishMergePending=true; /* guest list still has to union with the account list */
+    save();
+    WISH.sync(session);
+  },
+  onSignOut(){
+    WISH.gen++; /* any reply still in flight must not repaint the old list */
+    WISH.syncedFor='';
+    DB.wish=[];DB.wishOwner='';DB.wishDirty=false;DB.wishMergePending=false;
+  },
+  push(){ if(DB.session&&DB.session.id)WISH.sync(null); },
+  async sync(session){
+    if(WISH.busy){WISH.again=true;return;}
+    const uid=(session&&session.user&&session.user.id)||(DB.session&&DB.session.id)||'';
+    if(!uid||typeof API==='undefined')return;
+    if(DB.wishOwner&&DB.wishOwner!==uid){DB.wish=[];DB.wishOwner='';DB.wishDirty=false;DB.wishMergePending=true;save();if(typeof paint==='function')paint();}
+    WISH.busy=true;
+    const gen=WISH.gen;
+    try{
+      const tok=(session&&session.access_token)||await SB.accessToken();
+      if(!tok)return;
+      if(gen!==WISH.gen||!DB.session||DB.session.id!==uid)return;
+      let mode;
+      if(DB.wishMergePending||DB.wishOwner!==uid)mode='merge';
+      else if(DB.wishDirty)mode='put';
+      else if(WISH.syncedFor===uid)return; /* already fetched on this page load */
+      else mode='get';
+      const snapshot=[...DB.wish];
+      const r=mode==='get'
+        ? await API.call('/api/account/wishlist',{authToken:tok,timeout:10000})
+        : await API.call(mode==='merge'?'/api/account/wishlist/merge':'/api/account/wishlist',
+            {method:mode==='merge'?'POST':'PUT',authToken:tok,body:{items:snapshot},timeout:10000});
+      /* signed out or switched account while waiting: drop the reply */
+      if(gen!==WISH.gen||!DB.session||DB.session.id!==uid)return;
+      if(!r.ok||!Array.isArray(r.items))return; /* offline: browser copy + flags stay, retry later */
+      const server=WISH.clean(r.items);
+      /* toggles made while the request was in flight are the newest intent:
+         apply just that difference on top of the server list */
+      const added=DB.wish.filter(id=>!snapshot.includes(id));
+      const removed=snapshot.filter(id=>!DB.wish.includes(id));
+      const final=WISH.clean(server.filter(id=>!removed.includes(id)).concat(added));
+      DB.wish=final;DB.wishOwner=uid;DB.wishMergePending=false;
+      DB.wishDirty=JSON.stringify(final)!==JSON.stringify(server);
+      if(!DB.wishDirty)WISH.syncedFor=uid; else WISH.again=true;
+      save();if(typeof paint==='function')paint();
+    }catch(e){ /* wishlist sync must never break the shop */ }
+    finally{
+      WISH.busy=false;
+      if(WISH.again){WISH.again=false;WISH.sync(null);}
+    }
+  }
+};
+window.addEventListener('online',()=>WISH.push());
+
 const SB={
   ready:false,
   async syncAccount(session){
@@ -64,7 +134,13 @@ const SB={
   },
   async applySession(session){
     if(!session){
-      DB.session=null; DB.sessionTemp=false; save();
+      /* Signed out (or session expired / signed out in another tab): an
+         account wishlist must not stay visible on this device. A guest
+         list (no account was signed in) is kept as before. */
+      const hadAccount=!!(DB.session||DB.wishOwner);
+      DB.session=null; DB.sessionTemp=false;
+      if(hadAccount)WISH.onSignOut();
+      save();
       if(typeof paint==='function')paint();
       return;
     }
@@ -73,6 +149,9 @@ const SB={
     DB.session={id:user.id,
       name:meta.name||meta.full_name||(user.email||'').split('@')[0],
       email:user.email||'',phone:meta.phone||user.phone||'',address:'',city:'',pin:''};
+    /* merge the guest wishlist into this account (or fetch the account
+       list); runs in the background and never blocks sign-in */
+    WISH.onLogin(session);
     save();
     if(typeof paint==='function')paint();
     // Verify this Supabase session with the Worker and remember the account in KV.

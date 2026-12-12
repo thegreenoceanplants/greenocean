@@ -86,7 +86,7 @@ function initPremiumMotion(scope){
 }
 let LAST_MAIN_PAGE='';
 let GA_LAST_PATH='';
-function resetCheckoutFlow(){CO_STEP=1;CO_COUPON='';CPN_MSG=null;if(DB)DB.coupon='';}
+function resetCheckoutFlow(){CO_STEP=1;CO_COUPON='';CPN_MSG=null;CO_LOYALTY=false;if(DB)DB.coupon='';}
 function paint(){
   const {seg,query}=route();
   const mainPage=seg[0]||'home';
@@ -104,7 +104,7 @@ function paint(){
     else{
       const page=seg[1]||'dashboard';
       const map={dashboard:admDashboard,products:()=>admProducts(query),categories:admCategories,orders:()=>admOrders(query),returns:admReturns,
-        customers:admCustomers,inventory:admInventory,banners:admBanners,offers:admOffers,blog:admBlog,reviews:admReviews,
+        customers:admCustomers,loyalty:admLoyalty,inventory:admInventory,banners:admBanners,offers:admOffers,blog:admBlog,reviews:admReviews,
         pages:admPages,content:admContent,newsletter:admNewsletter,messages:admMessages,settings:admSettings,appearance:admAppearance,media:admMedia,reports:admReports,account:admAccount};
       html=(map[page]||admDashboard)();
     }
@@ -144,6 +144,7 @@ function paint(){
   if(q){const i=document.querySelector('.search input'); if(i)i.value=q;}
   if(seg[0]==='csboss'&&DB.admin&&API.on)loadInbox(false);
   if((seg[0]==='orders'||seg[0]==='account')&&DB.session&&API.on)setTimeout(()=>syncMyOrders(false),0);
+  if((seg[0]==='account'||seg[0]==='checkout')&&DB.session&&API.on&&typeof fillLoyaltyUI==='function')setTimeout(()=>fillLoyaltyUI(),0);
 }
 let NAV_DEPTH=0;
 window.addEventListener('popstate',()=>{FORM_DIRTY=false;closeLayer();window.scrollTo(0,0);paint();});
@@ -173,7 +174,7 @@ document.addEventListener('click',e=>{
     else{o.status='Cancelled';o.items.forEach(i=>{const p=prod(i.id);if(p)p.stock+=i.qty;});}
     save();paint();toast('Order cancelled');});return;}
   if(d.reorder){const o=DB.orders.find(x=>x.id===d.reorder);
-    o.items.forEach(i=>{if(prod(i.id))addToCart(i.id,i.qty);}); go('#/cart'); return;}
+    o.items.forEach(i=>{if(!i.loyaltyReward&&prod(i.id))addToCart(i.id,i.qty);}); go('#/cart'); return;}
   /* --- admin --- */
   if(d.editProduct){productForm(d.editProduct);return;}
   if(d.delProduct){const p=prod(d.delProduct);confirmBox('Delete “'+p.name+'” from the store?',()=>{
@@ -287,7 +288,7 @@ document.addEventListener('click',e=>{
     case 'syncInventory': { if(!API.on){toast('Preview mode uses the inventory saved in this browser');break;} toast('Syncing live inventory…'); loadInbox(true); break; }
     case 'publishNow': schedulePublish(true); toast('Publishing to the live website…'); break;
     case 'contactAgain': paint(); break;
-    case 'logout': SB.signOut();DB.afterLogin='';DB.session=null;DB.sessionTemp=false;DB.cart=[];DB.wish=[];DB.coupon='';CO_COUPON='';CO_COUPON_OBJ=null;CPN_MSG=null;CO_STEP=1;
+    case 'logout': if(typeof WISH!=='undefined')WISH.onSignOut(); if(typeof LOYALTY!=='undefined')LOYALTY.clear(); SB.signOut();DB.afterLogin='';DB.session=null;DB.sessionTemp=false;DB.cart=[];DB.wish=[];DB.wishOwner='';DB.wishDirty=false;DB.wishMergePending=false;DB.coupon='';CO_COUPON='';CO_COUPON_OBJ=null;CPN_MSG=null;CO_STEP=1;
       /* personal data must not stay in this browser after sign-out (shared phones!) */
       DB.orders=[];DB.customers=[];DB.registeredEmails=[];DB.registeredAccounts=[];DB.guest=null;
       try{sessionStorage.removeItem('go_sess');}catch(e){}
@@ -362,7 +363,7 @@ function rateProduct(rv,dir){
   p.reviews=m; p.rating=m?Math.round(sum/m*10)/10:0;
 }
 async function payWithRazorpay(items,d){
-  const order=await API.call('/api/payment/razorpay/order',{method:'POST',body:{...d,items,coupon:CO_COUPON||''}});
+  const order=await API.call('/api/payment/razorpay/order',{method:'POST',authToken:(DB.session&&typeof SB!=='undefined')?await SB.accessToken():'',body:{...d,items,coupon:CO_COUPON||'',loyaltyReward:!!CO_LOYALTY}});
   if(!order.ok)return order.error;
   if(typeof Razorpay==='undefined')return 'Payment could not load. Please check your connection and try again.';
   return new Promise(resolve=>{
@@ -377,7 +378,7 @@ async function payWithRazorpay(items,d){
   });
 }
 async function payWithCashfree(items,d){
-  const order=await API.call('/api/payment/cashfree/order',{method:'POST',body:{...d,items,coupon:CO_COUPON||''}});
+  const order=await API.call('/api/payment/cashfree/order',{method:'POST',authToken:(DB.session&&typeof SB!=='undefined')?await SB.accessToken():'',body:{...d,items,coupon:CO_COUPON||'',loyaltyReward:!!CO_LOYALTY}});
   if(!order.ok)return order.error;
   if(typeof Cashfree==='undefined')return 'Payment could not load. Please check your connection and try again.';
   try{
@@ -406,7 +407,7 @@ async function submitOrderLive(f){
   }
   let authToken='';
   if(sb&&DB.session&&DB.session.id){try{const s=await sb.auth.getSession();authToken=s&&s.data&&s.data.session&&s.data.session.access_token||'';}catch(e){}}
-  const res=await API.call('/api/orders',{method:'POST',authToken,body:{...d,coupon:CO_COUPON||'',via:wa?'WhatsApp':'Website',items,turnstileToken:(typeof turnstileToken==='function'?turnstileToken('ts-checkout'):'')||''}});
+  const res=await API.call('/api/orders',{method:'POST',authToken,body:{...d,coupon:CO_COUPON||'',loyaltyReward:!!CO_LOYALTY,via:wa?'WhatsApp':'Website',items,turnstileToken:(typeof turnstileToken==='function'?turnstileToken('ts-checkout'):'')||''}});
   if(!res.ok){ showErr(res.error); return; }
   const id=placeOrder(f,res);
   const o=DB.orders.find(x=>x.id===id);
@@ -414,6 +415,7 @@ async function submitOrderLive(f){
 }
 /* ---------- change events ---------- */
 document.addEventListener('change',e=>{
+  if(e.target.id==='coLoyalty'){CO_LOYALTY=!!e.target.checked;updateCheckoutSummary();return;}
   if(e.target.name==='pay'&&e.target.closest('#coForm')){
     const map={Razorpay:'rp',Cashfree:'cf',COD:'cod'}, method=map[e.target.value]||'cod';
     const btn=$('#coPlaceOrder'); if(btn)btn.innerHTML=checkoutPayButtonLabel(method,checkoutAmounts().total);

@@ -17,6 +17,15 @@
  *                          orders are flagged "pending confirmation" for the owner to verify
  *   RAZORPAY_WEBHOOK_SECRET optional — enables POST /api/webhooks/razorpay (order recovery)
  *   CASHFREE_WEBHOOK_SECRET optional — enables POST /api/webhooks/cashfree (falls back to CASHFREE_SECRET_KEY)
+ * Loyalty: 1 stamp per completed order (online = paid, COD = delivered) on the
+ *   customer's account; admin-set stamps unlock a free surprise gift (admin-set
+ *   product, name never shown to the customer). See the loyalty section below.
+ * Auto refund: cancelling/refunding a paid Razorpay/Cashfree order from the
+ *   admin panel sends the refund through the gateway API (full by default,
+ *   admin may reduce it; never more than was paid; idempotent). Refund
+ *   status updates arrive on the same webhooks — subscribe the Razorpay
+ *   webhook to refund.created / refund.processed / refund.failed and the
+ *   Cashfree webhook to the refund status event. See the auto-refund section.
  * Variables:
  *   OWNER_EMAIL            where order / contact emails go (must be verified in Email Routing)
  *   FROM_EMAIL             sender address on your domain, e.g. website@greenocean.co.in
@@ -72,6 +81,295 @@ async function rememberRegisteredAccount(env, user) {
   const old = (await env.DATA.get(key, "json")) || {};
   const account = { ...old, id: user.id, email: user.email, name: user.name || old.name || "", phone: user.phone || old.phone || "", provider: user.provider || old.provider || "email", registered: true, firstSeenAt: old.firstSeenAt || now, lastSeenAt: now };
   await env.DATA.put(key, JSON.stringify(account)); return account;
+}
+
+/* ---------- account wishlist ----------
+   A signed-in customer's wishlist lives in KV under their own Supabase user
+   id ("wishlist:<user-id>"), so it follows them to any phone/browser. The
+   key is built ONLY from the verified session (supabaseUserFromRequest) —
+   never from anything the browser sends — so nobody can read or change
+   another customer's list. Guests keep their list in their own browser;
+   on sign-in the browser list is merged into the account list (duplicates
+   removed) and the merged list is saved back. Only real product ids from
+   the published store are kept, at most WISHLIST_MAX of them. */
+const WISHLIST_MAX = 200;
+const wishlistKey = (userId) => "wishlist:" + String(userId || "");
+/* Clean a client-sent list: must be an array of at most WISHLIST_MAX short
+   strings; duplicates collapse, ids that are not real products in the
+   published store are dropped (a deleted product must not wedge sync
+   forever). Returns null when the shape itself is invalid. */
+function cleanWishlistIds(input, store) {
+  if (!Array.isArray(input) || input.length > WISHLIST_MAX) return null;
+  const real = new Set(((store && store.products) || []).map((p) => String(p && p.id)));
+  const out = [], seen = new Set();
+  for (const raw of input) {
+    if (typeof raw !== "string") return null;
+    const id = raw.trim();
+    if (!id || id.length > 64 || seen.has(id) || !real.has(id)) continue;
+    seen.add(id); out.push(id);
+  }
+  return out;
+}
+async function readAccountWishlist(env, userId, store) {
+  const saved = await env.DATA.get(wishlistKey(userId), "json");
+  const items = saved && Array.isArray(saved.items) ? saved.items : [];
+  /* Re-clean on read too: products deleted since the save drop out here. */
+  return cleanWishlistIds(items.slice(0, WISHLIST_MAX), store) || [];
+}
+async function saveAccountWishlist(env, userId, items) {
+  await env.DATA.put(wishlistKey(userId), JSON.stringify({ items, updatedAt: new Date().toISOString() }));
+  return items;
+}
+
+/* ---------- loyalty stamps & surprise-gift reward ----------
+   One stamp per completed order: online orders earn it when the payment is
+   confirmed (order creation), COD orders when marked Delivered. Stamps live
+   on the customer's account, keyed by the account email ("loyalty:<email>")
+   — the same identity orders/mine uses, and the one guest orders join via
+   the auto-account — so a guest's stamps are waiting when they sign in.
+   After `stampsPerReward` stamps (admin-set, default 5) a reward unlocks:
+   the admin-chosen product goes free with a later order. The customer is
+   NEVER told which item it is — every customer surface (account card,
+   checkout, emails, invoice, tracking, API replies) only says "Surprise
+   gift". The real item name exists only in the admin-only loyalty settings,
+   the admin order view (order item `giftName`, stripped from every customer
+   reply) and the owner email, so packing cannot go wrong. The browser can
+   only send `loyaltyReward: true`; the item and its ₹0 price are chosen
+   here, the reward must belong to the verified signed-in account whose
+   email matches the order, and it can be spent exactly once.
+   Settings live in their own KV record, never in the published store, so
+   the reward item cannot leak through /api/store or be wiped by a publish. */
+const LOYALTY_SURPRISE_MSG = "Surprise gift! Your order comes with a free surprise — it could be a plant or plant food.";
+const loyaltyKey = (email) => "loyalty:" + String(email || "").trim().toLowerCase();
+async function loyaltySettings(env) {
+  const s = (await env.DATA.get("loyalty:settings", "json")) || {};
+  const n = parseInt(s.stampsPerReward, 10);
+  return { stampsPerReward: Number.isFinite(n) ? Math.max(1, Math.min(50, n)) : 5,
+    rewardProductId: String(s.rewardProductId || ""), updatedAt: s.updatedAt || "" };
+}
+async function loyaltyRecord(env, email, name = "") {
+  email = String(email || "").trim().toLowerCase();
+  const rec = (await env.DATA.get(loyaltyKey(email), "json")) || {};
+  return { email, name: String(name || rec.name || "").slice(0, 80),
+    pending: Array.isArray(rec.pending) ? rec.pending.map(String) : [],
+    rewards: Array.isArray(rec.rewards) ? rec.rewards : [],
+    stamped: (rec.stamped && typeof rec.stamped === "object") ? rec.stamped : {},
+    log: Array.isArray(rec.log) ? rec.log : [],
+    createdAt: rec.createdAt || new Date().toISOString(), updatedAt: rec.updatedAt || "" };
+}
+async function loyaltySave(env, rec) {
+  rec.updatedAt = new Date().toISOString();
+  await env.DATA.put(loyaltyKey(rec.email), JSON.stringify(rec));
+  return rec;
+}
+function loyaltyLog(rec, entry) {
+  rec.log.push({ id: crypto.randomUUID(), at: new Date().toISOString(), ...entry });
+  if (rec.log.length > 200) rec.log = rec.log.slice(-200);
+}
+const loyaltyReadyRewards = (rec) => rec.rewards.filter((r) => r && r.status === "ready");
+/* Turn full stamp cards into ready rewards. `pending` holds one entry per
+   stamp on the current card (the order id, or "admin" for a manual stamp),
+   so stamps === pending.length always, and each reward remembers exactly
+   which stamps built it — that is what lets a later cancel/refund unwind
+   precisely. Returns the rewards created by this call. */
+function loyaltyConvert(rec, settings) {
+  const created = [];
+  while (rec.pending.length >= settings.stampsPerReward) {
+    const fromOrders = rec.pending.splice(0, settings.stampsPerReward);
+    const reward = { id: "LR-" + randomCode(8), status: "ready", earnedAt: new Date().toISOString(),
+      fromOrders, usedOrderId: "", usedAt: "", itemId: "", itemName: "", flag: "" };
+    rec.rewards.push(reward); created.push(reward);
+    loyaltyLog(rec, { type: "reward-earned", rewardId: reward.id, delta: 0, actor: "system",
+      reason: `${settings.stampsPerReward} stamps completed` });
+  }
+  return created;
+}
+/* Customer-safe view: counts and the surprise message only — never the item. */
+function loyaltyCustomerView(rec, settings) {
+  const stamps = rec.pending.length;
+  return { stamps, stampsPerReward: settings.stampsPerReward,
+    remaining: Math.max(0, settings.stampsPerReward - stamps),
+    rewardsReady: loyaltyReadyRewards(rec).length,
+    rewardsUsed: rec.rewards.filter((r) => r && r.status === "used").length,
+    message: LOYALTY_SURPRISE_MSG };
+}
+/* Stamp / reward emails go through the same Brevo path as every other
+   customer email. A missing key or a Brevo failure must never block the
+   order, the stamp or the reward, so this never throws. The item name is
+   deliberately absent — the surprise is the point. */
+async function loyaltyEmail(env, { email, name, kind, view, origin }) {
+  try {
+    if (!RULES.email(email)) return { sent: false };
+    const first = esc(String(name || email.split("@")[0]).trim().split(" ")[0] || "friend");
+    const accountLink = origin ? `<p style="margin:16px 0 0"><a href="${esc(origin)}/#/account" style="display:inline-block;background:#0F4632;color:#fff;text-decoration:none;padding:10px 14px;border-radius:8px">See my loyalty card</a></p>` : "";
+    const giftBox = `<div style="background:#EFF6F1;border:1px solid #CFE3D6;border-radius:10px;padding:16px;margin:16px 0"><p style="font-size:15px;line-height:1.65;margin:0"><b>🎁 ${esc(LOYALTY_SURPRISE_MSG)}</b></p></div>`;
+    if (kind === "reward") {
+      const many = view.rewardsReady > 1 ? ` You now have ${view.rewardsReady} surprise gifts ready in your account.` : "";
+      return await mailCustomer(env, { to: email, name, subject: "Your free surprise gift is ready 🎁",
+        html: shell("Your surprise gift is ready! 🎁",
+          `<p style="font-size:15px;line-height:1.65">Hello ${first}, congratulations — your loyalty card is complete with ${view.stampsPerReward} stamps, so a free surprise gift has been unlocked in your Green Ocean account.${many}</p>${giftBox}
+           <p style="font-size:15px;line-height:1.65"><b>How to claim it:</b> sign in, add anything you like to your basket, and at checkout tick <b>“Add my free surprise gift”</b> in the order summary. Your surprise will be added to that order completely free.</p>
+           <p style="font-size:14px;line-height:1.65;color:#44554B">The reward stays safely in your account until you use it, and each reward can be used once. Thank you for growing with Green Ocean 🌿</p>${accountLink}`, env) });
+    }
+    return await mailCustomer(env, { to: email, name,
+      subject: `You earned a loyalty stamp 🌿 ${view.stamps} of ${view.stampsPerReward}`,
+      html: shell("You earned a loyalty stamp! 🌿",
+        `<p style="font-size:15px;line-height:1.65">Hello ${first}, thank you for shopping with Green Ocean. You have earned a loyalty stamp — you now have <b>${view.stamps} of ${view.stampsPerReward} stamps</b>.</p>
+         <p style="font-size:15px;line-height:1.65">${view.remaining === 1 ? "Just <b>1 more order</b>" : `<b>${view.remaining} more orders</b>`} and your free surprise gift unlocks.</p>${giftBox}
+         <p style="font-size:14px;line-height:1.65;color:#44554B">Every completed order earns one stamp, automatically, on your Green Ocean account.</p>${accountLink}`, env) });
+  } catch (e) { return { sent: false }; }
+}
+/* Add stamps (order or admin), convert full cards, save, then email once:
+   the reward email when a reward unlocked, otherwise the stamp email.
+   Email is best-effort and happens after the save, so it can never undo
+   or block the stamp. */
+async function loyaltyAddStamps(env, rec, settings, entries, { origin = "", email = true } = {}) {
+  for (const e of entries) {
+    rec.pending.push(e.ref);
+    loyaltyLog(rec, { type: "stamp", delta: 1, orderId: e.orderId || "", actor: e.actor || "system", reason: e.reason || "" });
+  }
+  const created = loyaltyConvert(rec, settings);
+  await loyaltySave(env, rec);
+  if (email && entries.length)
+    await loyaltyEmail(env, { email: rec.email, name: rec.name, kind: created.length ? "reward" : "stamp",
+      view: loyaltyCustomerView(rec, settings), origin });
+  return created;
+}
+/* Give the stamp for one order, exactly once. Re-marking Delivered, status
+   going back and forth, or a webhook replay can never stamp twice; a stamp
+   reversed by a cancel/refund can be given again if the order is reopened. */
+async function loyaltyGiveOrderStamp(env, order, origin = "") {
+  const email = String(order && order.email || "").trim().toLowerCase();
+  if (!RULES.email(email) || !order.id) return { changed: false };
+  const rec = await loyaltyRecord(env, email, order.name);
+  if (rec.stamped[order.id] === "active") return { changed: false, rec };
+  rec.stamped[order.id] = "active";
+  const settings = await loyaltySettings(env);
+  const created = await loyaltyAddStamps(env, rec, settings,
+    [{ ref: String(order.id), orderId: String(order.id), actor: "system",
+       reason: order.pay === "COD" ? "COD order delivered" : "Online order paid" }], { origin });
+  return { changed: true, rec, created };
+}
+/* Take one order's stamp back (cancel / refund). If that stamp helped build
+   a reward that is still unused, the reward is withdrawn and the other
+   stamps return to the card; if the gift already went out, the reward is
+   flagged for the admin instead of pretending it can be clawed back. */
+async function loyaltyReverseOrderStamp(env, order, reason, origin = "") {
+  const email = String(order && order.email || "").trim().toLowerCase();
+  if (!RULES.email(email) || !order.id) return { changed: false };
+  const rec = await loyaltyRecord(env, email, order.name);
+  if (rec.stamped[order.id] !== "active") return { changed: false, rec };
+  rec.stamped[order.id] = "reversed";
+  const idx = rec.pending.indexOf(String(order.id));
+  let created = [];
+  if (idx >= 0) {
+    rec.pending.splice(idx, 1);
+    loyaltyLog(rec, { type: "stamp-reversed", delta: -1, orderId: String(order.id), actor: "system", reason });
+  } else {
+    const reward = rec.rewards.find((r) => r && Array.isArray(r.fromOrders) && r.fromOrders.includes(String(order.id)) && r.status !== "revoked");
+    if (reward && reward.status === "ready") {
+      reward.status = "revoked"; reward.revokedAt = new Date().toISOString();
+      reward.flag = `Withdrawn: stamp from order ${order.id} was reversed (${reason}) before the reward was used.`;
+      const restored = reward.fromOrders.filter((x) => x !== String(order.id));
+      rec.pending = [...restored, ...rec.pending];
+      loyaltyLog(rec, { type: "reward-revoked", delta: -1, orderId: String(order.id), rewardId: reward.id, actor: "system", reason });
+      const settings = await loyaltySettings(env);
+      created = loyaltyConvert(rec, settings); // only if the threshold dropped meanwhile
+      await loyaltySave(env, rec);
+      if (created.length)
+        await loyaltyEmail(env, { email: rec.email, name: rec.name, kind: "reward",
+          view: loyaltyCustomerView(rec, settings), origin });
+      return { changed: true, rec, created };
+    }
+    if (reward && reward.status === "used") {
+      reward.flag = `Stamp from order ${order.id} was reversed (${reason}) after this reward was already used in order ${reward.usedOrderId}. The gift has gone out — no automatic action taken.`;
+      loyaltyLog(rec, { type: "stamp-reversed-after-reward-used", delta: -1, orderId: String(order.id), rewardId: reward.id, actor: "system", reason });
+    } else {
+      loyaltyLog(rec, { type: "stamp-reversed", delta: -1, orderId: String(order.id), actor: "system", reason });
+    }
+  }
+  await loyaltySave(env, rec);
+  return { changed: true, rec, created };
+}
+/* Single idempotent sync used by every order path (creation, admin status
+   change, customer cancel, refund approval, COD auto-cancel): eligible
+   orders hold exactly one stamp, ineligible ones hold none. */
+async function loyaltySyncOrder(env, order, origin = "") {
+  try {
+    if (!order || !order.id) return;
+    const eligible = order.status !== "Cancelled" && order.refundStatus !== "Approved" &&
+      (order.pay !== "COD" || order.status === "Delivered");
+    if (eligible) await loyaltyGiveOrderStamp(env, order, origin);
+    else await loyaltyReverseOrderStamp(env, order,
+      order.status === "Cancelled" ? "Order cancelled" : "Refund approved", origin);
+  } catch (e) { /* loyalty must never break an order */ }
+}
+/* A reward spent on an order that is then cancelled returns to the account,
+   ready to use again; reopening that order spends it again (or flags the
+   order for the admin if it was spent elsewhere meanwhile). */
+async function loyaltyRestoreRewardForOrder(env, order) {
+  try {
+    if (!order || !order.loyaltyRewardId) return;
+    const rec = await loyaltyRecord(env, order.email, order.name);
+    const reward = rec.rewards.find((r) => r && r.id === order.loyaltyRewardId);
+    if (!reward || reward.status !== "used" || reward.usedOrderId !== order.id) return;
+    reward.status = "ready"; reward.usedOrderId = ""; reward.usedAt = "";
+    reward.itemId = ""; reward.itemName = "";
+    loyaltyLog(rec, { type: "reward-restored", delta: 0, orderId: String(order.id), rewardId: reward.id,
+      actor: "system", reason: "Order cancelled — reward returned to account" });
+    await loyaltySave(env, rec);
+  } catch (e) {}
+}
+async function loyaltyReconsumeRewardForOrder(env, order) {
+  try {
+    if (!order || !order.loyaltyRewardId) return;
+    const rec = await loyaltyRecord(env, order.email, order.name);
+    const reward = rec.rewards.find((r) => r && r.id === order.loyaltyRewardId);
+    if (!reward) return;
+    const gift = (order.items || []).find((i) => i && i.loyaltyReward);
+    if (reward.status === "ready") {
+      reward.status = "used"; reward.usedOrderId = String(order.id); reward.usedAt = new Date().toISOString();
+      reward.itemId = gift ? String(gift.id) : ""; reward.itemName = gift ? String(gift.giftName || "") : "";
+      loyaltyLog(rec, { type: "reward-used", delta: 0, orderId: String(order.id), rewardId: reward.id,
+        actor: "system", reason: "Order reopened — reward spent again" });
+      await loyaltySave(env, rec);
+    } else if (!(reward.status === "used" && reward.usedOrderId === order.id)) {
+      reward.flag = `Order ${order.id} was reopened with a loyalty gift, but this reward is now ${reward.status}${reward.usedOrderId ? " (order " + reward.usedOrderId + ")" : ""}. Please check packing for order ${order.id}.`;
+      order.adminNote = ((order.adminNote || "") + ` Loyalty: reward ${reward.id} could not be re-spent on reopen — check the gift in this order.`).trim().slice(0, 800);
+      await loyaltySave(env, rec);
+    }
+  } catch (e) {}
+}
+/* Checkout gate, checked before any payment is taken and again when the
+   order is recorded: the account must hold a ready reward and the
+   admin-chosen gift must exist and be in stock (counting the same product
+   already in the basket). The browser never names the item or its price. */
+async function loyaltyCheckRedemption(env, email, store, cartItems) {
+  const unavailable = "Your loyalty surprise gift cannot be added right now. Your reward stays safe in your account — please place the order without it, or contact us and we will help.";
+  const settings = await loyaltySettings(env);
+  const rec = await loyaltyRecord(env, email);
+  const reward = loyaltyReadyRewards(rec)[0];
+  if (!reward) return { error: "No loyalty reward is ready on this account yet." };
+  if (!settings.rewardProductId) return { error: unavailable };
+  const product = ((store && store.products) || []).find((x) => String(x.id) === settings.rewardProductId);
+  if (!product) return { error: unavailable };
+  const inCart = (cartItems || []).filter((i) => String(i.id) === String(product.id))
+    .reduce((n, i) => n + Math.max(1, Math.min(99, parseInt(i.qty, 10) || 1)), 0);
+  if (Number(product.stock || 0) < inCart + 1) return { error: unavailable };
+  return { rec, reward, product, settings };
+}
+async function loyaltyConsumeReward(env, rec, reward, orderId, product) {
+  reward.status = "used"; reward.usedOrderId = String(orderId); reward.usedAt = new Date().toISOString();
+  reward.itemId = String(product.id); reward.itemName = String(product.name || "");
+  loyaltyLog(rec, { type: "reward-used", delta: 0, orderId: String(orderId), rewardId: reward.id,
+    actor: "system", reason: "Surprise gift added to order" });
+  await loyaltySave(env, rec);
+}
+/* The real gift name rides on the order item as `giftName` for admin packing
+   only; strip it from anything a customer can receive. */
+function stripGiftNames(order) {
+  if (!order || !Array.isArray(order.items)) return order;
+  return { ...order, items: order.items.map((i) => { const { giftName, ...rest } = i || {}; return rest; }) };
 }
 
 /* ---------- guest-order auto-account ----------
@@ -240,7 +538,7 @@ function orderItemsAmount(order, reqItems) {
   let total = 0;
   const items = [];
   for (const w of wanted) {
-    const oi = (order.items || []).find((i) => String(i.id) === String(w.id));
+    const oi = (order.items || []).find((i) => String(i.id) === String(w.id) && !i.loyaltyReward);
     if (!oi) continue;
     const qty = Math.max(1, Math.min(Number(oi.qty || 1), parseInt(w.qty, 10) || 1));
     items.push({ id: oi.id, name: oi.name, qty, price: Number(oi.price || 0) });
@@ -543,9 +841,29 @@ function checkoutDraft(d) {
     note: String(d.note || "").slice(0, 200), coupon: String(d.coupon || ""), via: d.via === "WhatsApp" ? "WhatsApp" : "Website",
     items: d.items.map((i) => ({ id: String(i.id), qty: Math.max(1, Math.min(99, parseInt(i.qty, 10) || 1)) })) };
 }
-async function savePendingDraft(env, gateway, ref, d) {
+async function savePendingDraft(env, gateway, ref, d, loyaltyEmail = "") {
   const draft = checkoutDraft(d);
-  if (draft && ref) await env.DATA.put(`pending:${gateway}:${ref}`, JSON.stringify({ ...draft, savedAt: new Date().toISOString() }), { expirationTtl: 7 * 24 * 3600 });
+  /* The loyalty reward flag rides in the draft so a webhook-recovered order
+     still gets its gift. loyaltyEmail is written ONLY from the verified
+     sign-in token at payment time — never from anything the browser sent —
+     and /api/orders trusts it only on the internal webhook path. */
+  if (draft && ref) await env.DATA.put(`pending:${gateway}:${ref}`, JSON.stringify({ ...draft,
+    ...(d && d.loyaltyReward === true && loyaltyEmail ? { loyaltyReward: true, loyaltyEmail } : {}),
+    savedAt: new Date().toISOString() }), { expirationTtl: 7 * 24 * 3600 });
+}
+/* Loyalty gate for the payment-order endpoints: prove the reward can be
+   spent BEFORE money moves, so a customer never pays and then loses the
+   gift. Returns the verified account email, "" when no reward was asked
+   for, or { error }. */
+async function loyaltyGateForPayment(req, env, d, store) {
+  if (!d || d.loyaltyReward !== true) return "";
+  const user = await supabaseUserFromRequest(req);
+  const email = String(d.email || "").trim().toLowerCase();
+  if (!user || user.email !== email)
+    return { error: "Please sign in with the account that earned the reward to add your free surprise gift." };
+  const check = await loyaltyCheckRedemption(env, email, store, d.items);
+  if (check.error) return { error: check.error };
+  return email;
 }
 
 /* ---------- email ---------- */
@@ -720,6 +1038,372 @@ async function cashfreeOrderStatus(orderId, env) {
   } catch (e) { return null; }
 }
 
+/* ---------- auto refunds (Razorpay / Cashfree) ----------
+   Cancelling or refunding a paid online order from the admin panel (or a
+   customer cancelling their own paid order, or approving a return refund)
+   sends the money back through the gateway API — no dashboard visit.
+   Every refund is an entry on order.refunds:
+     { reference, gateway, amount, status, gatewayRefundId, reason, error,
+       attempts, initiatedAt, updatedAt, completedAt, emailSent }
+   status: initiated → processing → done, or failed (admin can retry).
+   Idempotency, three layers so a double click / two tabs / webhook replay
+   can never refund twice or exceed the amount paid:
+   1. The reference is deterministic — order id + the cumulative refunded
+      total in paise after this refund — so the same refund asked for twice
+      always carries the same reference. It is sent to the gateway
+      (Cashfree refund_id, which Cashfree deduplicates; Razorpay receipt).
+   2. The entry + a KV claim (refundref:<reference>) are saved BEFORE the
+      gateway call; a repeat that finds an active entry or claim returns
+      the existing refund instead of calling the gateway again.
+   3. The amount is checked server-side against paid − already refunded,
+      and both gateways themselves refuse refunds beyond the payment.
+   A retry of a failed refund reuses the same reference and first asks the
+   gateway whether that refund already exists (covers a network failure
+   after the gateway accepted it), adopting it instead of creating another.
+   COD orders have no online payment, so they are refused clearly.
+   Gateway secrets come only from env and never appear in replies or logs.
+   order.refundStatus/refundAmount keep their old meaning (loyalty stamp
+   reversal keys off refundStatus "Approved"), updated on every change. */
+const REFUND_ACTIVE = ["initiated", "processing", "done"];
+const toPaise = (n) => Math.round(Number(n || 0) * 100);
+const refundGatewayOf = (order) => {
+  const g = (order && order.payment && order.payment.gateway) || (order && order.pay);
+  return ["Razorpay", "Cashfree"].includes(g) ? g : "";
+};
+const refundPaidAmount = (order) => {
+  const a = Number(order && order.payment && order.payment.amountPaid);
+  return a > 0 ? a : Number((order && order.total) || 0);
+};
+const refundEntries = (order) => (Array.isArray(order && order.refunds) ? order.refunds : []);
+function refundedTotal(order) {
+  const entries = refundEntries(order);
+  if (entries.length)
+    return entries.filter((e) => REFUND_ACTIVE.includes(e.status))
+      .reduce((n, e) => n + Number(e.amount || 0), 0);
+  /* Orders refunded by hand before this feature: refundAmount is the only
+     record, and it still counts so they cannot be refunded twice. */
+  return order && order.refundStatus === "Approved" ? Number(order.refundAmount || 0) : 0;
+}
+const refundRemaining = (order) =>
+  Math.max(0, (toPaise(refundPaidAmount(order)) - toPaise(refundedTotal(order))) / 100);
+function refundAdminView(order) {
+  return { gateway: refundGatewayOf(order), paid: refundPaidAmount(order),
+    refunded: refundedTotal(order), remaining: refundRemaining(order),
+    entries: refundEntries(order) };
+}
+/* What the customer may see: amount + plain status only. No gateway refund
+   id, no internal error, no admin fields. A failed attempt that the admin
+   still has to retry reads as "processing" with a contact-us backstop. */
+function customerRefundView(order) {
+  const entries = refundEntries(order).filter((e) => REFUND_ACTIVE.includes(e.status));
+  if (!entries.length) {
+    if (order && order.refundStatus === "Approved" && Number(order.refundAmount) > 0)
+      return { status: "processing", amount: Number(order.refundAmount),
+        message: `Refund of ${inr(order.refundAmount)} is being processed to your original payment method. It usually reaches within 5–7 working days, depending on your bank.` };
+    return null;
+  }
+  const amount = entries.reduce((n, e) => n + Number(e.amount || 0), 0);
+  const done = entries.every((e) => e.status === "done");
+  const latest = entries[entries.length - 1];
+  return { status: done ? "done" : "processing", amount,
+    updatedAt: latest.completedAt || latest.updatedAt || latest.initiatedAt || "",
+    message: done
+      ? `Refund of ${inr(amount)} has been sent to your original payment method. Your bank may take a few working days to show it in your account.`
+      : `Refund of ${inr(amount)} is on its way to your original payment method. It usually reaches within 5–7 working days, depending on your bank. If it has not reached you after 7 working days, please contact us.` };
+}
+/* Customer-safe order: no gift names, no admin note, no payment internals,
+   no raw refund entries — just the plain refund summary above. */
+function stripCustomerOrder(order) {
+  const { adminNote, payment, refunds, refundAmount, refundStatus, ...safe } = stripGiftNames(order);
+  const refund = customerRefundView(order);
+  return { ...safe, ...(refund ? { refund } : {}) };
+}
+const refundStatusMap = (gateway, s) => {
+  s = String(s || "").toLowerCase();
+  if (gateway === "Razorpay")
+    return s === "processed" ? "done" : s === "failed" ? "failed" : "processing";
+  return s === "success" ? "done"
+    : ["failed", "cancelled", "canceled"].includes(s) ? "failed" : "processing";
+};
+/* Gateway error text for the admin, scrubbed of anything secret-shaped and
+   capped. Gateway messages describe the problem (amount, age, balance);
+   they never contain our keys, but strip long tokens defensively. */
+function refundGatewayError(data, status) {
+  const e = (data && (data.error || data)) || {};
+  let msg = String(e.description || e.message || (data && data.message) || "").trim();
+  msg = msg.replace(/[A-Za-z0-9_\-]{32,}/g, "…").slice(0, 240);
+  return msg || `The payment gateway refused the refund (HTTP ${status}).`;
+}
+async function razorpayFindRefund(env, paymentId, reference) {
+  try {
+    const auth = btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`);
+    const r = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/refunds`,
+      { headers: { authorization: `Basic ${auth}` } });
+    if (!r.ok) return null;
+    const data = await r.json();
+    const items = Array.isArray(data && data.items) ? data.items : [];
+    return items.find((x) => x && String(x.receipt || "") === reference) || null;
+  } catch (e) { return null; }
+}
+async function cashfreeFindRefund(env, cfOrderId, reference) {
+  try {
+    const r = await fetch(`https://api.cashfree.com/pg/orders/${encodeURIComponent(cfOrderId)}/refunds/${encodeURIComponent(reference)}`,
+      { headers: { "x-client-id": env.CASHFREE_APP_ID, "x-client-secret": env.CASHFREE_SECRET_KEY, "x-api-version": "2023-08-01" } });
+    if (!r.ok) return null;
+    const data = await r.json();
+    return data && data.refund_id ? data : null;
+  } catch (e) { return null; }
+}
+/* One gateway call. Returns { gatewayRefundId, status } on acceptance,
+   { error, uncertain } otherwise. `uncertain` means we never got an answer
+   (network), so the refund may exist at the gateway — a retry checks first. */
+async function gatewayCreateRefund(env, order, entry) {
+  const gateway = entry.gateway;
+  try {
+    if (gateway === "Razorpay") {
+      if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET)
+        return { error: "Razorpay keys are not configured on the Worker, so the refund cannot be sent automatically." };
+      const paymentId = String(order.payment && order.payment.ref || "");
+      const existing = entry.attempts > 1 ? await razorpayFindRefund(env, paymentId, entry.reference) : null;
+      if (existing) return { gatewayRefundId: String(existing.id || ""),
+        status: refundStatusMap(gateway, existing.status), adopted: true };
+      const auth = btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`);
+      const r = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/refund`, {
+        method: "POST", headers: { authorization: `Basic ${auth}`, "content-type": "application/json" },
+        body: JSON.stringify({ amount: toPaise(entry.amount), speed: "normal", receipt: entry.reference,
+          notes: { order_id: String(order.id), reason: String(entry.reason || "Order refund").slice(0, 120) } }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data.id) return { error: refundGatewayError(data, r.status) };
+      return { gatewayRefundId: String(data.id), status: refundStatusMap(gateway, data.status) };
+    }
+    if (!env.CASHFREE_APP_ID || !env.CASHFREE_SECRET_KEY)
+      return { error: "Cashfree keys are not configured on the Worker, so the refund cannot be sent automatically." };
+    const cfOrderId = String(order.payment && order.payment.orderRef || "");
+    if (entry.attempts > 1) {
+      const existing = await cashfreeFindRefund(env, cfOrderId, entry.reference);
+      if (existing) return { gatewayRefundId: String(existing.cf_refund_id || existing.refund_id || ""),
+        status: refundStatusMap(gateway, existing.refund_status), adopted: true };
+    }
+    const r = await fetch(`https://api.cashfree.com/pg/orders/${encodeURIComponent(cfOrderId)}/refunds`, {
+      method: "POST",
+      headers: { "x-client-id": env.CASHFREE_APP_ID, "x-client-secret": env.CASHFREE_SECRET_KEY,
+        "x-api-version": "2023-08-01", "content-type": "application/json" },
+      body: JSON.stringify({ refund_amount: Number(entry.amount), refund_id: entry.reference,
+        refund_note: String(entry.reason || "Order refund").slice(0, 120), refund_speed: "STANDARD" }),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !(data.cf_refund_id || data.refund_id)) {
+      /* Same refund_id already at Cashfree (double submit / earlier attempt
+         whose reply was lost): adopt that refund, never create a second. */
+      const existing = await cashfreeFindRefund(env, cfOrderId, entry.reference);
+      if (existing) return { gatewayRefundId: String(existing.cf_refund_id || existing.refund_id || ""),
+        status: refundStatusMap(gateway, existing.refund_status), adopted: true };
+      return { error: refundGatewayError(data, r.status) };
+    }
+    return { gatewayRefundId: String(data.cf_refund_id || data.refund_id),
+      status: refundStatusMap(gateway, data.refund_status) };
+  } catch (e) {
+    return { uncertain: true,
+      error: "Could not reach the payment gateway to confirm the refund. Press Retry — it first checks with the gateway, so the customer cannot be refunded twice." };
+  }
+}
+/* Customer refund email (Brevo). Best effort: a mail failure never blocks
+   or undoes a refund. Timeline wording is the gateways' usual window, not
+   a promise. Sent once per refund entry (emailSent flag). */
+async function mailRefundUpdate(env, order, entry, origin = "") {
+  try {
+    if (!RULES.email(order.email) || entry.emailSent) return { sent: false };
+    const first = esc(String(order.name || "friend").trim().split(" ")[0] || "friend");
+    const done = entry.status === "done";
+    const trackLink = origin
+      ? `<p style="margin:16px 0 0"><a href="${esc(origin)}/#/track?id=${encodeURIComponent(order.id)}" style="display:inline-block;background:#0F4632;color:#fff;text-decoration:none;padding:10px 14px;border-radius:8px">Track this order</a></p>` : "";
+    const res = await mailCustomer(env, { to: order.email, name: order.name,
+      subject: `Your refund of ${inr(entry.amount)} for order ${order.id} is ${done ? "sent" : "on its way"}`,
+      html: shell(done ? "Your refund has been sent" : "Your refund is on its way",
+        `<p style="font-size:15px;line-height:1.65">Hello ${first}, we have ${done ? "sent" : "started"} a refund of <b>${inr(entry.amount)}</b> for your Green Ocean order <b>${esc(order.id)}</b>, back to your original payment method (${esc(entry.gateway)}).</p>
+         <p style="font-size:15px;line-height:1.65">Refunds usually reach your account within <b>5–7 working days</b>, depending on your bank. If the money has not reached you after 7 working days, please reply to this email and we will check it for you.</p>
+         <p style="font-size:14px;line-height:1.65;color:#44554B">We are sorry this order did not work out. Thank you for shopping with Green Ocean 🌿</p>${trackLink}`, env) });
+    if (res.sent) entry.emailSent = true;
+    return res;
+  } catch (e) { return { sent: false }; }
+}
+/* Keep the legacy fields + loyalty in step after any refund change. The
+   stamp reversal rule is unchanged: refundStatus "Approved" (set as soon
+   as a refund is accepted by the gateway, partial included) takes the
+   order's stamp back via loyaltySyncOrder. */
+async function refundAfterChange(env, order, orderKey, origin = "") {
+  const total = refundedTotal(order);
+  if (total > 0) { order.refundStatus = "Approved"; order.refundAmount = total; }
+  await env.DATA.put(orderKey, JSON.stringify(order));
+  if (total > 0) await loyaltySyncOrder(env, order, origin);
+}
+/* Start (or safely repeat / retry) a refund. amount omitted = everything
+   still refundable. Returns { ok, refund, duplicate?, error?, status? };
+   the caller decides how to surface a failure. Never throws. */
+/* Serialize refunds per order inside this isolate, so two tabs / a double
+   click landing together queue up instead of racing the KV claim. (Other
+   isolates still rely on the claim + deterministic reference + the
+   gateway's own cap at the amount paid.) */
+const refundLocks = new Map();
+async function initiateRefund(env, order, orderKey, opts = {}) {
+  const id = String(order && order.id || "");
+  const prev = refundLocks.get(id) || Promise.resolve();
+  let release; const mine = new Promise((r) => { release = r; });
+  const chain = prev.then(() => mine);
+  refundLocks.set(id, chain);
+  await prev;
+  try {
+    /* Re-read the refund fields: a queued duplicate must see the refund
+       the first call just saved, not the stale copy it was handed. Only
+       refund fields merge — the caller may hold unsaved changes (e.g. an
+       admin cancel that has not been written yet). */
+    const fresh = await env.DATA.get(orderKey, "json");
+    if (fresh) {
+      order.refunds = Array.isArray(fresh.refunds) ? fresh.refunds : order.refunds;
+      if (fresh.refundStatus) order.refundStatus = fresh.refundStatus;
+      if (fresh.refundAmount !== undefined) order.refundAmount = fresh.refundAmount;
+    }
+    return await initiateRefundLocked(env, order, orderKey, opts);
+  } finally {
+    release();
+    if (refundLocks.get(id) === chain) refundLocks.delete(id);
+  }
+}
+async function initiateRefundLocked(env, order, orderKey, { amount, reason = "", origin = "", actor = "admin", email = true } = {}) {
+  try {
+    const gateway = refundGatewayOf(order);
+    if (!gateway)
+      return { ok: false, status: 409,
+        error: "This is a Cash on Delivery order — no online payment was taken, so there is nothing to refund through a gateway." };
+    const paymentRef = gateway === "Razorpay"
+      ? String(order.payment && order.payment.ref || "")
+      : String(order.payment && order.payment.orderRef || "");
+    if (!paymentRef)
+      return { ok: false, status: 409,
+        error: `This order has no ${gateway} payment reference saved, so the refund cannot be sent automatically. Please check the ${gateway} dashboard.` };
+    const remaining = refundRemaining(order);
+    if (remaining <= 0)
+      return { ok: false, status: 409,
+        error: `This order has already been refunded in full (${inr(refundedTotal(order))} of ${inr(refundPaidAmount(order))} paid). No further refund can be sent.` };
+    const amt = amount === undefined || amount === null || amount === ""
+      ? remaining : Math.round(Number(amount) * 100) / 100;
+    if (!Number.isFinite(amt) || amt <= 0)
+      return { ok: false, status: 400, error: "Enter a refund amount greater than ₹0." };
+    if (toPaise(amt) > toPaise(remaining))
+      return { ok: false, status: 400,
+        error: `Only ${inr(remaining)} of the ${inr(refundPaidAmount(order))} paid is still refundable on this order. Enter ${inr(remaining)} or less.` };
+    /* Double-click / two tabs asking for the SAME amount at the same time:
+       the second one is the same refund, not a second partial refund.
+       An identical amount genuinely needed again can be sent after
+       2 minutes; a different amount is never blocked by this guard. */
+    const recentSame = refundEntries(order).find((e) => e &&
+      REFUND_ACTIVE.includes(e.status) && toPaise(e.amount) === toPaise(amt) &&
+      Date.now() - new Date(e.initiatedAt || 0).getTime() < 120000);
+    if (recentSame) return { ok: true, duplicate: true, refund: recentSame };
+    const reference = `gor_${order.id}_${toPaise(refundedTotal(order)) + toPaise(amt)}`;
+    order.refunds = refundEntries(order);
+    let entry = order.refunds.find((e) => e && e.reference === reference);
+    if (entry && REFUND_ACTIVE.includes(entry.status))
+      return { ok: true, duplicate: true, refund: entry };
+    if (!entry) {
+      const claim = await env.DATA.get("refundref:" + reference, "json");
+      if (claim && claim.orderId === order.id)
+        return { ok: true, duplicate: true,
+          refund: { reference, gateway, amount: amt, status: "processing" } };
+      entry = { reference, gateway, amount: amt, status: "initiated", gatewayRefundId: "",
+        reason: String(reason || "").slice(0, 200), error: "", attempts: 0,
+        initiatedAt: new Date().toISOString(), updatedAt: "", completedAt: "", emailSent: false, actor };
+      order.refunds.push(entry);
+    }
+    entry.attempts = Number(entry.attempts || 0) + 1;
+    entry.status = "initiated"; entry.error = "";
+    if (reason) entry.reason = String(reason).slice(0, 200);
+    entry.updatedAt = new Date().toISOString();
+    /* Claim + entry are saved before the gateway is called, so a second
+       click, tab or retry finds this refund instead of starting another. */
+    await env.DATA.put("refundref:" + reference,
+      JSON.stringify({ orderId: order.id, amount: amt, at: entry.updatedAt }));
+    await env.DATA.put(orderKey, JSON.stringify(order));
+    const result = await gatewayCreateRefund(env, order, entry);
+    entry.updatedAt = new Date().toISOString();
+    if (result.error) {
+      entry.status = "failed"; entry.error = result.error; entry.uncertain = !!result.uncertain;
+      await env.DATA.put(orderKey, JSON.stringify(order));
+      const at = entry.updatedAt;
+      await env.DATA.put(`adminlog:${at}:${crypto.randomUUID()}`,
+        JSON.stringify({ at, action: "refund-failed", orderId: order.id, amount: amt,
+          gateway, reference, actor, error: result.error }));
+      return { ok: false, status: 502, error: result.error, refund: entry };
+    }
+    entry.status = result.status;
+    entry.gatewayRefundId = result.gatewayRefundId || entry.gatewayRefundId || "";
+    entry.uncertain = false;
+    if (entry.status === "done") entry.completedAt = entry.updatedAt;
+    pushOrderEvent(order, "Refund " + (entry.status === "done" ? "sent" : "initiated"),
+      `${inr(amt)} via ${gateway}`);
+    await refundAfterChange(env, order, orderKey, origin);
+    if (email) {
+      await mailRefundUpdate(env, order, entry, origin);
+      if (entry.emailSent) await env.DATA.put(orderKey, JSON.stringify(order));
+    }
+    const at = entry.updatedAt;
+    await env.DATA.put(`adminlog:${at}:${crypto.randomUUID()}`,
+      JSON.stringify({ at, action: "refund-initiated", orderId: order.id, amount: amt,
+        gateway, reference, gatewayRefundId: entry.gatewayRefundId, actor }));
+    return { ok: true, refund: entry };
+  } catch (e) {
+    return { ok: false, status: 500,
+      error: "The refund could not be started. Please try again; if it keeps failing, check the gateway dashboard before retrying." };
+  }
+}
+/* Apply a gateway refund status (webhook). Idempotent: replaying the same
+   event changes nothing and sends no second email. A refund the admin made
+   directly in the gateway dashboard is recorded here too, so the order's
+   refunded total stays truthful and cannot be refunded again by mistake. */
+async function applyGatewayRefundUpdate(env, { gateway, reference, gatewayRefundId, amount, status, orderHint = "", origin = "" }) {
+  let found = null;
+  if (reference) {
+    const claim = await env.DATA.get("refundref:" + reference, "json");
+    if (claim && claim.orderId) found = await findOrder(env, claim.orderId);
+  }
+  if (!found && orderHint) found = await findOrder(env, orderHint);
+  if (!found) return { ok: false, orphan: true };
+  const order = found.order;
+  order.refunds = refundEntries(order);
+  let entry = order.refunds.find((e) => e &&
+    ((reference && e.reference === reference) ||
+     (gatewayRefundId && e.gatewayRefundId === gatewayRefundId)));
+  const mapped = refundStatusMap(gateway, status);
+  if (!entry) {
+    const amt = Math.round(Number(amount || 0) * 100) / 100;
+    if (!(amt > 0)) return { ok: false, orphan: true };
+    entry = { reference: reference || `gor_${order.id}_gw_${gatewayRefundId}`,
+      gateway, amount: amt, status: mapped, gatewayRefundId: gatewayRefundId || "",
+      reason: "Refund recorded from gateway", error: "", attempts: 1,
+      initiatedAt: new Date().toISOString(), updatedAt: "", completedAt: "",
+      emailSent: false, actor: "gateway" };
+    order.refunds.push(entry);
+    await env.DATA.put("refundref:" + entry.reference,
+      JSON.stringify({ orderId: order.id, amount: amt, at: entry.initiatedAt }));
+  }
+  if (entry.status === mapped && (!gatewayRefundId || entry.gatewayRefundId === gatewayRefundId))
+    return { ok: true, duplicate: true, refund: entry };
+  entry.status = mapped;
+  if (gatewayRefundId) entry.gatewayRefundId = gatewayRefundId;
+  entry.error = mapped === "failed"
+    ? "The gateway reported this refund as failed. Press Retry to send it again." : "";
+  entry.updatedAt = new Date().toISOString();
+  if (mapped === "done" && !entry.completedAt) entry.completedAt = entry.updatedAt;
+  if (mapped === "done") pushOrderEvent(order, "Refund sent", `${inr(entry.amount)} via ${gateway}`);
+  await refundAfterChange(env, order, found.key, origin);
+  if (mapped !== "failed" && !entry.emailSent) {
+    await mailRefundUpdate(env, order, entry, origin);
+    if (entry.emailSent) await env.DATA.put(found.key, JSON.stringify(order));
+  }
+  return { ok: true, refund: entry };
+}
+
 /* ---------- API ---------- */
 async function api(req, env, url, ctx, internal = false) {
   const p = url.pathname.replace(/\/+$/, "");
@@ -804,6 +1488,51 @@ async function api(req, env, url, ctx, internal = false) {
     return json({ ok: true, account });
   }
 
+  /* account wishlist — signed-in customers only. GET reads the list, PUT
+     replaces it (every add/remove while signed in), POST .../merge unions
+     the guest browser list into the account list at sign-in. The account is
+     taken from the verified Supabase session only; any user id/email in the
+     request is ignored, so one customer can never touch another's list. */
+  if ((p === "/api/account/wishlist" && (m === "GET" || m === "PUT")) ||
+      (p === "/api/account/wishlist/merge" && m === "POST")) {
+    if (await limited(env, req, "wishlist", 120, 600)) return bad("Too many wishlist requests. Please try again shortly.", 429);
+    const user = await supabaseUserFromRequest(req);
+    if (!user) return bad("Please sign in to use your account wishlist.", 401);
+    if (await limitedKey(env, "rl:wishlist:" + user.id, 120, 600)) return bad("Too many wishlist requests. Please try again shortly.", 429);
+    const store = await getStore(env);
+    if (!store || !Array.isArray(store.products)) return bad("Wishlist is temporarily unavailable. Please try again shortly.", 503);
+    if (m === "GET") return json({ ok: true, items: await readAccountWishlist(env, user.id, store) });
+    let d; try { d = await readJSON(req, 20000); } catch { return bad("Could not read that wishlist request."); }
+    const incoming = cleanWishlistIds(d && d.items, store);
+    if (!incoming) return bad(`Wishlist must be a list of at most ${WISHLIST_MAX} products.`);
+    if (m === "PUT") return json({ ok: true, items: await saveAccountWishlist(env, user.id, incoming) });
+    /* merge: account items keep their order, guest-only items append;
+       duplicates never appear twice, and the result stays within the cap */
+    const merged = await readAccountWishlist(env, user.id, store);
+    for (const id of incoming) if (!merged.includes(id) && merged.length < WISHLIST_MAX) merged.push(id);
+    return json({ ok: true, items: await saveAccountWishlist(env, user.id, merged) });
+  }
+
+  /* loyalty card — signed-in customers only, account taken from the
+     verified session. The reply carries stamp counts and the surprise
+     message only; the reward item is never named here. */
+  if (p === "/api/account/loyalty" && m === "GET") {
+    if (await limited(env, req, "loyalty", 60, 600)) return bad("Too many requests. Please try again shortly.", 429);
+    const user = await supabaseUserFromRequest(req);
+    if (!user) return bad("Please sign in to see your loyalty card.", 401);
+    if (await limitedKey(env, "rl:loyalty:" + user.id, 60, 600)) return bad("Too many requests. Please try again shortly.", 429);
+    const settings = await loyaltySettings(env);
+    const rec = await loyaltyRecord(env, user.email, user.name);
+    /* a lowered threshold can unlock a reward on the spot */
+    const created = loyaltyConvert(rec, settings);
+    if (created.length) {
+      await loyaltySave(env, rec);
+      await loyaltyEmail(env, { email: rec.email, name: rec.name, kind: "reward",
+        view: loyaltyCustomerView(rec, settings), origin: url.origin });
+    }
+    return json({ ok: true, loyalty: loyaltyCustomerView(rec, settings) });
+  }
+
   /* Mobile-number sign-in stays server-side: the browser never receives the
      account email for a phone number (that lookup used to run against Supabase
      profiles directly and depended entirely on RLS being configured right). */
@@ -842,6 +1571,8 @@ async function api(req, env, url, ctx, internal = false) {
     if (!paymentEnabled(store, "Razorpay")) return bad("Online payment is not available right now. Please choose another payment method.", 409);
     const pricing = await computeCartPricing(d, store, env);
     if (pricing.error) return bad(pricing.error);
+    const loyaltyEmail = await loyaltyGateForPayment(req, env, d, store);
+    if (loyaltyEmail && loyaltyEmail.error) return bad(loyaltyEmail.error);
     const amountPaise = Math.round(pricing.total * 100);
     if (amountPaise < 100) return bad("Order total is too small to pay online.");
     const auth = btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`);
@@ -851,7 +1582,7 @@ async function api(req, env, url, ctx, internal = false) {
     });
     if (!r.ok) return bad("Could not start payment. Please try again.", 502);
     const data = await r.json();
-    await savePendingDraft(env, "Razorpay", data.id, d);
+    await savePendingDraft(env, "Razorpay", data.id, d, loyaltyEmail);
     return json({ ok: true, orderId: data.id, amount: data.amount, key: env.RAZORPAY_KEY_ID });
   }
   if (p === "/api/payment/cashfree/order" && m === "POST") {
@@ -862,6 +1593,8 @@ async function api(req, env, url, ctx, internal = false) {
     if (!paymentEnabled(store, "Cashfree")) return bad("Online payment is not available right now. Please choose another payment method.", 409);
     const pricing = await computeCartPricing(d, store, env);
     if (pricing.error) return bad(pricing.error);
+    const loyaltyEmail = await loyaltyGateForPayment(req, env, d, store);
+    if (loyaltyEmail && loyaltyEmail.error) return bad(loyaltyEmail.error);
     if (pricing.total < 1) return bad("Order total is too small to pay online.");
     if (!RULES.email(d.email)) return bad("A valid email is required.");
     if (!RULES.phone(d.phone)) return bad("A valid 10-digit mobile number is required.");
@@ -874,7 +1607,7 @@ async function api(req, env, url, ctx, internal = false) {
     });
     if (!r.ok) return bad("Could not start payment. Please try again.", 502);
     const data = await r.json();
-    await savePendingDraft(env, "Cashfree", data.order_id, d);
+    await savePendingDraft(env, "Cashfree", data.order_id, d, loyaltyEmail);
     return json({ ok: true, orderId: data.order_id, sessionId: data.payment_session_id });
   }
   if (p === "/api/orders" && m === "POST") {
@@ -942,6 +1675,7 @@ async function api(req, env, url, ctx, internal = false) {
       return bad(msg + " Your payment was received, our team has been alerted and will refund or contact you shortly.");
     };
     const store = orderStore0;
+    const verifiedUser = await supabaseUserFromRequest(req);
     const pinErr = pinBlockedError(store, d.pin);
     if (pinErr) return await failOrder(pinErr);
     if (paymentInfo && !paymentEnabled(store, d.pay)) return await failOrder("This payment method was switched off by the store.");
@@ -958,6 +1692,24 @@ async function api(req, env, url, ctx, internal = false) {
       if (!(price > 0)) return await failOrder("A product in your basket has no price.");
       if (pr && Number(pr.stock || 0) < qty) return await failOrder(`Only ${Math.max(0, Number(pr.stock || 0))} of “${String(pr.name || it.id).slice(0, 40)}” is left in stock.`);
       items.push({ id: String(it.id), name: pr ? pr.name : String(it.name || "").slice(0, 80), price, qty, art: pr ? pr.art : it.art || "", img: pr && pr.img && pr.img.startsWith("img:") ? pr.img : "" });
+    }
+    /* Loyalty surprise gift: the browser only asks (loyaltyReward: true).
+       The account is the verified sign-in — or, on the internal webhook
+       path only, the email verified when the payment order was created —
+       and it must be the order's own email. Item and ₹0 price are chosen
+       here; the customer-facing name is only ever "Surprise gift", the
+       real name rides along as giftName for admin packing. */
+    let loyaltyGift = null;
+    if (d.loyaltyReward === true) {
+      const identity = (verifiedUser && verifiedUser.email) ||
+        (internal ? String(d.loyaltyEmail || "").trim().toLowerCase() : "");
+      if (!identity || identity !== orderEmail0)
+        return await failOrder("Please sign in with the account that earned the reward to add your free surprise gift.");
+      const check = await loyaltyCheckRedemption(env, identity, store, items);
+      if (check.error) return await failOrder(check.error);
+      loyaltyGift = check;
+      items.push({ id: String(check.product.id), name: "Surprise gift", giftName: String(check.product.name || ""),
+        price: 0, qty: 1, art: check.product.art || "", img: "", loyaltyReward: true });
     }
     const s = store.settings || {};
     const sub = items.reduce((x, i) => x + i.price * i.qty, 0);
@@ -980,7 +1732,6 @@ async function api(req, env, url, ctx, internal = false) {
     const overpaid = !!paymentInfo && paymentInfo.amountPaid > computedTotal + 1;
     const id = await uniqueOrderId(env); // GO + FY year + 6 random digits, uniqueness-checked
     const createdAt = new Date().toISOString();
-    const verifiedUser = await supabaseUserFromRequest(req);
     const orderEmail = String(d.email).trim().toLowerCase();
     const accountRegistered = !!(verifiedUser && verifiedUser.email === orderEmail);
     if (accountRegistered) await rememberRegisteredAccount(env, verifiedUser);
@@ -990,8 +1741,15 @@ async function api(req, env, url, ctx, internal = false) {
       via: d.via === "WhatsApp" ? "WhatsApp" : "Website", status: "Processing", fulfillmentStatus: "Unfulfilled", courier: "", awb: "", trackingUrl: "", adminNote: overpaid ? `Customer paid ${inr(paymentInfo.amountPaid)} but the order total is ${inr(computedTotal)} — refund the difference.` : (codConfirmation === "pending" ? "COD — confirm with customer before dispatch." : ""),
       payment: paymentInfo || undefined,
       accountRegistered, accountId: accountRegistered ? verifiedUser.id : "",
+      loyaltyRewardId: loyaltyGift ? loyaltyGift.reward.id : "",
       stockRestored: false, refundStatus: "", returnStatus: "", date: todayIST(), createdAt, events: [{ status: "Processing", note: "Order received", at: createdAt }] };
-    if (paymentInfo) await env.DATA.put("pay:" + paymentInfo.gateway + ":" + paymentInfo.ref, id);
+    if (paymentInfo) {
+      await env.DATA.put("pay:" + paymentInfo.gateway + ":" + paymentInfo.ref, id);
+      /* Gateway-order → our order, so a refund webhook can find its order
+         even for a refund started in the gateway dashboard. */
+      if (paymentInfo.orderRef)
+        await env.DATA.put("payorder:" + paymentInfo.gateway + ":" + paymentInfo.orderRef, id);
+    }
     const orderKey = "order:" + order.createdAt + ":" + id;
     await env.DATA.put(orderKey, JSON.stringify(order));
     await env.DATA.put("orderid:" + id, orderKey);
@@ -1010,7 +1768,7 @@ async function api(req, env, url, ctx, internal = false) {
       for (const it of items) {
         const pr = store.products.find((x) => x.id === it.id); if (!pr) continue;
         const before = Number(pr.stock || 0), after = Math.max(0, before - it.qty); pr.stock = after;
-        logs.push({ productId: pr.id, productName: pr.name, before, after, reason: "Website order", ref: id, actor: "system" });
+        logs.push({ productId: pr.id, productName: pr.name, before, after, reason: it.loyaltyReward ? "Loyalty surprise gift" : "Website order", ref: id, actor: "system" });
         if (before > LOW_STOCK_AT && after <= LOW_STOCK_AT) lowStockNow.push({ name: pr.name, stock: after });
       }
       await saveStore(env, store, url.origin);
@@ -1033,6 +1791,16 @@ async function api(req, env, url, ctx, internal = false) {
         try { await env.DATA.put(orderKey, JSON.stringify(order)); } catch (e) {}
       }
     }
+    /* Spend the loyalty reward exactly once, now the order is safely saved,
+       then run the stamp sync: a paid online order earns its stamp here
+       (and the stamp/reward email goes out); a COD order earns it when the
+       admin marks it Delivered. Neither step can fail the order. */
+    if (loyaltyGift) {
+      try { await loyaltyConsumeReward(env, loyaltyGift.rec, loyaltyGift.reward, id, loyaltyGift.product); }
+      catch (e) { try { await env.DATA.put(`adminlog:${new Date().toISOString()}:${crypto.randomUUID()}`,
+        JSON.stringify({ at: new Date().toISOString(), action: "loyalty-consume-failed", orderId: id, rewardId: loyaltyGift.reward.id, email: order.email, actor: "system" })); } catch (e2) {} }
+    }
+    await loyaltySyncOrder(env, order, url.origin);
     const accountSection = autoAccount.state === "created"
       ? `<div style="background:#EFF6F1;border:1px solid #CFE3D6;border-radius:10px;padding:16px;margin:16px 0">
           <p style="font-size:15px;line-height:1.6;margin:0 0 8px"><b>Your Green Ocean account is ready 🌿</b></p>
@@ -1044,7 +1812,12 @@ async function api(req, env, url, ctx, internal = false) {
       : autoAccount.state === "existing"
       ? `<p style="font-size:14px;line-height:1.65;margin:14px 0">This order is saved to your Green Ocean account. <a href="${url.origin}/#/login" style="color:#14532d;font-weight:700;text-decoration:none">Sign in</a> any time to see your orders and track delivery — or <a href="${url.origin}/#/track?id=${encodeURIComponent(id)}" style="color:#14532d;font-weight:700;text-decoration:none">track this order</a> without signing in.</p>`
       : "";
-    const lines = items.map((i) => `<tr><td style="padding:6px 0">${esc(i.name)} × ${i.qty}</td><td style="padding:6px 0;text-align:right">${inr(i.price * i.qty)}</td></tr>`).join("");
+    const lines = items.map((i) => `<tr><td style="padding:6px 0">${esc(i.name)} × ${i.qty}${i.loyaltyReward ? " 🎁" : ""}</td><td style="padding:6px 0;text-align:right">${i.loyaltyReward ? "Free" : inr(i.price * i.qty)}</td></tr>`).join("");
+    const ownerLines = items.map((i) => `<tr><td style="padding:6px 0">${esc(i.loyaltyReward && i.giftName ? i.giftName + " (FREE loyalty surprise gift — pack this)" : i.name)} × ${i.qty}</td><td style="padding:6px 0;text-align:right">${i.loyaltyReward ? "Free" : inr(i.price * i.qty)}</td></tr>`).join("");
+    const ownerTable = `<table style="width:100%;border-collapse:collapse;font-size:14px">${ownerLines}
+      <tr><td style="padding:6px 0;color:#6B7A72">Delivery</td><td style="text-align:right">${ship ? inr(ship) : "Free"}</td></tr>
+      ${off ? `<tr><td style="padding:6px 0;color:#6B7A72">Discount (${esc(coupon)})</td><td style="text-align:right">− ${inr(off)}</td></tr>` : ""}
+      <tr><td style="padding:10px 0;font-weight:bold;border-top:1px solid #E2E7E3">Total</td><td style="text-align:right;font-weight:bold;border-top:1px solid #E2E7E3">${inr(order.total)}</td></tr></table>`;
     const table = `<table style="width:100%;border-collapse:collapse;font-size:14px">${lines}
       <tr><td style="padding:6px 0;color:#6B7A72">Delivery</td><td style="text-align:right">${ship ? inr(ship) : "Free"}</td></tr>
       ${off ? `<tr><td style="padding:6px 0;color:#6B7A72">Discount (${esc(coupon)})</td><td style="text-align:right">− ${inr(off)}</td></tr>` : ""}
@@ -1052,15 +1825,16 @@ async function api(req, env, url, ctx, internal = false) {
     const [ownerMail, custMail] = await Promise.all([
       mailOwner(env, {
         subject: `🛒 New order ${id} — ${order.name} — ${inr(order.total)}`, replyTo: order.email,
-        text: `New order ${id}\n${order.name}, ${order.phone}, ${order.email}\n${order.address}\n\n${items.map((i) => `${i.name} x ${i.qty} = ${inr(i.price * i.qty)}`).join("\n")}\nTotal ${inr(order.total)} (${order.pay})`,
-        html: shell(`New order ${id}`, `<table style="width:100%;font-size:14px">${row("Customer", order.name)}${row("Mobile", order.phone)}${row("Email", order.email)}${row("Address", order.address)}${row("Payment", order.pay)}${row("Came via", order.via)}${order.note ? row("Gift note", order.note) : ""}</table><hr style="border:0;border-top:1px solid #E2E7E3;margin:14px 0">${table}`, env),
+        text: `New order ${id}\n${order.name}, ${order.phone}, ${order.email}\n${order.address}\n\n${items.map((i) => `${i.loyaltyReward && i.giftName ? i.giftName + " (FREE loyalty surprise gift — pack this; customer sees only 'Surprise gift')" : i.name} x ${i.qty} = ${inr(i.price * i.qty)}`).join("\n")}\nTotal ${inr(order.total)} (${order.pay})`,
+        html: shell(`New order ${id}`, `<table style="width:100%;font-size:14px">${row("Customer", order.name)}${row("Mobile", order.phone)}${row("Email", order.email)}${row("Address", order.address)}${row("Payment", order.pay)}${row("Came via", order.via)}${order.note ? row("Gift note", order.note) : ""}</table><hr style="border:0;border-top:1px solid #E2E7E3;margin:14px 0">${ownerTable}`, env),
       }),
       mailCustomer(env, { to: order.email, name: order.name, subject: `Thank you, ${order.name.split(" ")[0]}! Your Green Ocean order ${id} is received 🌿`,
-        html: shell(`Thank you, ${order.name.split(" ")[0]}! 🌿`, `<p style="font-size:15px;line-height:1.6">We have received your order and our nursery team is already picking the healthiest plants for you. Your payment method is <b>${esc(order.pay)}</b>. We will contact you on <b>${esc(order.phone)}</b> only if we need to confirm a delivery detail.</p>${table}<p style="margin:14px 0"><a href="${url.origin}/invoice/${encodeURIComponent(id)}?email=${encodeURIComponent(order.email)}&phone=${encodeURIComponent(order.phone.slice(-4))}" style="color:#14532d;font-weight:700;text-decoration:none">📄 Download your invoice</a></p><p style="font-size:14px;color:#6B7A72;margin-top:14px">Delivering to: ${esc(order.address)}</p>${accountSection}<p style="font-size:14px;line-height:1.6">Questions? Just reply to this email.<br>— Team Green Ocean</p>`, env) }),
+        html: shell(`Thank you, ${order.name.split(" ")[0]}! 🌿`, `<p style="font-size:15px;line-height:1.6">We have received your order and our nursery team is already picking the healthiest plants for you. Your payment method is <b>${esc(order.pay)}</b>. We will contact you on <b>${esc(order.phone)}</b> only if we need to confirm a delivery detail.</p>${loyaltyGift ? `<div style="background:#EFF6F1;border:1px solid #CFE3D6;border-radius:10px;padding:14px 16px;margin:14px 0"><p style="font-size:15px;line-height:1.65;margin:0"><b>🎁 ${esc(LOYALTY_SURPRISE_MSG)}</b> Your loyalty reward has been added to this order, completely free.</p></div>` : ""}${table}<p style="margin:14px 0"><a href="${url.origin}/invoice/${encodeURIComponent(id)}?email=${encodeURIComponent(order.email)}&phone=${encodeURIComponent(order.phone.slice(-4))}" style="color:#14532d;font-weight:700;text-decoration:none">📄 Download your invoice</a></p><p style="font-size:14px;color:#6B7A72;margin-top:14px">Delivering to: ${esc(order.address)}</p>${accountSection}<p style="font-size:14px;line-height:1.6">Questions? Just reply to this email.<br>— Team Green Ocean</p>`, env) }),
     ]);
     // Only flags go back to the browser — never the password.
     return json({ ok: true, id, total: order.total, subtotal: sub, discount: off, delivery: ship, coupon, ownerMailed: ownerMail.sent, customerMailed: custMail.sent,
-      accountCreated: autoAccount.state === "created", accountLinked: autoAccount.state === "existing" });
+      accountCreated: autoAccount.state === "created", accountLinked: autoAccount.state === "existing",
+      loyaltyRewardApplied: !!loyaltyGift });
   }
 
 
@@ -1075,6 +1849,20 @@ async function api(req, env, url, ctx, internal = false) {
     const expected = await hmacHex(env.RAZORPAY_WEBHOOK_SECRET, raw);
     if (!safeEqual(String(req.headers.get("x-razorpay-signature") || ""), expected)) return bad("Invalid signature.", 401);
     let evt; try { evt = JSON.parse(raw || "{}"); } catch { return bad("Bad payload."); }
+    /* Refund status updates (subscribe the webhook to refund.created,
+       refund.processed, refund.failed). Signature already verified above;
+       applying the same event twice is a no-op. */
+    if (["refund.created", "refund.processed", "refund.failed"].includes(evt.event)) {
+      const rf = evt.payload && evt.payload.refund && evt.payload.refund.entity;
+      if (!rf || !rf.id) return json({ ok: true, ignored: true });
+      const hint = rf.payment_id ? await env.DATA.get("pay:Razorpay:" + rf.payment_id) : "";
+      const applied = await applyGatewayRefundUpdate(env, { gateway: "Razorpay",
+        reference: String(rf.receipt || ""), gatewayRefundId: String(rf.id),
+        amount: (Number(rf.amount) || 0) / 100, status: rf.status,
+        orderHint: hint || "", origin: url.origin });
+      return json({ ok: true, ...(applied.duplicate ? { duplicate: true } : {}),
+        ...(applied.orphan ? { orphan: true } : {}) });
+    }
     const pay = evt && evt.payload && evt.payload.payment && evt.payload.payment.entity;
     if (!["payment.captured", "order.paid"].includes(evt.event) || !pay || !pay.id || !pay.order_id) return json({ ok: true, ignored: true });
     if (await env.DATA.get("pay:Razorpay:" + pay.id)) return json({ ok: true, duplicate: true });
@@ -1101,6 +1889,20 @@ async function api(req, env, url, ctx, internal = false) {
     if (!ts || !safeEqual(String(req.headers.get("x-webhook-signature") || ""), expected)) return bad("Invalid signature.", 401);
     let evt; try { evt = JSON.parse(raw || "{}"); } catch { return bad("Bad payload."); }
     const data = (evt && evt.data) || {};
+    /* Refund status updates (Cashfree "refund status" webhook). Signature
+       already verified above; applying the same event twice is a no-op.
+       Auto-refunds for failed payment attempts have no order — ignored. */
+    if (evt.type === "REFUND_STATUS_WEBHOOK" && data.refund) {
+      const rf = data.refund;
+      const hint = rf.order_id ? await env.DATA.get("payorder:Cashfree:" + rf.order_id) : "";
+      const applied = await applyGatewayRefundUpdate(env, { gateway: "Cashfree",
+        reference: String(rf.refund_id || ""),
+        gatewayRefundId: String(rf.cf_refund_id || rf.refund_id || ""),
+        amount: Number(rf.refund_amount) || 0, status: rf.refund_status,
+        orderHint: hint || "", origin: url.origin });
+      return json({ ok: true, ...(applied.duplicate ? { duplicate: true } : {}),
+        ...(applied.orphan ? { orphan: true } : {}) });
+    }
     const cfOrder = data.order || {}, cfPay = data.payment || {};
     const paid = cfPay.payment_status === "SUCCESS" || cfOrder.order_status === "PAID" || evt.type === "PAYMENT_SUCCESS_WEBHOOK";
     if (!paid || !cfOrder.order_id) return json({ ok: true, ignored: true });
@@ -1131,7 +1933,7 @@ async function api(req, env, url, ctx, internal = false) {
     for (const id of ids) {
       const found = await findOrder(env, id); if (!found) continue;
       if (!await orderOwnership(req, env, found.order, email, phones[id] || d.phoneLast4)) continue;
-      out.push({ ...found.order, _key: undefined });
+      out.push(stripCustomerOrder(found.order));
     }
     return json({ ok: true, orders: out });
   }
@@ -1151,10 +1953,8 @@ async function api(req, env, url, ctx, internal = false) {
       const l = await env.DATA.list({ prefix: "order:", limit: 1000, ...(cursor ? { cursor } : {}) });
       for (const k of l.keys) {
         const order = await env.DATA.get(k.name, "json");
-        if (order && String(order.email || "").trim().toLowerCase() === email) {
-          const { adminNote, payment, ...safe } = order;
-          out.push(safe);
-        }
+        if (order && String(order.email || "").trim().toLowerCase() === email)
+          out.push(stripCustomerOrder(order));
       }
       if (l.list_complete) break;
       cursor = l.cursor;
@@ -1182,12 +1982,14 @@ async function api(req, env, url, ctx, internal = false) {
       ? orderPhone.slice(-4) === phone
       : orderPhone.slice(-10) === phone.slice(-10);
     if (!phoneOk) return bad(generic, 404);
+    const refund = customerRefundView(o);
     return json({ ok: true, order: {
       id: o.id, status: o.status, date: o.date, createdAt: o.createdAt || "",
       items: (o.items || []).map((i) => ({ name: i.name, qty: i.qty, price: i.price })),
       total: o.total, pay: o.pay, courier: o.courier || "", awb: o.awb || "",
       trackingUrl: safeStoredUrl(o.trackingUrl || "", false) === "#/shop" ? "" : (o.trackingUrl || ""),
       events: (o.events || []).map((e) => ({ status: e.status, at: e.at })),
+      ...(refund ? { refund } : {}),
     } });
   }
 
@@ -1213,8 +2015,22 @@ async function api(req, env, url, ctx, internal = false) {
     }
     order.status = "Cancelled"; order.cancelledAt = new Date().toISOString(); pushOrderEvent(order, "Cancelled", "Cancelled by customer");
     await env.DATA.put(found.key, JSON.stringify(order));
-    await mailOrderUpdate(env, order, "Order cancelled", "Your order has been cancelled. Any reserved stock has been released.");
-    return json({ ok: true, order });
+    await loyaltySyncOrder(env, order, url.origin);
+    await loyaltyRestoreRewardForOrder(env, order);
+    /* Paid online order: the full remaining amount goes back through the
+       gateway automatically. A gateway failure never blocks the cancel —
+       the failed refund stays on the order for the admin to retry. */
+    let refundNote = "";
+    if (refundGatewayOf(order) && refundRemaining(order) > 0) {
+      const rr = await initiateRefund(env, order, found.key,
+        { reason: "Order cancelled by customer", origin: url.origin, actor: "customer" });
+      refundNote = rr.ok
+        ? ` A refund of ${inr(rr.refund.amount)} has been started to your original payment method; it usually reaches within 5–7 working days.`
+        : " Our team will process your refund shortly.";
+    }
+    await mailOrderUpdate(env, order, "Order cancelled",
+      "Your order has been cancelled. Any reserved stock has been released." + refundNote);
+    return json({ ok: true, order: stripCustomerOrder(order) });
   }
 
   /* customer return / refund request */
@@ -1382,6 +2198,8 @@ async function api(req, env, url, ctx, internal = false) {
       const action = p.split("/").pop(); const body = await readJSON(req).catch(() => ({}));
       const result = await supabaseAdminUserAction(env, body.id, action);
       if (!result.ok) return bad(result.error, result.status || 500);
+      /* a deleted account's saved wishlist goes with it */
+      if (action === "delete") { try { await env.DATA.delete(wishlistKey(String(body.id || "").trim())); } catch (e) {} }
       const at = new Date().toISOString();
       await env.DATA.put(`adminlog:${at}:${crypto.randomUUID()}`, JSON.stringify({ at, action: `auth-${action}`, userId: String(body.id || ""), email: String(body.email || ""), actor: "admin" }));
       return json({ ok: true, action });
@@ -1408,6 +2226,136 @@ async function api(req, env, url, ctx, internal = false) {
       ctx.waitUntil(sendNewsletterCampaign(env, campaign, subscribers));
       return json({ ok: true, queued: true, recipients: subscribers.length, id });
     }
+    /* ---------- loyalty admin ----------
+       Settings (stamps per reward + which product is the free surprise),
+       every customer's stamps/rewards with the REAL item name for packing,
+       and manual stamp add/remove with a recorded reason. All behind
+       adminGuard above; writes are rate-limited too. */
+    if (p === "/api/admin/loyalty" && m === "GET") {
+      const settings = await loyaltySettings(env);
+      const store = await getStore(env);
+      const rewardProduct = settings.rewardProductId
+        ? ((store && store.products) || []).find((x) => String(x.id) === settings.rewardProductId) : null;
+      const rows = await grab("loyalty:", 2000);
+      const customers = rows.filter((r) => r && RULES.email(r.email) && r._key !== "loyalty:settings").map((r) => {
+        const pending = Array.isArray(r.pending) ? r.pending : [];
+        const rewards = Array.isArray(r.rewards) ? r.rewards : [];
+        const log = Array.isArray(r.log) ? r.log : [];
+        return { email: r.email, name: r.name || "", stamps: pending.length,
+          stampsPerReward: settings.stampsPerReward,
+          rewardsReady: rewards.filter((x) => x && x.status === "ready").length,
+          rewards: rewards.slice().reverse(),
+          totalStampsEarned: log.filter((x) => x && x.type === "stamp").length,
+          log: log.slice(-20).reverse(), updatedAt: r.updatedAt || "" };
+      }).sort((a, b) => (b.rewardsReady - a.rewardsReady) || (b.stamps - a.stamps) || String(b.updatedAt).localeCompare(String(a.updatedAt)));
+      return json({ ok: true, settings,
+        rewardProduct: rewardProduct ? { id: rewardProduct.id, name: rewardProduct.name,
+          stock: Number(rewardProduct.stock || 0), active: rewardProduct.active !== false,
+          price: Number(rewardProduct.price || 0) } : null,
+        customers,
+        totals: { customers: customers.length,
+          stampsOnCards: customers.reduce((n, c) => n + c.stamps, 0),
+          rewardsReady: customers.reduce((n, c) => n + c.rewardsReady, 0),
+          rewardsUsed: customers.reduce((n, c) => n + c.rewards.filter((x) => x && x.status === "used").length, 0) } });
+    }
+    if (p === "/api/admin/loyalty/settings" && m === "PUT") {
+      if (await limited(env, req, "adminloyalty", 30, 600)) return bad("Too many loyalty changes. Please wait a few minutes.", 429);
+      const body = await readJSON(req).catch(() => ({}));
+      const n = parseInt(body.stampsPerReward, 10);
+      if (!Number.isFinite(n) || n < 1 || n > 50) return bad("Stamps per reward must be a whole number between 1 and 50.");
+      const rewardProductId = String(body.rewardProductId || "").trim();
+      const store = await getStore(env);
+      if (rewardProductId && !((store && store.products) || []).some((x) => String(x.id) === rewardProductId))
+        return bad("That reward product was not found. Please choose a product from the list.");
+      const settings = { stampsPerReward: n, rewardProductId, updatedAt: new Date().toISOString() };
+      await env.DATA.put("loyalty:settings", JSON.stringify(settings));
+      /* A lowered threshold unlocks rewards for cards already full enough —
+         those customers get the reward email straight away. */
+      let unlocked = 0;
+      const rows = await grab("loyalty:", 2000);
+      for (const row of rows) {
+        if (!row || row._key === "loyalty:settings" || !RULES.email(row.email)) continue;
+        const rec = await loyaltyRecord(env, row.email, row.name);
+        const created = loyaltyConvert(rec, settings);
+        if (!created.length) continue;
+        unlocked += created.length;
+        await loyaltySave(env, rec);
+        await loyaltyEmail(env, { email: rec.email, name: rec.name, kind: "reward",
+          view: loyaltyCustomerView(rec, settings), origin: url.origin });
+      }
+      const at = new Date().toISOString();
+      await env.DATA.put(`adminlog:${at}:${crypto.randomUUID()}`,
+        JSON.stringify({ at, action: "loyalty-settings", stampsPerReward: n, rewardProductId, unlocked, actor: "admin" }));
+      return json({ ok: true, settings, unlocked });
+    }
+    if (p === "/api/admin/loyalty/adjust" && m === "POST") {
+      if (await limited(env, req, "adminloyalty", 30, 600)) return bad("Too many loyalty changes. Please wait a few minutes.", 429);
+      const body = await readJSON(req).catch(() => ({}));
+      const email = String(body.email || "").trim().toLowerCase();
+      const delta = parseInt(body.delta, 10);
+      const reason = String(body.reason || "").trim().slice(0, 200);
+      if (!RULES.email(email)) return bad("Enter the customer's email address.");
+      if (!Number.isFinite(delta) || delta === 0 || Math.abs(delta) > 50)
+        return bad("Enter how many stamps to add or remove (for example 1 or -1).");
+      if (reason.length < 3) return bad("Please write the reason — it stays on the customer's loyalty record.");
+      const settings = await loyaltySettings(env);
+      const account = await env.DATA.get("account:" + email, "json");
+      const rec = await loyaltyRecord(env, email, (account && account.name) || "");
+      let applied = 0, created = [];
+      if (delta > 0) {
+        const entries = Array.from({ length: delta }, () => ({ ref: "admin", orderId: "", actor: "admin", reason }));
+        created = await loyaltyAddStamps(env, rec, settings, entries, { origin: url.origin });
+        applied = delta;
+      } else {
+        /* Remove from the card first; if the card is empty but an unused
+           reward is ready, withdraw that reward and take from its stamps.
+           Never below zero, and a used reward is never touched here. */
+        let need = -delta;
+        while (need > 0) {
+          if (rec.pending.length) { rec.pending.pop(); need--; applied--; continue; }
+          const ready = loyaltyReadyRewards(rec);
+          const reward = ready[ready.length - 1];
+          if (!reward) break;
+          reward.status = "revoked"; reward.revokedAt = new Date().toISOString();
+          reward.flag = `Withdrawn by admin stamp adjustment: ${reason}`;
+          rec.pending = [...(reward.fromOrders || []), ...rec.pending];
+          loyaltyLog(rec, { type: "reward-revoked", delta: 0, rewardId: reward.id, actor: "admin", reason });
+        }
+        if (applied) loyaltyLog(rec, { type: "stamp-adjusted", delta: applied, actor: "admin", reason });
+        await loyaltySave(env, rec);
+      }
+      const at = new Date().toISOString();
+      await env.DATA.put(`adminlog:${at}:${crypto.randomUUID()}`,
+        JSON.stringify({ at, action: "loyalty-adjust", email, delta, applied, reason, actor: "admin" }));
+      return json({ ok: true, applied, loyalty: loyaltyCustomerView(rec, settings),
+        rewardsUnlocked: created.length });
+    }
+    /* ---------- auto refund (admin) ----------
+       POST /api/admin/order/<order-id>/refund { amount?, reason? }
+       Amount omitted = everything still refundable. Behind adminGuard
+       (whole /api/admin/ block) and rate-limited per connection and per
+       order. The same call is the retry for a failed refund: the
+       deterministic reference makes repeats safe (see initiateRefund). */
+    const rfm = p.match(/^\/api\/admin\/order\/([^/]+)\/refund$/);
+    if (rfm && m === "POST") {
+      if (await limited(env, req, "adminrefund", 30, 600))
+        return bad("Too many refund attempts. Please wait a few minutes.", 429);
+      const orderId = decodeURIComponent(rfm[1]).trim().toUpperCase();
+      if (await limitedKey(env, "rl:adminrefund:" + orderId, 12, 600))
+        return bad("Too many refund attempts for this order. Please wait a few minutes.", 429);
+      const found = await findOrder(env, orderId);
+      if (!found) return bad("Order not found.", 404);
+      const body = await readJSON(req).catch(() => ({}));
+      const result = await initiateRefund(env, found.order, found.key,
+        { amount: body.amount, reason: String(body.reason || "").slice(0, 200),
+          origin: url.origin, actor: "admin" });
+      if (!result.ok)
+        return json({ ok: false, error: result.error,
+          refund: result.refund || null, summary: refundAdminView(found.order) },
+          result.status || 400);
+      return json({ ok: true, duplicate: !!result.duplicate, refund: result.refund,
+        summary: refundAdminView(found.order) });
+    }
     const sm = p.match(/^\/api\/admin\/stock\/(.+)$/);
     if (sm && m === "PATCH") {
       const productId = decodeURIComponent(sm[1]); const d = await readJSON(req);
@@ -1425,7 +2373,26 @@ async function api(req, env, url, ctx, internal = false) {
       const rr = await env.DATA.get(key, "json"); if (!rr) return bad("Return request not found.", 404);
       const d = await readJSON(req); const allowed = ["Requested", "Under review", "Approved", "Replacement approved", "Refund approved", "Rejected", "Closed"];
       if (d.status && !allowed.includes(d.status)) return bad("Unknown return status.");
-      const prev = rr.status; if (d.status) rr.status = d.status;
+      const prev = rr.status;
+      /* Approving a refund on a paid online order sends the money through
+         the gateway right away (amount editable by the admin, capped at
+         what was paid). If the gateway refuses, the return request is left
+         unchanged and the admin sees why — approving again retries safely.
+         COD returns keep the old manual flow: no online payment exists. */
+      let refundResult = null;
+      if (d.status === "Refund approved" && prev !== "Refund approved") {
+        const rf = await findOrder(env, rr.orderId);
+        if (rf && refundGatewayOf(rf.order)) {
+          if (await limited(env, req, "adminrefund", 30, 600))
+            return bad("Too many refund attempts. Please wait a few minutes.", 429);
+          refundResult = await initiateRefund(env, rf.order, rf.key,
+            { amount: d.refundAmount !== undefined ? d.refundAmount : Number(rr.amount || 0),
+              reason: `Return ${rr.id} approved`, origin: url.origin, actor: "admin", email: false });
+          if (!refundResult.ok)
+            return bad(refundResult.error + " The return request has not been changed — approve again to retry.", refundResult.status || 502);
+        }
+      }
+      if (d.status) rr.status = d.status;
       if (typeof d.adminNote === "string") rr.adminNote = d.adminNote.slice(0, 800);
       if (typeof d.resolution === "string") rr.resolution = d.resolution.slice(0, 200);
       rr.updatedAt = new Date().toISOString(); rr.events = Array.isArray(rr.events) ? rr.events : [];
@@ -1440,18 +2407,30 @@ async function api(req, env, url, ctx, internal = false) {
       }
       if (order && found) {
         order.returnStatus = rr.status;
-        if (rr.status === "Refund approved") { order.refundStatus = "Approved"; order.refundAmount = Number(rr.amount || 0); }
+        if (rr.status === "Refund approved") {
+          order.refundStatus = "Approved";
+          order.refundAmount = refundEntries(order).length ? refundedTotal(order) : Number(rr.amount || 0);
+        }
         await env.DATA.put(found.key, JSON.stringify(order));
+        if (rr.status === "Refund approved") await loyaltySyncOrder(env, order, url.origin);
       }
       await env.DATA.put(key, JSON.stringify(rr));
       if (rr.status !== prev && RULES.email(rr.email)) {
-        const msg = rr.status === "Refund approved" ? `Your refund request for order ${rr.orderId} has been approved. Our team will process ${inr(rr.amount)} using the applicable refund method.` :
+        const msg = rr.status === "Refund approved" && refundResult && refundResult.ok
+          ? `Your refund request for order ${rr.orderId} has been approved. A refund of ${inr(refundResult.refund.amount)} has been started to your original payment method; it usually reaches your account within 5–7 working days, depending on your bank. If it has not reached you after 7 working days, please contact us.`
+          : rr.status === "Refund approved" ? `Your refund request for order ${rr.orderId} has been approved. Our team will process ${inr(rr.amount)} using the applicable refund method.` :
           rr.status === "Replacement approved" ? `A replacement for your approved items from order ${rr.orderId} has been approved. We will prepare fresh replacement stock.` :
           rr.status === "Rejected" ? `We reviewed your request for order ${rr.orderId}. It could not be approved. ${rr.adminNote || "Please contact support if you need more help."}` :
           `Your return request for order ${rr.orderId} is now: ${rr.status}.`;
-        await mailCustomer(env,{to:rr.email,name:rr.name,subject:`Return ${rr.id}: ${rr.status}`,html:shell(`Return request update`, `<p style="font-size:15px;line-height:1.65">${esc(msg)}</p>${rr.adminNote?`<p style="font-size:13px;color:#6B7A72">Note: ${esc(rr.adminNote)}</p>`:""}`, env)});
+        const sentMail = await mailCustomer(env,{to:rr.email,name:rr.name,subject:`Return ${rr.id}: ${rr.status}`,html:shell(`Return request update`, `<p style="font-size:15px;line-height:1.65">${esc(msg)}</p>${rr.adminNote?`<p style="font-size:13px;color:#6B7A72">Note: ${esc(rr.adminNote)}</p>`:""}`, env)});
+        /* This email already told the customer about the refund, so the
+           webhook must not send a second one for the same refund. */
+        if (sentMail.sent && refundResult && refundResult.ok && order && found) {
+          const e = refundEntries(order).find((x) => x && x.reference === refundResult.refund.reference);
+          if (e && !e.emailSent) { e.emailSent = true; await env.DATA.put(found.key, JSON.stringify(order)); }
+        }
       }
-      return json({ ok: true, item: rr });
+      return json({ ok: true, item: rr, refund: refundResult ? refundResult.refund : null });
     }
     const km = p.match(/^\/api\/admin\/item\/(.+)$/);
     if (km) {
@@ -1461,6 +2440,7 @@ async function api(req, env, url, ctx, internal = false) {
       if (m === "PATCH") {
         const cur = await env.DATA.get(key, "json"); if (!cur) return bad("Not found.", 404);
         const d = await readJSON(req);
+        let refundResult = null;
         if (key.startsWith("order:")) {
           const allowed = ["Processing", "Packed", "Shipped", "Out for delivery", "Delivered", "Cancelled"];
           const prev = cur.status;
@@ -1471,6 +2451,18 @@ async function api(req, env, url, ctx, internal = false) {
           if (typeof d.adminNote === "string") cur.adminNote = d.adminNote.slice(0, 800);
           if (d.status && d.status !== prev) {
             if (d.status === "Cancelled" && ["Shipped","Out for delivery","Delivered"].includes(prev)) return bad("A shipped or delivered order cannot be cancelled here. Use Returns & Refunds instead.");
+            /* Validate the refund amount BEFORE cancelling, so a typo can
+               never cancel the order and then fail to refund. The gateway
+               call itself happens after the cancel; if it fails, the order
+               stays cancelled and the failed refund waits for Retry. */
+            if (d.status === "Cancelled" && refundGatewayOf(cur) && !d.skipRefund &&
+                d.refundAmount !== undefined && d.refundAmount !== null && d.refundAmount !== "") {
+              const amt = Math.round(Number(d.refundAmount) * 100) / 100;
+              if (!Number.isFinite(amt) || amt <= 0)
+                return bad("Enter a refund amount greater than ₹0, or choose cancel without refund.");
+              if (toPaise(amt) > toPaise(refundRemaining(cur)))
+                return bad(`Only ${inr(refundRemaining(cur))} of the ${inr(refundPaidAmount(cur))} paid is still refundable on this order.`);
+            }
             if (d.status === "Cancelled" && !cur.stockRestored && Array.isArray(cur.items)) {
               const store = await getStore(env); if (store && Array.isArray(store.products)) {
                 const logs=[];
@@ -1487,12 +2479,35 @@ async function api(req, env, url, ctx, internal = false) {
             cur.status=d.status; const at=new Date().toISOString(); pushOrderEvent(cur,d.status,cur.adminNote||"");
             if (["Packed", "Shipped", "Out for delivery", "Delivered"].includes(d.status) && cur.codConfirmation === "pending") cur.codConfirmation = "confirmed";
             if(d.status==="Packed")cur.packedAt=at;if(d.status==="Shipped")cur.shippedAt=at;if(d.status==="Out for delivery")cur.outForDeliveryAt=at;if(d.status==="Delivered")cur.deliveredAt=at;if(d.status==="Cancelled")cur.cancelledAt=at;
-            const messages={Packed:"Your order has been packed by our nursery team and is being prepared for dispatch.",Shipped:"Your Green Ocean order has been shipped.","Out for delivery":"Your order is out for delivery today.",Delivered:"Your order has been marked delivered. We hope your plants arrived healthy and happy.",Cancelled:"Your order has been cancelled and reserved stock has been released."};
+            /* Cancelling a paid online order refunds it automatically —
+               the full remaining amount, or the smaller amount the admin
+               entered (e.g. delivery charge kept). skipRefund cancels
+               without refunding. COD has nothing to refund. */
+            if (d.status === "Cancelled" && refundGatewayOf(cur) && !d.skipRefund && refundRemaining(cur) > 0) {
+              refundResult = await initiateRefund(env, cur, key,
+                { amount: d.refundAmount, reason: String(d.refundReason || "Order cancelled by admin").slice(0, 200),
+                  origin: url.origin, actor: "admin" });
+            }
+            if (prev === "Cancelled" && d.status !== "Cancelled" && refundedTotal(cur) > 0)
+              cur.adminNote = ((cur.adminNote || "") +
+                ` Reopened after a refund of ${inr(refundedTotal(cur))} — the customer must pay again for this order.`).trim().slice(0, 800);
+            const messages={Packed:"Your order has been packed by our nursery team and is being prepared for dispatch.",Shipped:"Your Green Ocean order has been shipped.","Out for delivery":"Your order is out for delivery today.",Delivered:"Your order has been marked delivered. We hope your plants arrived healthy and happy.",Cancelled:"Your order has been cancelled and reserved stock has been released." +
+              (refundResult && refundResult.ok ? ` A refund of ${inr(refundResult.refund.amount)} has been started to your original payment method; it usually reaches within 5–7 working days.` :
+               refundResult ? " Our team will process your refund shortly." : "")};
             if(messages[d.status]) await mailOrderUpdate(env,cur,`Order ${d.status}`,messages[d.status]);
+            /* Loyalty: COD earns its stamp on Delivered, cancel takes the
+               stamp back and returns any reward spent on this order,
+               reopening spends it again. All idempotent. */
+            await loyaltySyncOrder(env,cur,url.origin);
+            if(d.status==="Cancelled")await loyaltyRestoreRewardForOrder(env,cur);
+            if(prev==="Cancelled"&&d.status!=="Cancelled")await loyaltyReconsumeRewardForOrder(env,cur);
           }
         }
         if (key.startsWith("msg:") && typeof d.read === "boolean") cur.read = d.read;
-        await env.DATA.put(key, JSON.stringify(cur)); return json({ ok: true, item: cur });
+        await env.DATA.put(key, JSON.stringify(cur));
+        return json({ ok: true, item: cur,
+          refund: refundResult ? refundResult.refund : null,
+          refundError: refundResult && !refundResult.ok ? refundResult.error : "" });
       }
     }
   }
@@ -1663,6 +2678,8 @@ async function expirePendingCod(env) {
       order.status = "Cancelled"; order.cancelledAt = new Date().toISOString();
       pushOrderEvent(order, "Cancelled", "COD not confirmed within 72 hours");
       await env.DATA.put(k.name, JSON.stringify(order));
+      await loyaltySyncOrder(env, order);
+      await loyaltyRestoreRewardForOrder(env, order);
       await mailOrderUpdate(env, order, "Order cancelled", "Your Cash on Delivery order was cancelled because we could not confirm it. Please order again or contact us if this was a mistake.");
     }
     if (l.list_complete) break;

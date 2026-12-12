@@ -1,5 +1,5 @@
 /* ================= LEGAL PAGES ================= */
-const PRIVACY_TEXT=`Last updated: 22 September 2026
+const PRIVACY_TEXT=`Last updated: 12 December 2026
 
 Green Ocean ("we", "us") runs this website, greenocean.co.in, and a plant nursery at Balihari, Dhanbad, Jharkhand 828116. This policy explains what personal data we collect, why we collect it, who we share it with, and the rights you have under the Digital Personal Data Protection Act, 2023 and the Information Technology Act, 2000. By using this website or placing an order, you agree to this policy.
 
@@ -8,7 +8,7 @@ Account details: your name, email address, mobile number and a password. Passwor
 Order details: delivery address, city, pincode, the products you order and any gift note you add.
 Payment details: payments are handled by our payment partner. We never see or store your full card number, CVV, UPI PIN or net-banking password.
 Things you send us: messages through the contact form, product reviews, and your email address if you join our newsletter.
-Technical details: your browser and device type and the pages you visit. We also save your basket, wishlist and sign-in on your own device so they are there when you come back.
+Technical details: your browser and device type and the pages you visit. We also save your basket and sign-in on your own device so they are there when you come back. Your wishlist is saved on your device, and when you are signed in it is also saved with your account so you can see the same wishlist on another phone or browser.
 
 ## Why we use it
 To accept, pack and deliver your order and to send you order and delivery updates by email, SMS or WhatsApp.
@@ -42,7 +42,7 @@ The website uses an encrypted (https) connection, and only authorised people at 
 Our website is meant for people aged 18 and above. Anyone younger should use it only with a parent or guardian. We do not knowingly collect data from children.
 
 ## Cookies and browser storage
-We use your browser's storage only to keep you signed in and to remember your basket and wishlist. We do not use advertising trackers.
+We use your browser's storage only to keep you signed in and to remember your basket and wishlist. When you are signed in, your wishlist is also kept with your account on our server; signing out clears it from the device you were using. We do not use advertising trackers.
 
 ## Changes to this policy
 If we change this policy, we will update the date at the top of this page. Big changes will also be shown on the website.

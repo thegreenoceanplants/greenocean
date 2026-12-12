@@ -1112,3 +1112,19 @@ body.is-checkout .wa-float{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
 /* footer owner entry: small gear icon only, no text */
 .ft .admin-link{display:inline-grid;place-items:center;width:30px;height:30px;padding:0;border-radius:50%;border:1.5px solid rgba(15,70,50,.3);color:#0F4632;opacity:.75}
 .ft .admin-link:hover{opacity:1}
+
+/* Loyalty card (account) + surprise-gift box (checkout) */
+.loyalty-card{margin-bottom:14px;padding-bottom:18px}
+.loyalty-card .loyalty-stamps{display:flex;gap:10px;flex-wrap:wrap;padding:16px 18px 4px}
+.loyalty-stamp{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;border:2px dashed #C9D8CE;color:#9DB4A6;background:#F7FAF8}
+.loyalty-stamp.on{border:2px solid #176B4B;background:#DCF2E4;color:#176B4B}
+.loyalty-line{margin:10px 18px 0;font-size:13.5px;line-height:1.6;color:#33463B}
+.loyalty-surprise{margin:10px 18px 0;padding:12px 14px;border-radius:12px;background:#EFF6F1;border:1px solid #CFE3D6;font-size:13px;line-height:1.6;color:#24533F}
+.loyalty-card .btn{margin:14px 18px 0}
+.checkout-loyalty-box{margin-top:12px;padding:15px;border-radius:14px;background:#EFF6F1;border:1px solid #BFDCC9}
+.checkout-loyalty-toggle{display:flex;gap:11px;align-items:flex-start;cursor:pointer}
+.checkout-loyalty-toggle input{width:19px;height:19px;margin-top:2px;accent-color:#176B4B;flex:none}
+.checkout-loyalty-toggle b{display:block;font-size:14px;color:#173E2C}
+.checkout-loyalty-toggle small{display:block;margin-top:3px;font-size:12px;line-height:1.55;color:#4C6355}
+.checkout-loyalty-note{margin-top:12px;padding:12px 14px;border-radius:12px;background:#F5F9F6;border:1px solid #DFEAE2;display:flex;gap:9px;align-items:flex-start;font-size:12.5px;line-height:1.55;color:#415148}
+.checkout-loyalty-note svg{color:#247C59;flex:none;margin-top:1px}
