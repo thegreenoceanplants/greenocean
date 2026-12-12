@@ -58,7 +58,8 @@ const I={
  apple:'<path d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5a4.4 4.4 0 0 0-3.4-1.9c-1.5-.1-2.8.9-3.6.9s-1.9-.8-3.1-.8a4.6 4.6 0 0 0-3.9 2.4c-1.7 2.9-.4 7.2 1.2 9.5.8 1.1 1.7 2.4 2.9 2.4s1.6-.8 3-.8 1.8.8 3.1.7 2-1.1 2.8-2.3a9.6 9.6 0 0 0 1.3-2.6 3.9 3.9 0 0 1-2.3-4ZM14 5.8a4 4 0 0 0 .9-2.8 3.9 3.9 0 0 0-2.6 1.3 3.7 3.7 0 0 0-.9 2.7A3.3 3.3 0 0 0 14 5.8Z" fill="currentColor" stroke="none"/>',
  instagram:'<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17" cy="7" r="1"/>',
  facebook:'<path d="M14.5 8.5h2.2V5.6h-2.4c-2.3 0-3.8 1.5-3.8 3.9v1.6H8.2v3h2.3V21h3.2v-6.9h2.3l.5-3h-2.8V9.8c0-.8.3-1.3 1.3-1.3Z"/>',
- youtube:'<rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="m10.5 9.5 5 2.5-5 2.5Z"/>'
+ youtube:'<rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="m10.5 9.5 5 2.5-5 2.5Z"/>',
+ whatsapp:'<path d="M12 3.5a8.5 8.5 0 0 0-7.3 12.8L3.5 20.5l4.3-1.1A8.5 8.5 0 1 0 12 3.5Z"/><path d="M9.2 8.2c.2-.5.5-.5.8-.5h.6c.2 0 .4 0 .6.5l.8 1.9c.1.2 0 .4-.1.6l-.6.7c.6 1.1 1.5 2 2.6 2.5l.7-.6c.2-.1.4-.2.6-.1l1.9.8c.5.2.5.4.5.6v.6c0 .3-.2.7-.7.8-3.6.7-7.9-3.2-8.5-7.1-.1-.5.1-1 .4-1.4l.4-.3Z" fill="currentColor" stroke="none"/>'
 };
 const ic=(n,s=18,c='currentColor')=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${I[n]||''}</svg>`;
 
@@ -125,14 +126,23 @@ const ART={
 function artFor(key){return plantArt(ART[key]||ART.bush);}
 const artURI=key=>'data:image/svg+xml;utf8,'+encodeURIComponent(artFor(key));
 /* photo if admin set one, else built-in artwork. Broken photo falls back automatically. */
-function src(v){ if(!v) return ''; if(v.slice(0,4)==='img:'){ const k=v.slice(4),ov=(typeof DB!=='undefined'&&DB&&DB.settings&&DB.settings.media&&DB.settings.media[k])||''; return ov||((typeof IMG!=='undefined'&&IMG[k])||''); } return v; }
+/* Admin-entered URLs are untrusted input: only http(s), site-relative, img: keys
+   and data:image may reach an <img src> or <a href>. javascript:/data:text never do. */
+function safeImgUrl(v){ const t=String(v||'').trim(); if(!t)return '';
+  if(/^data:/i.test(t))return /^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);/i.test(t)?t:'';
+  if(/^(javascript|vbscript):/i.test(t))return '';
+  return t; }
+function safeLink(v){ const t=String(v||'').trim(); if(!t)return '#/shop';
+  if(/^(javascript|vbscript|data):/i.test(t))return '#/shop';
+  return t; }
+function src(v){ if(!v) return ''; if(v.slice(0,4)==='img:'){ const k=v.slice(4),ov=(typeof DB!=='undefined'&&DB&&DB.settings&&DB.settings.media&&DB.settings.media[k])||''; return safeImgUrl(ov||((typeof IMG!=='undefined'&&IMG[k])||'')); } return safeImgUrl(v); }
 function pic(item,cls='',priority='auto'){
   const k=(item&&item.art)||'bush';
   const fb=artURI(k).replace(/'/g,'%27');
   const s=src(item&&item.img);
   const eager=priority==='eager'||(item&&item.img==='img:hero');
   const perf=`loading="${eager?'eager':'lazy'}" decoding="async"${eager?' fetchpriority="high"':''}`;
-  if(s) return `<img class="${cls}" src="${s}" alt="${esc(item.name||'')}" ${perf} onerror="this.onerror=null;this.src='${fb}'">`;
+  if(s) return `<img class="${cls}" src="${esc(s)}" alt="${esc(item.name||'')}" ${perf} onerror="this.onerror=null;this.src='${fb}'">`;
   return `<img class="${cls}" src="${fb}" alt="${esc((item&&item.name)||'')}" ${perf}>`;
 }
 /* room / lifestyle scene art */

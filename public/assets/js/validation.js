@@ -7,7 +7,7 @@ const RULES={
   pin:v=>/^[1-9][0-9]{5}$/.test(v.trim())||'Enter a valid 6-digit pincode',
   address:v=>v.trim().length>=10||'House, street and area — at least 10 characters',
   city:v=>/^[A-Za-z][A-Za-z .-]{1,39}$/.test(v.trim())||'City name in letters',
-  pass:v=>/^(?=.*[A-Za-z])(?=.*[0-9]).{6,}$/.test(v)||'At least 6 characters with one letter and one number',
+  pass:v=>/^(?=.*[A-Za-z])(?=.*[0-9]).{8,}$/.test(v)||'At least 8 characters with one letter and one number',
   login:v=>/^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/.test(v.trim())||/^[6-9][0-9]{9}$/.test(v.replace(/[^0-9]/g,''))||'Enter your email address or 10-digit mobile number',
   text:v=>v.trim().length>=3||'Too short — write a little more',
   msg:v=>v.trim().length>=10||'Write at least 10 characters so we can help',
@@ -141,7 +141,7 @@ function viewSignup(){
       ${iField('Full name','name','text','name','user','Enter your full name')}
       ${iField('Email','email','email','email','mail','Enter your email address')}
       ${iField('Mobile number','phone','tel','phone','phone','Enter 10-digit mobile number',"We'll send order updates on this number")}
-      ${iField('Password','pass','password','pass','lock','Create a password','At least 6 characters with a mix of letters and numbers',true)}
+      ${iField('Password','pass','password','pass','lock','Create a password','At least 8 characters with a mix of letters and numbers',true)}
       ${iField('Confirm password','pass2','password','any','lock','Re-enter the same password','',true)}
       <div class="field"><label style="display:flex;gap:9px;align-items:flex-start;font-weight:500;color:var(--ink);font-size:13px;cursor:pointer">
         <input type="checkbox" name="agree" data-v="agree" data-label="Agreement" style="margin-top:2px;width:16px;height:16px;flex:none">

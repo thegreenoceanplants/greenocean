@@ -1,7 +1,7 @@
 /* ================= ADMIN-CONTROLLED SITE CONTENT ================= */
 const SITE_CONTENT_DEFAULTS={
   ribbon:[
-    {icon:'truck',text:'Free Pan-India Delivery on Orders Above {freeShipAbove}'},
+    {icon:'truck',text:'Free Pan-India Delivery on Orders of {freeShipAbove} or More'},
     {icon:'shield',text:'7-Day Healthy Plant Guarantee'},
     {icon:'tag',text:'Use FREESHIP - Free shipping - First order only',bold:true},
     {icon:'leaf',text:'Plants Make Better Days'}
@@ -18,13 +18,13 @@ const SITE_CONTENT_DEFAULTS={
     selfFeatures:[['shield','Smart Design',''],['drop','Less Watering','Once in 10 days'],['heart','Healthier Plants',''],['clock','Busy Lifestyles','']],
     spacesTitle:'Plants for Every Space',spacesSub:'From cosy corners to big balconies.',
     spaces:[['Living Room','sp_living','#/shop'],['Bedroom','sp_bedroom','#/shop'],['Workspace','sp_workspace','#/shop'],['Balcony','sp_balcony','#/shop'],['Outdoor Garden','sp_outdoor','#/shop']],
-    whyTitle:'Why Choose {store}?',why:[['heart','Healthy Plants','7-Day Guarantee'],['home','Nursery Fresh','Directly from our farm'],['truck','Pan-India Delivery','Safe & Secure'],['users','Trusted by','10,000+ Plant Lovers']],
+    whyTitle:'Why Choose {store}?',why:[['heart','Healthy Plants','7-Day Guarantee'],['home','Nursery Fresh','Directly from our farm'],['truck','Pan-India Delivery','Safe & Secure'],['gift','Gift-Ready Packing','Safe, soil-sealed boxes']],
     reviewsTitle:'What Our Customers Say',reviewsLinkText:'Plant care blog',reviewsLink:'#/blog',
     newsletterTitle:'Join Our Green Community',newsletterSub:'Get plant care tips, new arrivals and exclusive offers.',newsletterScript:'Plants\nPeople\nA Better Tomorrow ♥'
   },
   footer:{
     company:[['Our Story','#/page/story'],['Plant Care Blog','#/blog'],['Contact','#/page/contact'],['FAQ','#/page/faq'],['Privacy Policy','#/page/privacy'],['Terms & Conditions','#/page/terms']],
-    support:[['Track Order','#/orders'],['Site Map','#/sitemap'],['Shipping Policy','#/page/shipping'],['Returns & Refunds','#/page/returns'],['Help Centre','#/page/contact']],
+    support:[['Track Order','#/track'],['Site Map','#/sitemap'],['Shipping Policy','#/page/shipping'],['Returns & Refunds','#/page/returns'],['Help Centre','#/page/contact']],
     copyright:'© 2026 {store}. All rights reserved.'
   },
   plantCare:{

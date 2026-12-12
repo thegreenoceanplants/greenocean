@@ -26,7 +26,7 @@ function sbError(e){
   if(/already registered/i.test(m))return 'That email already has an account — sign in instead';
   if(/Invalid login credentials/i.test(m))return 'That email/mobile number or password is not right';
   if(/email not confirmed/i.test(m))return 'Please confirm your email first, then sign in.';
-  if(/Password should be/i.test(m))return 'Password must be at least 6 characters';
+  if(/Password should be/i.test(m))return 'Password must be at least 8 characters';
   if(/rate limit|too many/i.test(m))return 'Too many attempts — please wait a minute and try again';
   if(/Token has expired|invalid/i.test(m))return 'That code is wrong or has expired — please try again';
   return m;
@@ -46,7 +46,7 @@ const SB={
         if(i>=0)DB.registeredAccounts[i]=r.account;else DB.registeredAccounts.unshift(r.account);
         const c=(DB.customers||[]).find(x=>String(x.email||'').toLowerCase()===em);if(c){c.registered=true;c.accountId=r.account.id||c.accountId||'';}
         save();
-        if(appPath().startsWith('/admin/customers'))softRepaint();
+        if(appPath().startsWith('/csboss/customers'))softRepaint();
       }
       return r;
     }catch(e){return {ok:false,error:String(e&&e.message||e)};}
@@ -119,9 +119,9 @@ const SB={
     });
     SB.ready=true;
   },
-  async lookupEmailByPhone(phone){
-    try{ const {data}=await sb.from('profiles').select('email').eq('phone',phone).maybeSingle(); return data&&data.email||null; }
-    catch(e){ return null; }
+  async accessToken(){
+    try{ if(!sb)return ''; const {data}=await sb.auth.getSession();
+      return (data&&data.session&&data.session.access_token)||''; }catch(e){ return ''; }
   },
   async signUp({name,email,phone,pass,captchaToken}){
     if(!sb)return {ok:false,error:'Accounts are temporarily unavailable — please try again shortly.'};
@@ -136,9 +136,14 @@ const SB={
     let email=login.trim();
     const digits=email.replace(/[^0-9]/g,'');
     if(/^[6-9][0-9]{9}$/.test(digits)){
-      const found=await SB.lookupEmailByPhone(digits);
-      if(!found)return {ok:false,error:'No account found for that mobile number. Try your email, or create an account.'};
-      email=found;
+      /* Phone -> account lookup happens on the Worker; the email behind a
+         mobile number is never sent to the browser. */
+      if(typeof API==='undefined'||!API.on)return {ok:false,error:'Mobile sign-in needs the live website. Please sign in with your email.'};
+      const r=await API.call('/api/auth/phone-signin',{method:'POST',body:{phone:digits,pass,captchaToken:captchaToken||''}});
+      if(!r.ok||!r.session)return {ok:false,error:r.error||'That mobile number or password is not right'};
+      const {data,error}=await sb.auth.setSession(r.session);
+      if(error||!data||!data.session)return {ok:false,error:'Sign-in succeeded but no session was returned. Please try again.'};
+      return {ok:true,session:data.session,user:data.user};
     }
     const {data,error}=await sb.auth.signInWithPassword({email,password:pass,...(captchaToken?{options:{captchaToken}}:{})});
     if(error)return {ok:false,error:sbError(error)};

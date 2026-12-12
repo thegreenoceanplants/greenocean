@@ -1093,3 +1093,22 @@ textarea.inp{min-height:90px;resize:vertical}
 @media(hover:hover) and (pointer:fine){.btn:hover{transform:translateY(-1px)}.pdp-trust-item:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(18,64,43,.07);border-color:#C6DBCD}}
 @media(max-width:700px){.pdp-trust-grid,.review-grid{grid-template-columns:1fr}.pdp-trust-item{min-height:54px}.review-card{padding:13px}.review-photo{max-height:220px}}
 @media(prefers-reduced-motion:reduce){.motion-ready .premium-reveal{opacity:1!important;transform:none!important;transition:none!important}.card .ph img,.pdp .big img,.btn,.pdp-trust-item{transition:none!important;transform:none!important}}
+
+/* ---------- floating WhatsApp + pincode check + guest checkout ---------- */
+.wa-float{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:120;width:54px;height:54px;border-radius:50%;background:#1FA855;color:#fff;display:grid;place-items:center;box-shadow:0 8px 22px rgba(15,70,50,.32);transition:transform .16s ease,box-shadow .2s ease}
+.wa-float:hover{transform:translateY(-2px);box-shadow:0 12px 26px rgba(15,70,50,.38);color:#fff}
+body.is-checkout .wa-float{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+@media(max-width:700px){.wa-float{width:50px;height:50px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px))}body.is-checkout .wa-float{bottom:calc(96px + env(safe-area-inset-bottom,0px))}}
+.pin-check{margin-top:14px;padding:13px 14px;border:1px solid #DFEAE2;border-radius:13px;background:#F5F9F6;max-width:460px}
+.pin-check label{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:#24533F;margin-bottom:8px}
+.pin-check-row{display:flex;gap:8px}
+.pin-check-row .inp{flex:1;height:42px;border-radius:10px;background:#fff;letter-spacing:.08em}
+.pin-msg{font-size:12px;line-height:1.5;margin-top:8px}
+.pin-msg:empty{display:none}
+.pin-ok{color:#176B4B;font-weight:600}
+.pin-bad{color:var(--red);font-weight:600}
+.checkout-guest-note{display:flex;gap:8px;align-items:center;background:#F1F8F3;border:1px solid #CBE0D2;color:#24533F;border-radius:12px;padding:11px 14px;font-size:13px;margin-bottom:14px}
+.checkout-guest-note a{font-weight:700;color:#176B4B;text-decoration:underline}
+/* footer owner entry: small gear icon only, no text */
+.ft .admin-link{display:inline-grid;place-items:center;width:30px;height:30px;padding:0;border-radius:50%;border:1.5px solid rgba(15,70,50,.3);color:#0F4632;opacity:.75}
+.ft .admin-link:hover{opacity:1}

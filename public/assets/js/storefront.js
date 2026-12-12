@@ -19,14 +19,13 @@ function viewSitemap(){
       </div>
       <div>
         ${group('Your account',[['Sign in','#/login'],['Create an account','#/signup'],['Your account','#/account'],
-          ['Your orders','#/orders'],['Wishlist','#/wishlist'],['Basket','#/cart'],['Checkout','#/checkout']])}
+          ['Your orders','#/orders'],['Track your order','#/track'],['Wishlist','#/wishlist'],['Basket','#/cart'],['Checkout','#/checkout']])}
         ${group('Plant care blog',DB.blogs.filter(b=>b.active).map(b=>[b.title,'#/blog/'+b.id]).concat([['All articles','#/blog']]))}
       </div>
       <div>
         ${group('Company & policies',DB.pages.filter(p=>p.active).map(p=>[p.title,'#/page/'+p.slug]))}
         ${group('Follow us',[s.instagram?['Instagram',s.instagram]:null,s.facebook?['Facebook',s.facebook]:null,
           s.youtube?['YouTube',s.youtube]:null].filter(Boolean))}
-        ${group('Store owner',[['Admin panel','#/admin']])}
       </div>
     </div></div>`+footer();
 }
@@ -91,19 +90,20 @@ function footer(){
    <div class="ft-in">
     <div><div class="logo"><img src="${src('img:logo')}" alt="${esc(s.store)}" style="height:42px;width:auto;display:block;object-fit:contain"></div>
       <p style="font-size:12.5px;opacity:.8;max-width:30ch;margin:8px 0 0">${esc(s.tag)}. Grown at our nursery in ${esc(s.address)}.</p>
-      <div class="soc">${s.instagram?`<a href="${esc(s.instagram)}" target="_blank" rel="noopener" aria-label="Green Ocean on Instagram">${ic('instagram',16)}</a>`:''}${s.facebook?`<a href="${esc(s.facebook)}" target="_blank" rel="noopener" aria-label="Green Ocean on Facebook">${ic('facebook',16)}</a>`:''}${s.youtube?`<a href="${esc(s.youtube)}" target="_blank" rel="noopener" aria-label="Green Ocean on YouTube">${ic('youtube',16)}</a>`:''}</div></div>
+      <div class="soc">${s.instagram?`<a href="${esc(safeLink(s.instagram))}" target="_blank" rel="noopener" aria-label="Green Ocean on Instagram">${ic('instagram',16)}</a>`:''}${s.facebook?`<a href="${esc(safeLink(s.facebook))}" target="_blank" rel="noopener" aria-label="Green Ocean on Facebook">${ic('facebook',16)}</a>`:''}${s.youtube?`<a href="${esc(safeLink(s.youtube))}" target="_blank" rel="noopener" aria-label="Green Ocean on YouTube">${ic('youtube',16)}</a>`:''}</div></div>
     <div><h4>Shop</h4>${DB.categories.filter(x=>x.active!==false).map(c=>`<a href="#/shop?cat=${c.id}">${esc(c.name)}</a>`).join('')}</div>
     <div><h4>Company</h4>${(f.company||[]).map(x=>`<a href="${esc(x[1])}">${esc(x[0])}</a>`).join('')}</div>
     <div><h4>Support</h4>${(f.support||[]).map(x=>`<a href="${esc(x[1])}">${esc(x[0])}</a>`).join('')}</div>
-    <div><h4>Talk to us</h4><a href="mailto:${esc(s.email)}">${esc(s.email)}</a><a href="tel:${esc(s.phone.replace(/[^0-9+]/g,''))}">${esc(s.phone)}</a><a href="https://wa.me/${esc(s.phone.replace(/[^0-9]/g,''))}" target="_blank" rel="noopener">WhatsApp us</a><div style="margin-top:10px"><a class="admin-link" href="#/admin">${ic('gear',16)} Admin Panel</a></div></div>
+    <div><h4>Talk to us</h4><a href="mailto:${esc(s.email)}">${esc(s.email)}</a><a href="tel:${esc(s.phone.replace(/[^0-9+]/g,''))}">${esc(s.phone)}</a><a href="https://wa.me/${esc(s.phone.replace(/[^0-9]/g,''))}" target="_blank" rel="noopener">WhatsApp us</a><div style="margin-top:10px"><a class="admin-link" href="#/csboss" aria-label="Settings">${ic('gear',15)}</a></div></div>
    </div>
    <div class="ft-bot"><span>${esc(contentText(f.copyright||'© 2026 {store}. All rights reserved.'))}</span><span><a href="#/page/privacy" style="display:inline">Privacy Policy</a> · <a href="#/page/terms" style="display:inline">Terms & Conditions</a> · <a href="#/page/shipping" style="display:inline">Shipping Policy</a> · <a href="#/sitemap" style="display:inline">Site Map</a></span></div>
   </div></footer>`;
 }
 function card(p){
-  const w=DB.wish.includes(p.id), d=discount(p);
+  const w=DB.wish.includes(p.id), d=discount(p), rr=realRating(p);
+  const badge=p.badge&&/%|OFF/i.test(p.badge)?(d>0?d+'% OFF':''):p.badge;
   return `<article class="card"><a class="ph" href="#/product/${p.id}">
-    ${p.badge?`<span class="tag ${/OFF|%/.test(p.badge)?'off':''}">${esc(p.badge)}</span>`:''}
+    ${badge?`<span class="tag ${/OFF|%/.test(badge)?'off':''}">${esc(badge)}</span>`:''}
     ${p.stock<1?'<span class="tag out" style="left:auto;right:8px;top:auto;bottom:8px">Out of stock</span>':''}
     ${pic(p)}</a>
     <button class="wish ${w?'on':''}" data-wish="${p.id}" aria-label="Save ${esc(p.name)}">${ic('heart',16)}</button>
@@ -111,7 +111,7 @@ function card(p){
       <h3><a href="#/product/${p.id}">${esc(p.name)}</a></h3>
       <span class="sub">${esc(p.sub||'')}</span>
       <div class="price"><b>${money(p.price)}</b>${p.mrp>p.price?`<s>${money(p.mrp)}</s>`:''}</div>
-      ${p.reviews>0?`<div class="stars">${stars(p.rating)} <span>${p.rating} (${p.reviews>999?(p.reviews/1000).toFixed(1)+'K':p.reviews})</span></div>`:
+      ${rr.n>0?`<div class="stars">${stars(rr.avg)} <span>${rr.avg} (${rr.n} review${rr.n===1?'':'s'})</span></div>`:
         `<div class="stars"><span>New · no reviews yet</span></div>`}
       ${p.stock<1?`<button class="btn btn-line btn-sq btn-sm btn-block" disabled>Out of stock</button>`:
         `<button class="btn btn-primary btn-sq btn-sm btn-block" data-add="${p.id}">Add to Basket</button>`}
@@ -129,8 +129,8 @@ function viewHome(){
   <section class="hero"><div class="wrap home-slider" data-home-slider data-index="0">
     <div class="home-slider-stage">
       ${slides.map((sl,idx)=>`<article class="home-slide ${idx===0?'is-active':''}" data-act="heroNext" aria-label="Homepage slide ${idx+1}">
-        <img class="home-slide-img" src="${src(sl.img)}" alt="${esc(sl.alt)}" ${idx===0?'loading="eager" fetchpriority="high"':'loading="lazy"'} decoding="async">
-        <a class="home-slide-cta" href="${sl.link}" aria-label="Open this collection"></a>
+        <img class="home-slide-img" src="${esc(src(sl.img))}" alt="${esc(sl.alt)}" ${idx===0?'loading="eager" fetchpriority="high"':'loading="lazy"'} decoding="async">
+        <a class="home-slide-cta" href="${esc(safeLink(sl.link))}" aria-label="Open this collection"></a>
       </article>`).join('')}
     </div>
     <div class="home-slider-nav"><div class="home-dots">${slides.map((_,idx)=>`<button class="home-dot ${idx===0?'is-active':''}" data-act="heroDot" data-i="${idx}" aria-label="Go to slide ${idx+1}"></button>`).join('')}</div></div>
@@ -194,13 +194,13 @@ function viewShop(q){
   const params=new URLSearchParams(q||'');
   const catId=params.get('cat')||'', termRaw=params.get('q')||'', term=termRaw.toLowerCase(), sort=params.get('sort')||'pop', max=+(params.get('max')||0), c=cat(catId);
   let list=DB.products.filter(p=>p.active);
-  if(sort==='pop')list=[...list].sort((a,b)=>(Number(!!b.featured)-Number(!!a.featured))||((+a.order||999)-(+b.order||999))||((+b.rating||0)-(+a.rating||0)));
+  if(sort==='pop')list=[...list].sort((a,b)=>(Number(!!b.featured)-Number(!!a.featured))||((+a.order||999)-(+b.order||999))||(realRating(b).avg-realRating(a).avg));
   if(catId)list=(c&&c.active!==false)?list.filter(p=>p.cat===catId):[];
   if(term)list=list.filter(p=>(p.name+' '+p.sub+' '+p.desc).toLowerCase().includes(term));
   if(max)list=list.filter(p=>p.price<=max);
   if(sort==='low')list=[...list].sort((a,b)=>a.price-b.price);
   if(sort==='high')list=[...list].sort((a,b)=>b.price-a.price);
-  if(sort==='rating')list=[...list].sort((a,b)=>b.rating-a.rating);
+  if(sort==='rating')list=[...list].sort((a,b)=>realRating(b).avg-realRating(a).avg||realRating(b).n-realRating(a).n);
   const sortMap={pop:'Most popular',low:'Price: Low to High',high:'Price: High to Low',rating:'Top rated'};
   const activeCount=(catId?1:0)+(max?1:0)+(sort!=='pop'?1:0);
   const shopHref=(changes={})=>{
@@ -285,6 +285,46 @@ function shopFilterPreviewCount(){
 }
 
 /* ---------- Product ---------- */
+/* ---------- pincode delivery estimate ----------
+   No courier API is connected, so this is an honest estimate from the nursery
+   (Balihari, Dhanbad 828116), never a promise. The owner can override zones
+   and block pincodes from Admin → Website Settings. */
+const PIN_ZONES_DEFAULT=[
+  {prefix:'828',days:'2–3',label:'Dhanbad & nearby'},
+  {prefix:'82',days:'2–4',label:'Jharkhand'},
+  {prefix:'83',days:'2–4',label:'Jharkhand'},
+  {prefix:'81',days:'3–5',label:'Jharkhand / Bihar border'},
+  {prefix:'80',days:'3–5',label:'Bihar'},
+  {prefix:'85',days:'3–5',label:'Bihar'},
+  {prefix:'70',days:'3–5',label:'Kolkata & West Bengal'},
+  {prefix:'71',days:'3–5',label:'West Bengal'},
+  {prefix:'72',days:'3–5',label:'West Bengal'},
+  {prefix:'73',days:'4–6',label:'North Bengal / Assam side'},
+  {prefix:'74',days:'3–5',label:'West Bengal'},
+  {prefix:'75',days:'4–6',label:'Odisha'},
+  {prefix:'76',days:'4–6',label:'Odisha'},
+  {prefix:'77',days:'4–6',label:'Chhattisgarh'},
+  {prefix:'78',days:'5–7',label:'Assam & North-East'},
+  {prefix:'79',days:'5–7',label:'North-East'}];
+function pinZones(){
+  const z=DB.settings.pinZones;
+  return (Array.isArray(z)&&z.length)?z:PIN_ZONES_DEFAULT;
+}
+function checkPin(pin){
+  pin=String(pin||'').replace(/[^0-9]/g,'');
+  if(!/^[1-9][0-9]{5}$/.test(pin))return {ok:false,text:'Please enter a valid 6-digit pincode.'};
+  const blocked=String(DB.settings.pinBlocked||'').split(/[\s,]+/).map(x=>x.trim()).filter(Boolean);
+  if(blocked.some(b=>pin.startsWith(b)))
+    return {ok:false,blocked:true,text:`Sorry, we cannot deliver to ${pin} yet. Please WhatsApp us on ${DB.settings.phone} and we will try to help.`};
+  const zone=[...pinZones()].sort((a,b)=>String(b.prefix).length-String(a.prefix).length)
+    .find(z=>pin.startsWith(String(z.prefix)));
+  const days=zone?zone.days:'4–7', where=zone&&zone.label?` (${zone.label})`:'';
+  return {ok:true,days,text:`Delivery available to ${pin}${where}. Estimated delivery in ${days} working days after dispatch. Final date is confirmed after your order.`};
+}
+function pinEstimateHTML(pin){
+  const r=checkPin(pin);
+  return `<span class="${r.ok?'pin-ok':'pin-bad'}">${ic(r.ok?'truck':'pin',14)} ${esc(r.text)}</span>`;
+}
 function viewProduct(id){
   const p=prod(id); if(!p)return header()+`<div class="wrap sec empty panel"><h3>That plant has moved</h3><p>It may have been removed.</p><a class="btn btn-primary btn-sq" href="#/shop">Back to shop</a></div>`+footer();
   const w=DB.wish.includes(p.id), related=DB.products.filter(x=>x.cat===p.cat&&x.id!==p.id&&x.active).slice(0,4);
@@ -295,7 +335,7 @@ function viewProduct(id){
    <div class="pdp">
     <div class="big">${pic(p,'pdp-main-img','eager')}</div>
     <div>
-      <div class="stars">${p.reviews>0?`${stars(p.rating)} <span>${p.rating} · ${p.reviews} review${p.reviews===1?'':'s'}</span>`:'<span>New · no reviews yet</span>'}</div>
+      <div class="stars">${(()=>{const rr=realRating(p);return rr.n>0?`${stars(rr.avg)} <span>${rr.avg} · ${rr.n} review${rr.n===1?'':'s'}</span>`:'<span>New · no reviews yet</span>';})()}</div>
       <h1>${esc(p.name)}</h1>
       <p style="color:var(--muted);margin:0 0 10px">${esc(p.sub||'')}</p>
       <div class="price" style="font-size:20px"><b style="font-size:26px">${money(p.price)}</b>${p.mrp>p.price?`<s>${money(p.mrp)}</s><span class="pill green">${discount(p)}% off</span>`:''}</div>
@@ -306,6 +346,14 @@ function viewProduct(id){
         <span class="chip">${ic('drop',14)} ${esc(p.care.water)}</span>
         <span class="chip">${ic('heart',14)} ${esc(p.care.pet)}</span></div>
       <p style="font-size:13px;color:${p.stock>0?'#1F7A4D':'var(--red)'};font-weight:600">${p.stock>0?`In stock · ${p.stock} left`:'Out of stock'}</p>
+      <div class="pin-check">
+        <label for="pinInput">${ic('pin',14)} Check delivery to your pincode</label>
+        <div class="pin-check-row">
+          <input class="inp" id="pinInput" inputmode="numeric" maxlength="6" placeholder="e.g. 828116" value="${esc((DB.session&&DB.session.pin)||(DB.guest&&DB.guest.pin)||'')}" aria-label="Delivery pincode">
+          <button type="button" class="btn btn-line btn-sq" data-act="pinCheck">Check</button>
+        </div>
+        <div id="pinMsg" class="pin-msg" role="status"></div>
+      </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
         <button class="btn btn-primary btn-lg" data-add="${p.id}" ${p.stock<1?'disabled':''}>${ic('cart',16)} Add to Basket</button>
         <button class="btn btn-ghost btn-lg" data-buy="${p.id}" ${p.stock<1?'disabled':''}>Buy now</button>
@@ -390,22 +438,15 @@ function checkoutPayMicrocopy(method){
   return 'You can review the order once more in your confirmation page.';
 }
 function viewCheckout(){
-  if(!DB.session&&DB.cart.length){
-    DB.afterLogin='checkout';
-    return header()+`<div class="wrap sec"><div class="panel authbox" style="text-align:center">
-      <span style="width:52px;height:52px;border-radius:50%;background:var(--green-100);color:var(--green-700);display:grid;place-items:center;margin:0 auto 12px">${ic('lock',24)}</span>
-      <h2>Sign in to place your order</h2>
-      <p style="color:var(--muted);font-size:13.5px">Your basket is saved. Sign in and you will land straight back here.</p>
-      <a class="btn btn-primary btn-sq btn-block btn-lg" href="#/login" style="margin-top:12px">Sign in</a>
-      <a class="btn btn-line btn-sq btn-block" href="#/signup" style="margin-top:8px">Create a new account</a>
-      <a class="link-more" href="#/cart" style="display:inline-block;margin-top:14px">Back to basket</a></div></div>`+footer();
-  }
   if(!DB.cart.length)return header()+`<div class="wrap sec panel empty">${ic('cart',30)}<h3>Your basket is empty</h3>
     <a class="btn btn-primary btn-sq" href="#/shop">Browse plants</a></div>`+footer();
-  const u=DB.session||{}, a=checkoutAmounts(), s=DB.settings;
+  /* Guest checkout: no account needed. Signed-in customers keep the same flow
+     with their saved details; guests just fill name, mobile, email, address. */
+  const u=DB.session||DB.guest||{}, a=checkoutAmounts(), s=DB.settings;
   const itemRows=DB.cart.map(l=>{const p=prod(l.id);return p?`<div class="checkout-item"><span class="checkout-item-img">${pic(p,'thumb')}</span><span class="checkout-item-copy"><b>${esc(p.name)}</b><small>${esc(p.sub||'Nursery fresh')}</small><span>Qty ${l.qty}</span></span><b>${money(p.price*l.qty)}</b></div>`:''}).join('');
   return header()+`<main class="checkout-page"><div class="wrap checkout-flow">
     <div class="checkout-topline"><a href="#/cart" class="checkout-back-link">${ic('back',15)} Back to basket</a><span>${ic('lock',13)} Secure checkout</span></div>
+    ${DB.session?'':`<div class="checkout-guest-note">${ic('user',15)}<span>Checking out as a guest — no account needed. Already have one? <a href="#/login">Sign in</a> for faster checkout and order history.</span></div>`}
     <div class="checkout-progress" aria-label="Checkout progress">
       ${[['1','Basket','cart'],['2','Address','pin'],['3','Order summary','doc'],['4','Payment','wallet']].map((x,i)=>`<div class="checkout-step ${CO_STEP===i+1?'active':''} ${CO_STEP>i+1?'done':''}" data-co-step="${i+1}"><span class="checkout-step-dot">${CO_STEP>i+1?ic('check',13):x[0]}</span><span><b>${x[1]}</b><small>${i===0?'Review items':i===1?'Delivery details':i===2?'Coupon & total':'Choose payment'}</small></span></div>`).join('')}
     </div>
@@ -436,6 +477,7 @@ function viewCheckout(){
           ${authField('Email','email','email','email',u.email,'')}
           <div class="field"><label>Full address</label><textarea class="inp" name="address" data-v="address" data-label="Address" placeholder="House number, street, area, landmark">${esc(u.address||'')}</textarea></div>
           <div class="row2">${authField('City','city','text','city',u.city)}${authField('Pincode','pin','tel','pin',u.pin,'')}</div>
+          <div id="pinMsg" class="pin-msg" role="status">${u.pin?pinEstimateHTML(u.pin):''}</div>
           <div class="checkout-actions"><button type="button" class="btn btn-line btn-sq" data-act="checkoutBack" data-step="1">${ic('back',14)} Basket</button><button type="button" class="btn btn-primary btn-sq" data-act="checkoutNext" data-step="3">Continue to summary ${ic('arrow',14)}</button></div>
         </div>
       </section>
@@ -477,6 +519,7 @@ function viewCheckout(){
               ${s.codEnabled?`<label class="checkout-payment-option"><input type="radio" name="pay" value="COD" ${first==='cod'?'checked':''}><span class="pay-icon">${ic('wallet',19)}</span><span><b>Cash on delivery</b><small>Pay when your order arrives</small></span><span class="pay-radio"></span></label>`:''}`;})()}
             </div>
             <div class="field checkout-gift"><label>Gift note <span>(optional)</span></label><input class="inp" name="note" placeholder="We will write it on the card"></div>
+            <div class="cf-turnstile" id="ts-checkout"></div>
             <div class="checkout-security">${ic('shield',17)} <span>Your order details are protected. Green Ocean never stores card PINs, CVV or UPI PINs.</span></div>
           </div>
           <aside class="checkout-card checkout-side-card checkout-final-card">
@@ -495,6 +538,12 @@ function viewCheckout(){
   </div></main>`+footer();
 }
 function waNumber(){ const n=(DB.settings.phone||'').replace(/[^0-9]/g,''); return n.length===10?'91'+n:n; }
+/* Floating WhatsApp button on every customer page. */
+function waFloatHTML(){
+  const n=waNumber(); if(!n)return '';
+  const text=encodeURIComponent('Hi Green Ocean, I have a question about your plants.');
+  return `<a class="wa-float" href="https://wa.me/${n}?text=${text}" target="_blank" rel="noopener" aria-label="Chat with Green Ocean on WhatsApp">${ic('whatsapp',26)}</a>`;
+}
 function orderWhatsAppLink(o){
   const lines=[`New order from ${location.host||'greenocean.co.in'}`,`Order #${o.id}`,'',
     `Name: ${o.name}`,`Mobile: ${o.phone}`,`Email: ${o.email}`,`Address: ${o.address}`,'','Items:']
@@ -504,10 +553,18 @@ function orderWhatsAppLink(o){
   if(o.note)lines.push(`Gift note: ${o.note}`);
   return 'https://wa.me/'+waNumber()+'?text='+encodeURIComponent(lines.join('\n'));
 }
+/* One-tap WhatsApp confirmation from the thank-you page. */
+function orderConfirmWhatsAppLink(o){
+  const lines=[`Hi Green Ocean, I just placed order #${o.id} on your website.`,'',
+    `Name: ${o.name}`,`Mobile: ${o.phone}`,'','Items:']
+    .concat(o.items.map(i=>`• ${i.name} × ${i.qty} = ₹${(i.price*i.qty).toLocaleString('en-IN')}`))
+    .concat(['',`Total: ₹${Number(o.total).toLocaleString('en-IN')} (${o.pay})`,'Please confirm my order. Thank you!']);
+  return 'https://wa.me/'+waNumber()+'?text='+encodeURIComponent(lines.join('\n'));
+}
 function placeOrder(f,server){
   const d=Object.fromEntries(new FormData(f).entries());
   const sub=cartSubtotal(), s=DB.settings;
-  const c=CO_COUPON&&DB.coupons.find(k=>String(k.code||'').toUpperCase()===CO_COUPON&&k.active);
+  const c=CO_COUPON&&(CO_COUPON_OBJ||DB.coupons.find(k=>String(k.code||'').toUpperCase()===CO_COUPON&&k.active));
   let off=0, ship=sub>=s.freeShipAbove?0:s.shipFee;
   if(c){ if(c.type==='percent')off=Math.round(sub*c.value/100); if(c.type==='ship')ship=0; }
   const items=DB.cart.map(l=>{const p=prod(l.id);return{id:p.id,name:p.name,price:p.price,qty:l.qty,art:p.art,img:p.img};});
@@ -524,11 +581,15 @@ function placeOrder(f,server){
   if(DB.session&&DB.session.id){
     Object.assign(DB.session,{phone:d.phone,address:d.address,city:d.city,pin:d.pin});
     SB.updateProfile({phone:d.phone,address:d.address,city:d.city,pin:d.pin});
-  } else DB.session={name:d.name,email:d.email,phone:d.phone,address:d.address,city:d.city,pin:d.pin};
+  } else {
+    /* Guest order: remember details on this device for tracking/prefill,
+       but never fake a signed-in session. */
+    DB.guest={name:d.name,email:d.email,phone:d.phone,address:d.address,city:d.city,pin:d.pin};
+  }
   gaEvent('purchase',{transaction_id:id,currency:'INR',value:server&&server.total!=null?server.total:sub-off+ship,shipping:ship,
     items:items.map(i=>({item_id:i.id,item_name:i.name,price:i.price,quantity:i.qty}))});
   metaEvent('Purchase',{content_ids:items.map(i=>i.id),content_type:'product',currency:'INR',value:server&&server.total!=null?server.total:sub-off+ship});
-  DB.cart=[]; DB.coupon=''; CO_COUPON=''; CPN_MSG=null; CO_STEP=1; save(); go('#/thanks/'+id); return id;
+  DB.cart=[]; DB.coupon=''; CO_COUPON=''; CO_COUPON_OBJ=null; CPN_MSG=null; CO_STEP=1; save(); go('#/thanks/'+id); return id;
 }
 const THANKS_TRIED={};
 function thanksNotFound(id,loading){
@@ -544,7 +605,7 @@ function viewThanks(id){
   if(!o){
     if(API.on&&DB.session&&DB.session.email&&id&&!THANKS_TRIED[id]){
       THANKS_TRIED[id]=1;
-      API.call('/api/orders/status',{method:'POST',body:{email:DB.session.email,ids:[id]}}).then(r=>{
+      SB.accessToken().then(tok=>API.call('/api/orders/status',{method:'POST',authToken:tok,body:{email:DB.session.email,ids:[id]}})).then(r=>{
         if(r.ok&&r.orders&&r.orders[0]){ DB.orders.unshift({...r.orders[0]}); save(); }
         if(location.pathname==='/thanks/'+id)paint();
       });
@@ -555,15 +616,17 @@ function viewThanks(id){
   return header()+`<div class="wrap sec"><div class="panel" style="max-width:640px;margin:0 auto;text-align:center;padding:30px">
     <span style="width:60px;height:60px;border-radius:50%;background:var(--green-100);color:var(--green-700);display:grid;place-items:center;margin:0 auto 14px">${ic('check',28)}</span>
     ${o.via==='WhatsApp'?`<h2 style="font-family:var(--serif);margin:0 0 6px">Order ${esc(o.id)} sent on WhatsApp</h2>
-    <p style="color:var(--muted);margin:0 0 14px">Please make sure you pressed <b>Send</b> in WhatsApp. We will reply there to confirm stock, payment and delivery date.</p>
+    <p style="color:var(--muted);margin:0 0 14px">Please make sure you pressed <b>Send</b> in WhatsApp. We will reply there to confirm stock, payment and delivery date.${o.mailed?` A confirmation email is also on its way to ${esc(o.email)}.`:''}</p>
     <a class="btn btn-primary btn-sq" href="${orderWhatsAppLink(o)}" target="_blank" rel="noopener" style="margin-bottom:18px">${ic('phone',15)} Open WhatsApp again</a>`:
     `<h2 style="font-family:var(--serif);margin:0 0 6px">Order ${esc(o.id)} is placed</h2>
     <p style="color:var(--muted);margin:0 0 18px">We will pack it fresh and dispatch within 24 hours.${o.mailed?` A confirmation email is on its way to ${esc(o.email)}.`:''}</p>`}
     <div style="text-align:left">${o.items.map(i=>`<div class="sumrow"><span>${esc(i.name)} × ${i.qty}</span><b>${money(i.price*i.qty)}</b></div>`).join('')}
       <div class="sumrow total"><span>Total (${esc(o.pay)})</span><span>${money(o.total)}</span></div>
       <p style="font-size:13px;color:var(--muted);margin-top:10px">${ic('pin',14)} ${esc(o.address)}</p></div>
-    <div style="display:flex;gap:10px;justify-content:center;margin-top:18px;flex-wrap:wrap">
-      <a class="btn btn-primary btn-sq" href="#/orders">Track this order</a>
+    <p style="font-size:13px;color:var(--muted);margin-top:14px">Save your order ID <b>${esc(o.id)}</b> — with it and your mobile number you can track this order any time, no login needed.</p>
+    <div style="display:flex;gap:10px;justify-content:center;margin-top:14px;flex-wrap:wrap">
+      <a class="btn btn-primary btn-sq" href="${orderConfirmWhatsAppLink(o)}" target="_blank" rel="noopener">${ic('whatsapp',15)} Confirm on WhatsApp</a>
+      <a class="btn btn-line btn-sq" href="#/track?id=${encodeURIComponent(o.id)}">Track this order</a>
       <a class="btn btn-line btn-sq" href="#/shop">Keep shopping</a></div></div></div>`+footer();
 }
 const ORDER_STAGES=['Processing','Packed','Shipped','Out for delivery','Delivered'];
@@ -575,16 +638,32 @@ function orderTimeline(o){
   return `<div class="order-timeline">${ORDER_STAGES.map((st,i)=>`<span class="order-step ${i<=at?'done':''}">${st}</span>`).join('')}</div>`;
 }
 async function syncMyOrders(force){
-  if(!API.on||!DB.session||API.syncingOrders)return;
+  if(!API.on||!DB.session||!DB.session.id||API.syncingOrders)return;
   if(!force&&Date.now()-API.ordersAt<10000)return;
-  const ids=DB.orders.filter(o=>String(o.email||'').toLowerCase()===String(DB.session.email||'').toLowerCase()).map(o=>o.id).filter(Boolean);
-  if(!ids.length)return;
   API.syncingOrders=true;API.ordersAt=Date.now();
   try{
-    const r=await API.call('/api/orders/status',{method:'POST',body:{email:DB.session.email,ids}});
+    /* Full history from the server (verified sign-in token), so orders placed
+       on another phone show here too. Local guest orders are kept as-is. */
+    const r=await API.call('/api/orders/mine',{method:'POST',authToken:await SB.accessToken(),body:{}});
     if(r.ok&&Array.isArray(r.orders)){
       let changed=false;
-      r.orders.forEach(ro=>{const i=DB.orders.findIndex(o=>o.id===ro.id);if(i>=0){const local=DB.orders[i];DB.orders[i]={...local,...ro};changed=true;}});
+      r.orders.forEach(ro=>{
+        const i=DB.orders.findIndex(o=>o.id===ro.id);
+        if(i>=0){DB.orders[i]={...DB.orders[i],...ro};changed=true;}
+        else{DB.orders.push(ro);changed=true;}
+      });
+      DB.orders.sort((a,b)=>String(b.createdAt||b.date||'').localeCompare(String(a.createdAt||a.date||'')));
+      if(changed){save();if(location.pathname.startsWith('/orders')||location.pathname.startsWith('/account'))softRepaint();}
+      return;
+    }
+    /* Fallback for an older server: refresh status of orders known locally. */
+    const ids=DB.orders.filter(o=>String(o.email||'').toLowerCase()===String(DB.session.email||'').toLowerCase()).map(o=>o.id).filter(Boolean);
+    if(!ids.length)return;
+    const phones={}; DB.orders.forEach(o=>{ if(o.phone)phones[o.id]=String(o.phone).replace(/[^0-9]/g,'').slice(-4); });
+    const r2=await API.call('/api/orders/status',{method:'POST',authToken:await SB.accessToken(),body:{email:DB.session.email,ids,phones}});
+    if(r2.ok&&Array.isArray(r2.orders)){
+      let changed=false;
+      r2.orders.forEach(ro=>{const i=DB.orders.findIndex(o=>o.id===ro.id);if(i>=0){DB.orders[i]={...DB.orders[i],...ro};changed=true;}});
       if(changed){save();if(location.pathname.startsWith('/orders')||location.pathname.startsWith('/account'))softRepaint();}
     }
   }finally{API.syncingOrders=false;}
@@ -598,23 +677,62 @@ function requestReturn(id){
     `<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="retSubmit">Submit request</button>`);
   $('#retSubmit').onclick=async()=>{const f=$('#retForm');if(!validateForm(f))return;const fd=new FormData(f),selected=[];f.querySelectorAll('input[name="retItem"]:checked').forEach(ch=>selected.push({id:ch.value,qty:+(f.querySelector('[name="qty_'+CSS.escape(ch.value)+'"]')||{value:1}).value||1}));if(!selected.length){toast('Select at least one item',true);return;}
     const btn=$('#retSubmit'),label=btn.textContent;btn.disabled=true;btn.textContent='Submitting…';
-    if(API.on){const r=await API.call('/api/returns',{method:'POST',body:{orderId:o.id,email:DB.session.email,preferred:fd.get('preferred'),reason:fd.get('reason'),details:fd.get('details'),items:selected}});btn.disabled=false;btn.textContent=label;if(!r.ok){toast(r.error,true);return;}o.returnStatus=r.status||'Requested';o.returnRequestId=r.id;save();closeLayer();paint();toast('Return request submitted');}
+    if(API.on){const r=await API.call('/api/returns',{method:'POST',authToken:await SB.accessToken(),body:{orderId:o.id,email:DB.session.email,phoneLast4:String(o.phone||'').replace(/[^0-9]/g,'').slice(-4),preferred:fd.get('preferred'),reason:fd.get('reason'),details:fd.get('details'),items:selected}});btn.disabled=false;btn.textContent=label;if(!r.ok){toast(r.error,true);return;}o.returnStatus=r.status||'Requested';o.returnRequestId=r.id;save();closeLayer();paint();toast('Return request submitted');}
     else{o.returnStatus='Requested';o.returnRequestId='PREVIEW-'+Date.now();save();closeLayer();paint();toast('Preview return request saved locally');}
   };
 }
+function viewTrack(query){
+  const q=new URLSearchParams(query||'');
+  const preId=q.get('id')||'';
+  const guestPhone=(DB.guest&&DB.guest.phone)||'';
+  return header()+`<div class="wrap sec">${backBar('Back','#/')}
+   <div class="panel" style="max-width:560px;margin:0 auto;padding:26px">
+    <div style="text-align:center;margin-bottom:16px">
+      <span style="width:52px;height:52px;border-radius:50%;background:var(--green-100);color:var(--green-700);display:grid;place-items:center;margin:0 auto 10px">${ic('truck',24)}</span>
+      <h2 style="font-family:var(--serif);margin:0 0 6px">Track your order</h2>
+      <p style="color:var(--muted);font-size:13.5px;margin:0">No login needed. Enter your order ID (from the confirmation screen or email) and the mobile number you ordered with.</p>
+    </div>
+    <form data-act="trackForm" novalidate>
+      <div class="field"><label>Order ID</label><input class="inp" name="id" required placeholder="e.g. GO261212-AB3K9XYZ" value="${esc(preId)}" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+      <div class="field"><label>Mobile number</label><input class="inp" name="phone" required inputmode="numeric" placeholder="10-digit mobile number" value="${esc(guestPhone)}" autocomplete="tel"></div>
+      <div id="trackErr" class="cpn-msg bad" role="alert"></div>
+      <button class="btn btn-primary btn-sq btn-block btn-lg" type="submit" style="margin-top:10px">Track order</button>
+    </form>
+    <div id="trackResult" style="margin-top:18px"></div>
+    <p style="font-size:12.5px;color:var(--muted);text-align:center;margin:16px 0 0">Ordered with an account? <a href="#/login">Sign in</a> to see all your orders. Need help? <a href="https://wa.me/${waNumber()}" target="_blank" rel="noopener">WhatsApp us</a>.</p>
+   </div></div>`+footer();
+}
+function trackResultHTML(o){
+  return `<article class="customer-order-card" style="margin:0">
+    <div class="customer-order-head"><div><h3>Order #${esc(o.id)}</h3>
+    <div class="customer-order-meta">${esc(o.date||'')} · ${esc(o.pay||'')} · ${(o.items||[]).reduce((n,i)=>n+(+i.qty||0),0)} item(s)</div></div>
+    <span class="order-status ${orderStatusClass(o.status)}">${esc(o.status)}</span></div>
+    ${orderTimeline(o)}
+    ${(o.courier||o.awb)?`<div class="customer-track"><span><b>${esc(o.courier||'Courier shipment')}</b><small>${o.awb?'Tracking / AWB: '+esc(o.awb):'Tracking details will update here.'}</small></span>${o.trackingUrl?`<a class="btn btn-line btn-sq btn-sm" href="${esc(safeLink(o.trackingUrl))}" target="_blank" rel="noopener">Track shipment ${ic('arrow',12)}</a>`:''}</div>`:''}
+    ${(o.items||[]).map(i=>`<div class="sumrow"><span>${esc(i.name)} × ${i.qty}</span><b>${money(i.price*i.qty)}</b></div>`).join('')}
+    <div class="sumrow total"><span>Total</span><span>${money(o.total)}</span></div>
+    <p style="font-size:12.5px;color:var(--muted);margin:10px 0 0">Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend. Questions about this order? <a href="https://wa.me/${waNumber()}?text=${encodeURIComponent('Hi Green Ocean, I have a question about order #'+o.id)}" target="_blank" rel="noopener">Message us on WhatsApp</a>.</p>
+  </article>`;
+}
 function viewOrders(){
-  if(!DB.session)return header()+`<div class="wrap sec">${backBar('Back','#/')}<div class="panel authbox" style="text-align:center"><h2>Sign in to see your orders</h2><p style="color:var(--muted);font-size:13.5px">Your orders are linked to your account.</p><a class="btn btn-primary btn-sq btn-block" href="#/login" style="margin-top:12px">Sign in</a><a class="btn btn-line btn-sq btn-block" href="#/signup" style="margin-top:8px">Create an account</a></div></div>`+footer();
+  if(!DB.session){
+    const guestEmail=String((DB.guest&&DB.guest.email)||'').toLowerCase();
+    const local=guestEmail?DB.orders.filter(o=>String(o.email||'').toLowerCase()===guestEmail):[];
+    if(!local.length)return header()+`<div class="wrap sec">${backBar('Back','#/')}<div class="panel authbox" style="text-align:center"><h2>Your orders</h2><p style="color:var(--muted);font-size:13.5px">Sign in to see orders linked to your account, or track a guest order with your order ID and mobile number.</p><a class="btn btn-primary btn-sq btn-block" href="#/track" style="margin-top:12px">Track a guest order</a><a class="btn btn-line btn-sq btn-block" href="#/login" style="margin-top:8px">Sign in</a><a class="btn btn-line btn-sq btn-block" href="#/signup" style="margin-top:8px">Create an account</a></div></div>`+footer();
+    return header()+`<div class="wrap sec">${backBar('Back','#/')}<div class="sec-head"><div><h2>Your Orders</h2><p>Orders placed as a guest on this device. <a href="#/track">Track any order</a> with its ID and mobile number.</p></div><a class="link-more" href="#/shop">Shop again</a></div>
+     ${local.map(o=>trackResultHTML(o)).join('')}</div>`+footer();
+  }
   const mine=DB.orders.filter(o=>String(o.email||'').toLowerCase()===String(DB.session.email||'').toLowerCase());
   return header()+`<div class="wrap sec">${backBar('Back','#/account')}<div class="sec-head"><div><h2>Your Orders</h2><p>Track fulfilment, delivery and return requests.</p></div><a class="link-more" href="#/shop">Shop again</a></div>
    ${mine.length?mine.map(o=>`<article class="customer-order-card"><div class="customer-order-head"><div><h3>Order #${esc(o.id)}</h3><div class="customer-order-meta">${esc(o.date)} · ${esc(o.pay)} · ${o.items.reduce((n,i)=>n+(+i.qty||0),0)} item(s)</div></div><span class="order-status ${orderStatusClass(o.status)}">${esc(o.status)}</span></div>
       ${orderTimeline(o)}
-      ${(o.courier||o.awb)?`<div class="customer-track"><span><b>${esc(o.courier||'Courier shipment')}</b><small>${o.awb?'Tracking / AWB: '+esc(o.awb):'Tracking details will update here.'}</small></span>${o.trackingUrl?`<a class="btn btn-line btn-sq btn-sm" href="${esc(o.trackingUrl)}" target="_blank" rel="noopener">Track shipment ${ic('arrow',12)}</a>`:''}</div>`:''}
+      ${(o.courier||o.awb)?`<div class="customer-track"><span><b>${esc(o.courier||'Courier shipment')}</b><small>${o.awb?'Tracking / AWB: '+esc(o.awb):'Tracking details will update here.'}</small></span>${o.trackingUrl?`<a class="btn btn-line btn-sq btn-sm" href="${esc(safeLink(o.trackingUrl))}" target="_blank" rel="noopener">Track shipment ${ic('arrow',12)}</a>`:''}</div>`:''}
       ${o.items.map(i=>`<div class="crow" style="padding:7px 0">${pic(i,'thumb')}<div style="flex:1"><b style="font-size:12.5px">${esc(i.name)}</b><div style="font-size:11px;color:var(--muted)">Qty ${i.qty}</div></div><b>${money(i.price*i.qty)}</b></div>`).join('')}
       ${o.returnStatus?`<div class="return-request-note"><b>Return status:</b> ${esc(o.returnStatus)}${o.returnRequestId?' · '+esc(o.returnRequestId):''}</div>`:''}
       <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap"><b style="margin-right:auto">${money(o.total)}</b>
         ${['Processing','Packed'].includes(o.status)?`<button class="btn btn-danger btn-sq btn-sm" data-cancel="${o.id}">Cancel order</button>`:''}
         ${o.status==='Delivered'&&!o.returnStatus?`<button class="btn btn-line btn-sq btn-sm" data-request-return="${o.id}">${ic('back',13)} Request return / refund</button>`:''}
-        <a class="btn btn-line btn-sq btn-sm" target="_blank" rel="noopener" href="/invoice/${encodeURIComponent(o.id)}?email=${encodeURIComponent(o.email)}">${ic('doc',13)} Invoice</a>
+        <a class="btn btn-line btn-sq btn-sm" target="_blank" rel="noopener" href="/invoice/${encodeURIComponent(o.id)}?email=${encodeURIComponent(o.email)}&phone=${encodeURIComponent(String(o.phone||'').replace(/[^0-9]/g,'').slice(-4))}">${ic('doc',13)} Invoice</a>
         <button class="btn btn-line btn-sq btn-sm" data-reorder="${o.id}">Buy again</button></div></article>`).join(''):`<div class="panel empty">${ic('bag',30)}<h3>No orders yet</h3><p>Your orders will appear here after checkout.</p><a class="btn btn-primary btn-sq" href="#/shop">Start shopping</a></div>`}</div>`+footer();
 }
 function accountHeader(u){

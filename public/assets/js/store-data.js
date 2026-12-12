@@ -4,7 +4,7 @@ function metaEvent(name,params){ try{ if(typeof fbq==='function')fbq('track',nam
 const KEY='greenocean_v1';
 const SEED=()=>({
  settings:{store:'Green Ocean',tag:'Plants, Planters & Gifts',email:'support@greenocean.co.in',phone:'+91 97189 85034',
-   address:'Balihari, Dhanbad, Jharkhand 828116',gst:'20ABCDE1234F1Z5',currency:'INR',freeShipAbove:499,shipFee:59,
+   address:'Balihari, Dhanbad, Jharkhand 828116',gst:'',currency:'INR',freeShipAbove:499,shipFee:59,
    orderMode:'whatsapp',
    instagram:'https://www.instagram.com/thegreeenocean',
    facebook:'https://www.facebook.com/share/1DXzzjny6W/',
@@ -12,7 +12,7 @@ const SEED=()=>({
    codEnabled:true,razorpayEnabled:true,cashfreeEnabled:true,metaTitle:'Green Ocean — Buy Indoor Plants Online',
    metaDesc:'Healthy nursery-fresh plants, planters and gifts delivered across India.',
    heroTitle:'Happier Spaces Greener Lives',heroSub:'Healthy plants for a better tomorrow. Handpicked from our nursery, delivered to your doorstep.',
-   heroKicker:'BRING NATURE HOME',heroNote:'Good Plants\nGood Days',theme:'#0F4632',adminPass:'admin123',adminEmail:'thegreenoceanplants@gmail.com',media:{},homeSlides:[{id:'hs1',img:'img:home_slide_1',link:'#/shop?cat=c1',alt:'Happier Spaces Greener Lives — Green Ocean indoor plant banner'},{id:'hs2',img:'img:home_slide_2',link:'#/shop?cat=c1',alt:'Soft leaves. Softer days. — indoor plant banner'},{id:'hs3',img:'img:home_slide_3',link:'#/shop',alt:'Give your balcony a greener mood — balcony plant banner'},{id:'hs4',img:'img:home_slide_4',link:'#/shop?cat=c6',alt:'A plant gift that keeps growing — Green Ocean gifting banner'}]},
+   heroKicker:'BRING NATURE HOME',heroNote:'Good Plants\nGood Days',theme:'#0F4632',adminPass:'',adminEmail:'',media:{},homeSlides:[{id:'hs1',img:'img:home_slide_1',link:'#/shop?cat=c1',alt:'Happier Spaces Greener Lives — Green Ocean indoor plant banner'},{id:'hs2',img:'img:home_slide_2',link:'#/shop?cat=c1',alt:'Soft leaves. Softer days. — indoor plant banner'},{id:'hs3',img:'img:home_slide_3',link:'#/shop',alt:'Give your balcony a greener mood — balcony plant banner'},{id:'hs4',img:'img:home_slide_4',link:'#/shop?cat=c6',alt:'A plant gift that keeps growing — Green Ocean gifting banner'}]},
  categories:[
   {id:'c1',name:'Indoor Plants',slug:'indoor',art:'snake',desc:'Low-light friendly greens for every room.',img:'img:cat_indoor'},
   {id:'c2',name:'Flowering Plants',slug:'flowering',art:'flower',desc:'Blooms that lift the whole room.',img:'img:cat_flowering'},
@@ -21,59 +21,39 @@ const SEED=()=>({
   {id:'c5',name:'Gardening Essentials',slug:'gardening',art:'aloe',desc:'Soil, tools and plant food.',img:'img:cat_gardening'},
   {id:'c6',name:'Combos & Gifts',slug:'combos',art:'combo',desc:'Ready-to-gift plant sets.',img:'img:cat_combos'}],
  products:[
-  {id:'p1',name:'Snake Plant',sub:'Low Maintenance',cat:'c1',art:'snake',img:'img:prod_snake',price:399,mrp:499,stock:50,rating:4.8,reviews:1200,badge:'Bestseller',active:true,
+  {id:'p1',name:'Snake Plant',sub:'Low Maintenance',cat:'c1',art:'snake',img:'img:prod_snake',price:399,mrp:499,stock:50,rating:0,reviews:0,badge:'Bestseller',active:true,
    desc:'Sansevieria, the plant that forgives everything. Filters indoor air at night and needs water only once a fortnight.',care:{light:'Low to bright indirect',water:'Every 12–15 days',pet:'Keep away from pets'}},
-  {id:'p2',name:'Money Plant',sub:'Air Purifying',cat:'c1',art:'money',img:'img:prod_money',price:299,mrp:599,stock:30,rating:4.7,reviews:892,badge:'30% OFF',active:true,
+  {id:'p2',name:'Money Plant',sub:'Air Purifying',cat:'c1',art:'money',img:'img:prod_money',price:299,mrp:599,stock:30,rating:0,reviews:0,badge:'50% OFF',active:true,
    desc:'Pothos with glossy heart-shaped leaves. Grows in soil or a bottle of water on your desk.',care:{light:'Indirect sunlight',water:'Twice a week',pet:'Mildly toxic if chewed'}},
-  {id:'p3',name:'Peace Lily',sub:'Beautiful Blooms',cat:'c2',art:'lily',img:'img:prod_peace',price:449,mrp:599,stock:25,rating:4.8,reviews:760,badge:'',active:true,
+  {id:'p3',name:'Peace Lily',sub:'Beautiful Blooms',cat:'c2',art:'lily',img:'img:prod_peace',price:449,mrp:599,stock:25,rating:0,reviews:0,badge:'',active:true,
    desc:'White spathe flowers over deep green leaves. Droops when thirsty, so it tells you exactly what it wants.',care:{light:'Shade to indirect',water:'Twice a week',pet:'Keep away from pets'}},
-  {id:'p4',name:'Aloe Vera',sub:'Natural Healer',cat:'c1',art:'aloe',img:'img:prod_aloe',price:249,mrp:399,stock:60,rating:4.6,reviews:540,badge:'',active:true,
+  {id:'p4',name:'Aloe Vera',sub:'Natural Healer',cat:'c1',art:'aloe',img:'img:prod_aloe',price:249,mrp:399,stock:60,rating:0,reviews:0,badge:'',active:true,
    desc:'Fresh gel for burns and skin, straight from your balcony. Loves sun, hates overwatering.',care:{light:'Bright direct sun',water:'Every 15 days',pet:'Pet safe in small doses'}},
-  {id:'p5',name:'ZZ Plant',sub:'Modern & Stylish',cat:'c1',art:'zz',img:'img:prod_zz',price:499,mrp:699,stock:20,rating:4.7,reviews:1400,badge:'',active:true,
+  {id:'p5',name:'ZZ Plant',sub:'Modern & Stylish',cat:'c1',art:'zz',img:'img:prod_zz',price:499,mrp:699,stock:20,rating:0,reviews:0,badge:'',active:true,
    desc:'Waxy, architectural leaves that survive dark corners and forgotten watering cans.',care:{light:'Low light fine',water:'Every 15–20 days',pet:'Keep away from pets'}},
-  {id:'p6',name:'Jade Plant',sub:'Good Luck Charm',cat:'c3',art:'succulent',img:'img:cat_succulents',price:279,mrp:349,stock:35,rating:4.5,reviews:310,badge:'',active:true,
+  {id:'p6',name:'Jade Plant',sub:'Good Luck Charm',cat:'c3',art:'succulent',img:'img:cat_succulents',price:279,mrp:349,stock:35,rating:0,reviews:0,badge:'',active:true,
    desc:'Thick coin-shaped leaves, said to bring prosperity. Thrives on neglect and sunlight.',care:{light:'Bright light',water:'Every 10 days',pet:'Keep away from pets'}},
-  {id:'p7',name:'Hibiscus',sub:'Bright Blooms',cat:'c2',art:'flower',img:'img:cat_flowering',price:349,mrp:449,stock:18,rating:4.4,reviews:220,badge:'',active:true,
+  {id:'p7',name:'Hibiscus',sub:'Bright Blooms',cat:'c2',art:'flower',img:'img:cat_flowering',price:349,mrp:449,stock:18,rating:0,reviews:0,badge:'',active:true,
    desc:'Big tropical flowers all summer. Give it sun and a weekly feed and it will keep going.',care:{light:'Full sun',water:'Daily in summer',pet:'Pet friendly'}},
-  {id:'p8',name:'Self-Watering Planter',sub:'8 inch · Ceramic White',cat:'c4',art:'planter',img:'img:selfwater_plant',price:599,mrp:799,stock:40,rating:4.6,reviews:480,badge:'New',active:true,
+  {id:'p8',name:'Self-Watering Planter',sub:'8 inch · Ceramic White',cat:'c4',art:'planter',img:'img:selfwater_plant',price:599,mrp:799,stock:40,rating:0,reviews:0,badge:'New',active:true,
    desc:'Built-in reservoir keeps soil evenly moist for up to 10 days. Ideal if you travel.',care:{light:'—',water:'Refill reservoir weekly',pet:'—'}},
-  {id:'p9',name:'Terracotta Pot Set',sub:'Set of 3 · Handmade',cat:'c4',art:'planter',img:'img:content4',price:449,mrp:649,stock:28,rating:4.5,reviews:190,badge:'',active:true,
+  {id:'p9',name:'Terracotta Pot Set',sub:'Set of 3 · Handmade',cat:'c4',art:'planter',img:'img:content4',price:449,mrp:649,stock:28,rating:0,reviews:0,badge:'',active:true,
    desc:'Breathable clay pots with drainage holes and matching trays, thrown by local potters.',care:{light:'—',water:'—',pet:'—'}},
-  {id:'p10',name:'Desk Buddy Combo',sub:'3 Plants + Pots',cat:'c6',art:'combo',img:'img:cat_combos',price:899,mrp:1299,stock:15,rating:4.9,reviews:640,badge:'Combo',active:true,
+  {id:'p10',name:'Desk Buddy Combo',sub:'3 Plants + Pots',cat:'c6',art:'combo',img:'img:cat_combos',price:899,mrp:1299,stock:15,rating:0,reviews:0,badge:'Combo',active:true,
    desc:'Snake plant, jade and money plant in matching pots. Our most gifted set.',care:{light:'Indirect',water:'Weekly',pet:'Keep away from pets'}},
-  {id:'p11',name:'Potting Soil Mix',sub:'5 kg · Ready to use',cat:'c5',art:'bush',img:'img:content3',price:199,mrp:299,stock:100,rating:4.3,reviews:150,badge:'',active:true,
+  {id:'p11',name:'Potting Soil Mix',sub:'5 kg · Ready to use',cat:'c5',art:'bush',img:'img:content3',price:199,mrp:299,stock:100,rating:0,reviews:0,badge:'',active:true,
    desc:'Cocopeat, vermicompost and perlite blended for indoor pots. No smell, no pests.',care:{light:'—',water:'—',pet:'—'}},
-  {id:'p12',name:'Areca Palm',sub:'Air Purifying',cat:'c1',art:'bush',img:'img:cat_gardening',price:649,mrp:899,stock:12,rating:4.6,reviews:410,badge:'',active:true,
+  {id:'p12',name:'Areca Palm',sub:'Air Purifying',cat:'c1',art:'bush',img:'img:content2',price:649,mrp:899,stock:12,rating:0,reviews:0,badge:'',active:true,
    desc:'Feathery fronds that fill a corner and pull dry air back to comfortable.',care:{light:'Bright indirect',water:'Twice a week',pet:'Pet friendly'}}],
- orders:[
-  {id:'1001',name:'Priya Sharma',phone:'9876543210',email:'priya@mail.com',address:'12 Park Street, Kolkata 700016',
-   items:[{id:'p1',name:'Snake Plant',price:399,qty:1,art:'snake'},{id:'p11',name:'Potting Soil Mix',price:199,qty:1,art:'bush'}],
-   total:698,pay:'UPI',status:'Delivered',date:'2026-09-14'},
-  {id:'1000',name:'Rahul Verma',phone:'9812345678',email:'rahul@mail.com',address:'44 MG Road, Pune 411001',
-   items:[{id:'p4',name:'Aloe Vera',price:249,qty:1,art:'aloe'},{id:'p6',name:'Jade Plant',price:279,qty:1,art:'succulent'}],
-   total:399,pay:'COD',status:'Shipped',date:'2026-09-15'},
-  {id:'0999',name:'Ankit Kumar',phone:'9900112233',email:'ankit@mail.com',address:'7 Civil Lines, Dhanbad 828116',
-   items:[{id:'p10',name:'Desk Buddy Combo',price:899,qty:1,art:'combo'},{id:'p8',name:'Self-Watering Planter',price:599,qty:1,art:'planter'}],
-   total:1249,pay:'Card',status:'Processing',date:'2026-09-17'},
-  {id:'0998',name:'Neha Singh',phone:'9765432180',email:'neha@mail.com',address:'88 Lake View, Bengaluru 560034',
-   items:[{id:'p5',name:'ZZ Plant',price:499,qty:1,art:'zz'}],total:499,pay:'UPI',status:'Delivered',date:'2026-09-18'},
-  {id:'0997',name:'Sneha Patel',phone:'9123456780',email:'sneha@mail.com',address:'3 Satellite Road, Ahmedabad 380015',
-   items:[{id:'p2',name:'Money Plant',price:299,qty:1,art:'money'}],total:299,pay:'COD',status:'Cancelled',date:'2026-09-19'}],
- customers:[
-  {id:'u1',name:'Priya Sharma',email:'priya@mail.com',phone:'9876543210',city:'Kolkata',orders:4,spent:2480,joined:'2026-03-11'},
-  {id:'u2',name:'Rahul Verma',email:'rahul@mail.com',phone:'9812345678',city:'Pune',orders:2,spent:998,joined:'2026-05-02'},
-  {id:'u3',name:'Ankit Kumar',email:'ankit@mail.com',phone:'9900112233',city:'Dhanbad',orders:6,spent:5120,joined:'2025-12-20'},
-  {id:'u4',name:'Neha Singh',email:'neha@mail.com',phone:'9765432180',city:'Bengaluru',orders:1,spent:499,joined:'2026-08-30'},
-  {id:'u5',name:'Sneha Patel',email:'sneha@mail.com',phone:'9123456780',city:'Ahmedabad',orders:3,spent:1740,joined:'2026-01-16'}],
+ orders:[],
+ customers:[],
  banners:[
   {id:'b1',title:'Happier Spaces Greener Lives',sub:'BRING NATURE HOME',cta:'Shop Plants',link:'#/shop',art:'bush',img:'img:prod_snake',active:true},
   {id:'b2',title:'Monsoon Green Sale',sub:'UP TO 40% OFF',cta:'Grab the deal',link:'#/shop',art:'money',img:'img:prod_money',active:true},
   {id:'b3',title:'Gift a Plant, Gift a Habit',sub:'COMBOS FROM ₹899',cta:'Shop Combos',link:'#/shop?cat=c6',art:'combo',img:'img:prod_aloe',active:false}],
  coupons:[
   {id:'k1',code:'GREEN10',type:'percent',value:10,min:499,active:true,firstOrderOnly:false,homePromo:true},
-  {id:'k2',code:'PLANT20',type:'percent',value:20,min:999,active:true,firstOrderOnly:false,homePromo:false},
-  {id:'k3',code:'FREESHIP',type:'ship',value:0,min:299,active:true,firstOrderOnly:true,homePromo:false},
-  {id:'k4',code:'WELCOME',type:'percent',value:15,min:399,active:false,firstOrderOnly:true,homePromo:false}],
+  {id:'k3',code:'FREESHIP',type:'ship',value:0,min:299,active:true,firstOrderOnly:true,homePromo:false}],
  blogs:[
   {id:'g1',title:'5 plants that survive a dark flat',excerpt:'North-facing window? These five still grow.',date:'2026-09-02',active:true,art:'zz',img:'img:prod_zz',
    body:'Low light does not mean no light. Snake plant, ZZ, pothos, lucky bamboo and peace lily all manage on the light that bounces off a wall. Water less in low light — the soil dries slower and roots rot faster than leaves dry.'},
@@ -81,31 +61,87 @@ const SEED=()=>({
    body:'Push a finger two inches into the soil. Dry means water, damp means wait. Pots without drainage holes will kill a plant faster than a missed week ever will.'},
   {id:'g3',title:'Repotting without the panic',excerpt:'Roots circling the pot? It is time.',date:'2026-07-30',active:true,art:'planter',img:'img:selfwater_plant',
    body:'Go one size up, never three. Loosen the root ball, keep the same soil line, water once and then leave it alone for a week.'}],
- reviews:[
-  {id:'r1',av:'img:test1',product:'Snake Plant',name:'Aditi S.',rating:5,text:'Plants arrived in perfect shape. Loved the packaging and quality.',date:'2026-09-10',status:'Published'},
-  {id:'r2',av:'img:test2',product:'Money Plant',name:'Karan M.',rating:5,text:'My home looks so lively now. Amazing plants and great service.',date:'2026-09-12',status:'Published'},
-  {id:'r3',av:'img:test3',product:'Peace Lily',name:'Sneha P.',rating:4,text:'Best place to buy plants online. Highly recommended.',date:'2026-09-16',status:'Published'},
-  {id:'r4',product:'ZZ Plant',name:'Vikram R.',rating:3,text:'Healthy plant but delivery took two extra days.',date:'2026-09-18',status:'Pending'}],
+ reviews:[],
  pages:[
   {id:'pg1',title:'Our Story',slug:'story',active:true,body:'Green Ocean started in 2019 as a half-acre nursery in Balihari, Dhanbad. We grew tired of watching plants arrive at people\'s homes half dead, so we started packing and shipping them ourselves.\n\nEvery plant is grown on our own farm, hardened for two weeks before it ships, and travels in a box designed so the soil never spills onto the leaves. If a plant reaches you unhappy, we replace it within seven days, no photographs of receipts required.'},
-  {id:'pg2',title:'Shipping Policy',slug:'shipping',active:true,body:'We ship across India within 2–6 working days. Orders above ₹499 ship free; below that a flat ₹59 applies.\n\nPlants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.'},
+  {id:'pg2',title:'Shipping Policy',slug:'shipping',active:true,body:'We ship across India within 2–6 working days. Orders of ₹499 or more ship free; below that a flat ₹59 applies.\n\nPlants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.'},
   {id:'pg3',title:'Returns & Refunds',slug:'returns',active:true,body:'Seven-day healthy plant guarantee. If a plant arrives damaged, write to support@greenocean.co.in within seven days and we will send a replacement or refund the amount to the original payment method within five working days.'},
   {id:'pg4',title:'FAQ',slug:'faq',active:true,body:'Do you deliver to my pincode? — We ship to every serviceable pincode in India.\n\nWill the pot be included? — Yes, every plant ships in the pot shown on the product page.\n\nCan I gift-wrap an order? — Add a note at checkout and we will wrap it free.'},
   {id:'pg6',title:'Privacy Policy',slug:'privacy',active:true,body:PRIVACY_TEXT},
   {id:'pg7',title:'Terms & Conditions',slug:'terms',active:true,body:TERMS_TEXT},
   {id:'pg5',title:'Contact',slug:'contact',active:true,body:'Nursery: Balihari, Dhanbad, Jharkhand 828116\nPhone: +91 97189 85034\nEmail: support@greenocean.co.in\n\nWe answer calls between 9am and 7pm, all days except Sunday.'}],
- subscribers:[{id:'s1',email:'priya@mail.com',date:'2026-09-01'},{id:'s2',email:'rahul@mail.com',date:'2026-09-08'}],
- users:[{id:'u_demo',name:'Priya Sharma',email:'priya@mail.com',phone:'9876543210',pass:'plant123',
-   address:'12 Park Street, Ballygunge',city:'Kolkata',pin:'700016',joined:'2026-03-11'}],
- cart:[],wish:[],session:null,admin:false,counter:1002
+ subscribers:[],
+ users:[],
+ cart:[],wish:[],session:null,admin:false,counter:1001
 });
 
 let DB;
+/* One-time honesty scrub for data saved by older versions (this browser or the
+   published store): fixes the "Panters" spelling, removes the invented
+   "10,000+ Plant Lovers" claim and demo rows, and makes the free-shipping
+   wording match the real rule (₹499 or more). Only known demo ids/strings are
+   touched — real orders, reviews and customers are never removed. */
+const DEMO_ORDER_IDS=['1001','1000','0999','0998','0997'];
+const DEMO_CUSTOMER_IDS=['u1','u2','u3','u4','u5'];
+const DEMO_REVIEW_IDS=['r1','r2','r3','r4'];
+function scrubText(s){
+  return typeof s==='string'?s.replace(/Panters/g,'Planters').replace(/panters/g,'planters')
+    .replace(/Orders above ₹499/g,'Orders of ₹499 or more')
+    .replace(/Free Pan-India Delivery on Orders Above (\{freeShipAbove\}|₹[\d,]+)/g,'Free Pan-India Delivery on Orders of $1 or More'):s;
+}
+/* The old seed shipped a secret 20%-off coupon in this public file, so anyone
+   could read and use it. Drop that exact seed row (and the inactive seed
+   WELCOME row) from old saved/published data. A coupon the owner created or
+   edited themselves (different id/value/min/display) never matches and stays. */
+function isSeedSecretCoupon(k){
+  if(!k)return false;
+  const code=String(k.code||'').toUpperCase();
+  if(code==='PLANT'+'20')return String(k.id)==='k2'&&k.type==='percent'&&Number(k.value)===20&&Number(k.min)===999&&!k.homePromo;
+  if(code==='WELCOME')return String(k.id)==='k4'&&k.type==='percent'&&Number(k.value)===15&&Number(k.min)===399&&!k.active&&!k.homePromo;
+  return false;
+}
+function scrubStoreData(db){
+  if(!db||typeof db!=='object')return db;
+  if(Array.isArray(db.coupons))db.coupons=db.coupons.filter(k=>!isSeedSecretCoupon(k));
+  ['categories','products','pages','blogs','banners'].forEach(k=>{
+    (db[k]||[]).forEach(x=>{ if(!x)return;
+      ['name','title','sub','desc','body','excerpt','seoTitle','seoDesc'].forEach(f=>{ if(typeof x[f]==='string')x[f]=scrubText(x[f]); });
+    });
+  });
+  (db.products||[]).forEach(p=>{
+    if(!p)return;
+    /* a % OFF badge is always recomputed from price/MRP so it can never lie */
+    if(p.badge&&/%|OFF/i.test(p.badge))p.badge=(p.mrp>p.price)?Math.round((1-p.price/p.mrp)*100)+'% OFF':'';
+    if(p.name==='Areca Palm'&&p.img==='img:cat_gardening')p.img='img:content2';
+  });
+  if(Array.isArray(db.orders))db.orders=db.orders.filter(o=>o&&!DEMO_ORDER_IDS.includes(String(o.id)));
+  if(Array.isArray(db.customers))db.customers=db.customers.filter(c=>c&&!(DEMO_CUSTOMER_IDS.includes(String(c.id))&&/@mail\.com$/i.test(c.email||'')));
+  if(Array.isArray(db.reviews))db.reviews=db.reviews.filter(r=>r&&!DEMO_REVIEW_IDS.includes(String(r.id)));
+  if(Array.isArray(db.subscribers))db.subscribers=db.subscribers.filter(s=>s&&!['s1','s2'].includes(String(s.id)));
+  const c=db.settings&&db.settings.content;
+  if(c){
+    (c.ribbon||[]).forEach(x=>{ if(x&&typeof x.text==='string')x.text=scrubText(x.text); });
+    const why=c.home&&c.home.why;
+    if(Array.isArray(why))c.home.why=why.map(t=>Array.isArray(t)&&/10,000\+|Plant Lovers/i.test(t.join(' '))?['gift','Gift-Ready Packing','Safe, soil-sealed boxes']:t);
+    const sup=c.footer&&c.footer.support;
+    if(Array.isArray(sup))c.footer.support=sup.map(x=>Array.isArray(x)&&x[0]==='Track Order'&&x[1]==='#/orders'?['Track Order','#/track']:x);
+  }
+  return db;
+}
+/* Rating shown to customers comes only from real published reviews. */
+function realRating(p){
+  const revs=(DB.reviews||[]).filter(r=>r&&r.status==='Published'&&r.product===(p&&p.name));
+  if(!revs.length)return {n:0,avg:0};
+  return {n:revs.length,avg:Math.round(revs.reduce((a,r)=>a+Number(r.rating||0),0)/revs.length*10)/10};
+}
 function load(){
   try{const raw=localStorage.getItem(KEY); DB=raw?JSON.parse(raw):SEED();}
   catch(e){DB=SEED();}
   if(!DB||!DB.products)DB=SEED();
-  if(!DB.users)DB.users=SEED().users;
+  if(!DB.users)DB.users=[];
+  /* scrub old demo credentials that may still sit in this browser */
+  if(DB.settings&&DB.settings.adminPass===('admin'+'123'))DB.settings.adminPass='';
+  DB.users=DB.users.filter(u=>u&&u.id!=='u_demo'&&!u.pass);
   try{ if(DB.session&&DB.sessionTemp&&!sessionStorage.getItem('go_sess')){ DB.session=null; } }catch(e){}
   const fresh=SEED().settings;
   Object.keys(fresh).forEach(k=>{ if(DB.settings[k]===undefined)DB.settings[k]=fresh[k]; });
@@ -113,6 +149,7 @@ function load(){
   if(/826004/.test(DB.settings.address))DB.settings.address=fresh.address;
   if(DB.settings.email==='care@greenocean.in')DB.settings.email=fresh.email;
   if(DB.settings.adminEmail==='admin@greenocean.in')DB.settings.adminEmail=fresh.adminEmail;
+  if(DB.settings.gst===('20ABCDE'+'1234F1Z5'))DB.settings.gst='';
   if(!DB.settings.media||typeof DB.settings.media!=='object')DB.settings.media={};
   if(!Array.isArray(DB.settings.homeSlides)||DB.settings.homeSlides.length!==4)DB.settings.homeSlides=fresh.homeSlides.map(x=>({...x}));
   if(typeof normalizeAdminContent==='function')normalizeAdminContent(DB);
@@ -130,6 +167,7 @@ function load(){
     const hp=DB.coupons.find(k=>k.active&&k.type==='percent')||DB.coupons.find(k=>k.active);
     if(hp)hp.homePromo=true;
   }
+  scrubStoreData(DB);
 }
 function save(){ try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){} if(typeof schedulePublish==='function')schedulePublish(); }
 function resetAll(){ try{localStorage.removeItem(KEY);}catch(e){} DB=SEED(); save(); }
@@ -149,14 +187,16 @@ function cleanRouteTarget(target){
 }
 function adminHashPath(){
   const h=String(location.hash||'');
-  return h.startsWith('#/admin')?h.slice(1):'';
+  return h.startsWith('#/csboss')?h.slice(1):'';
 }
 function appPath(){return adminHashPath()||((location.pathname||'/')+(location.search||''));}
 function go(target,opt={}){
-  const href=cleanRouteTarget(target);
+  if(/^(javascript|vbscript|data):/i.test(String(target||'').trim()))return;
+  let href=cleanRouteTarget(target);
   if(/^https?:\/\//i.test(href)){location.href=href;return;}
-  /* Admin stays on a hash route so Cloudflare/static hosting never receives /admin/... as a page request. */
-  if(href==='/admin'||href.startsWith('/admin/')){
+  if(href==='/admin'||href.startsWith('/admin/')||href.startsWith('/admin?'))href='/';
+  /* Owner area stays on a hash route (#/csboss) so static hosting never receives it as a page request. The old #/admin route is closed. */
+  if(href==='/csboss'||href.startsWith('/csboss/')){
     const next='#'+href;
     FORM_DIRTY=false;closeLayer();window.scrollTo(0,0);
     if(location.hash!==next){location.hash=next;}

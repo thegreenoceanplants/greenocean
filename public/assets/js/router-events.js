@@ -1,6 +1,10 @@
 /* ================= ROUTER ================= */
 function migrateLegacyHashRoute(){
-  if(location.hash&&location.hash.startsWith('#/admin'))return false;
+  if(location.hash&&location.hash.startsWith('#/csboss'))return false;
+  /* The old owner route is closed: #/admin never opens the panel any more. */
+  if(location.hash&&(location.hash==='#/admin'||location.hash.startsWith('#/admin/')||location.hash.startsWith('#/admin?'))){
+    history.replaceState({},'','/');return true;
+  }
   if(location.hash&&location.hash.startsWith('#/')){
     const target=location.hash.slice(1)||'/';history.replaceState({},'',target);return true;
   }
@@ -8,9 +12,11 @@ function migrateLegacyHashRoute(){
 }
 function normalizeDirectAdminRoute(){
   const p=location.pathname||'/';
-  if(p==='/admin'||p.startsWith('/admin/')){
+  if(p==='/csboss'||p.startsWith('/csboss/')){
     const q=location.search||'';
     history.replaceState({},'', '/#'+p+q);
+  } else if(p==='/admin'||p.startsWith('/admin/')){
+    history.replaceState({},'', '/');
   }
 }
 function route(){
@@ -29,7 +35,8 @@ function route(){
 function upgradeInternalLinks(scope){
   (scope||document).querySelectorAll('a[href^="#/"]').forEach(a=>{
     const raw=a.getAttribute('href')||'';
-    if(raw.startsWith('#/admin'))return;
+    if(raw.startsWith('#/csboss'))return;
+    if(raw==='#/admin'||raw.startsWith('#/admin/')){a.setAttribute('href','/');return;}
     a.setAttribute('href',cleanRouteTarget(raw));
   });
 }
@@ -53,7 +60,7 @@ function productSchema(p){
 function categorySchema(c,list){const b=seoBase();return {'@context':'https://schema.org','@type':'CollectionPage',name:c?c.name:'Plants, Planters & Gardening',url:b+location.pathname+location.search,mainEntity:{'@type':'ItemList',itemListElement:list.slice(0,24).map((p,i)=>({'@type':'ListItem',position:i+1,url:b+'/product/'+encodeURIComponent(p.id),name:p.name}))}};}
 function faqSchema(p){const blocks=String((p&&p.body)||'').split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean),qa=blocks.map(block=>{const m=block.match(/^(.+?)\s+[—–-]\s+([\s\S]+)$/);return m?{q:m[1].trim(),a:m[2].trim()}:null;}).filter(Boolean);return qa.length?{'@context':'https://schema.org','@type':'FAQPage',mainEntity:qa.map(x=>({'@type':'Question',name:x.q,acceptedAnswer:{'@type':'Answer',text:x.a}}))}:null;}
 function applyPageSEO(seg,query){
-  const b=seoBase(),pub=!['admin','account','orders','cart','checkout','thanks','login','signup','wishlist'].includes(seg[0]||'');
+  const b=seoBase(),pub=!['csboss','admin','track','account','orders','cart','checkout','thanks','login','signup','wishlist'].includes(seg[0]||'');
   const robots=pub?'index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1':'noindex,follow';setMeta('robots',robots);
   let title=DB.settings.metaTitle||'Green Ocean — Plants, Planters & Gifts',desc=DB.settings.metaDesc||'Healthy nursery-fresh plants, planters and gifts delivered across India.';
   const cleanPath=(location.pathname||'/').replace(/\/+$/,'')||'/';
@@ -86,13 +93,13 @@ function paint(){
   if(mainPage==='checkout'&&LAST_MAIN_PAGE!=='checkout')resetCheckoutFlow();
   if(mainPage!=='checkout'&&LAST_MAIN_PAGE==='checkout')resetCheckoutFlow();
   LAST_MAIN_PAGE=mainPage;
-  if(mainPage!=='admin'){ const gaPath=location.pathname+location.search;
+  if(mainPage!=='csboss'){ const gaPath=location.pathname+location.search;
     if(gaPath!==GA_LAST_PATH){ GA_LAST_PATH=gaPath; gaEvent('page_view',{page_path:gaPath,page_title:document.title}); metaEvent('PageView');
       if(mainPage==='checkout'&&DB.cart.length){ gaEvent('begin_checkout',{currency:'INR',value:cartSubtotal(),
         items:DB.cart.map(l=>{const p=prod(l.id);return{item_id:l.id,item_name:p?p.name:l.id,price:p?p.price:0,quantity:l.qty};})});
         metaEvent('InitiateCheckout',{content_ids:DB.cart.map(l=>l.id),content_type:'product',currency:'INR',value:cartSubtotal(),num_items:cartCount()}); } } }
   const root=$('#root'); let html='';
-  if(seg[0]==='admin'){
+  if(seg[0]==='csboss'){
     if(!DB.admin){html=adminLogin();}
     else{
       const page=seg[1]||'dashboard';
@@ -111,6 +118,7 @@ function paint(){
       case 'checkout': html=viewCheckout(); break;
       case 'thanks': html=viewThanks(seg[1]); break;
       case 'orders': html=viewOrders(); break;
+      case 'track': html=viewTrack(query); break;
       case 'account': html=viewAccount(); break;
       case 'login': html=DB.session?viewAccount():viewLogin(); break;
       case 'signup': html=DB.session?viewAccount():viewSignup(); break;
@@ -120,26 +128,27 @@ function paint(){
       default: html=viewHome();
     }
   }
-  root.innerHTML=html;
+  root.innerHTML=html+(seg[0]!=='csboss'&&typeof waFloatHTML==='function'?waFloatHTML():'');
+  document.body.classList.toggle('is-checkout',seg[0]==='checkout');
   upgradeInternalLinks(root);
   if(typeof renderTurnstileWidgets==='function')renderTurnstileWidgets();
   document.documentElement.style.setProperty('--green-800',DB.settings.theme||'#0F4632');
   applyMediaAssets();
   applyPageSEO(seg,query);
-  if(seg[0]!=='admin')requestAnimationFrame(()=>{initPremiumMotion(root);initHomeHeroSlider(root);});
-  if(seg[0]==='admin'&&DB.admin&&query.includes('new=1')){
+  if(seg[0]!=='csboss')requestAnimationFrame(()=>{initPremiumMotion(root);initHomeHeroSlider(root);});
+  if(seg[0]==='csboss'&&DB.admin&&query.includes('new=1')){
     const p=seg[1];
     if(p==='products')productForm('new'); if(p==='offers')couponForm('new'); if(p==='banners')bannerForm('new');
   }
   const q=(new URLSearchParams(query)).get('q');
   if(q){const i=document.querySelector('.search input'); if(i)i.value=q;}
-  if(seg[0]==='admin'&&DB.admin&&API.on)loadInbox(false);
+  if(seg[0]==='csboss'&&DB.admin&&API.on)loadInbox(false);
   if((seg[0]==='orders'||seg[0]==='account')&&DB.session&&API.on)setTimeout(()=>syncMyOrders(false),0);
 }
 let NAV_DEPTH=0;
 window.addEventListener('popstate',()=>{FORM_DIRTY=false;closeLayer();window.scrollTo(0,0);paint();});
 window.addEventListener('hashchange',()=>{
-  if(location.hash&&location.hash.startsWith('#/admin')){FORM_DIRTY=false;closeLayer();window.scrollTo(0,0);paint();return;}
+  if(location.hash&&location.hash.startsWith('#/csboss')){FORM_DIRTY=false;closeLayer();window.scrollTo(0,0);paint();return;}
   if(migrateLegacyHashRoute()){FORM_DIRTY=false;closeLayer();window.scrollTo(0,0);paint();}
 });
 
@@ -160,7 +169,7 @@ document.addEventListener('click',e=>{
   if(d.link){e.preventDefault();closeLayer();go(d.link);return;}
   if(d.cancel){confirmBox('Cancel order #'+d.cancel+'? Reserved stock will be released.',async()=>{
     const o=DB.orders.find(x=>x.id===d.cancel);if(!o)return;
-    if(API.on&&DB.session){const r=await API.call('/api/orders/cancel',{method:'POST',body:{id:o.id,email:DB.session.email}});if(!r.ok){toast(r.error,true);return;}Object.assign(o,r.order||{status:'Cancelled'});}
+    if(API.on&&DB.session){const r=await API.call('/api/orders/cancel',{method:'POST',authToken:await SB.accessToken(),body:{id:o.id,email:DB.session.email,phoneLast4:String(o.phone||'').replace(/[^0-9]/g,'').slice(-4)}});if(!r.ok){toast(r.error,true);return;}Object.assign(o,r.order||{status:'Cancelled'});}
     else{o.status='Cancelled';o.items.forEach(i=>{const p=prod(i.id);if(p)p.stock+=i.qty;});}
     save();paint();toast('Order cancelled');});return;}
   if(d.reorder){const o=DB.orders.find(x=>x.id===d.reorder);
@@ -278,7 +287,11 @@ document.addEventListener('click',e=>{
     case 'syncInventory': { if(!API.on){toast('Preview mode uses the inventory saved in this browser');break;} toast('Syncing live inventory…'); loadInbox(true); break; }
     case 'publishNow': schedulePublish(true); toast('Publishing to the live website…'); break;
     case 'contactAgain': paint(); break;
-    case 'logout': SB.signOut();DB.afterLogin='';DB.session=null;DB.sessionTemp=false;DB.cart=[];DB.coupon='';CO_COUPON='';CPN_MSG=null;CO_STEP=1;save();go('/');toast('Signed out — basket cleared'); break;
+    case 'logout': SB.signOut();DB.afterLogin='';DB.session=null;DB.sessionTemp=false;DB.cart=[];DB.wish=[];DB.coupon='';CO_COUPON='';CO_COUPON_OBJ=null;CPN_MSG=null;CO_STEP=1;
+      /* personal data must not stay in this browser after sign-out (shared phones!) */
+      DB.orders=[];DB.customers=[];DB.registeredEmails=[];DB.registeredAccounts=[];DB.guest=null;
+      try{sessionStorage.removeItem('go_sess');}catch(e){}
+      save();go('/');toast('Signed out — your data cleared from this device'); break;
     case 'openShopFilter': {
       const f=document.getElementById('shopFilters'), sh=document.getElementById('shopFilterShade');
       if(f){f.classList.add('open');sh&&sh.classList.add('open');document.body.classList.add('filter-lock');
@@ -301,6 +314,8 @@ document.addEventListener('click',e=>{
       checkoutShowStep(step,false); break;}
     case 'checkoutBack': checkoutShowStep(+d.step||Math.max(1,CO_STEP-1),true); break;
     case 'applyCoupon': e.preventDefault(); applyCheckoutCoupon(); break;
+    case 'pinCheck': { const inp=document.getElementById('pinInput'),msg=document.getElementById('pinMsg');
+      if(inp&&msg)msg.innerHTML=pinEstimateHTML(inp.value); break;}
     case 'removeCoupon': clearCheckoutCoupon(true); const ci=document.getElementById('cpn'); if(ci)ci.value=''; break;
     case 'writeReview': {
       let reviewPhoto='';
@@ -332,8 +347,8 @@ document.addEventListener('click',e=>{
       if(API.on){ confirmBox('Throw away changes in this browser and load the live website data?',async()=>{
         const s=await API.call('/api/store'); if(s.ok&&s.store){applyStore(s.store);API.lastPub=pubString();API.status='live';paint();toast('Loaded the live website data');}
         else toast(s.error||'Nothing published yet',true);}); break; }
-    case 'reset': confirmBox('Reset the whole store back to demo content?',()=>{resetAll();go('#/admin/dashboard');paint();toast('Store reset');}); break;
-    case 'notif': {const rows=(API.messages||[]).filter(m=>!m.read).map(m=>`<div class="orow"><b>✉️</b><span style="flex:1">${esc(m.name)} sent a message</span><a class="link-more" href="#/admin/messages" data-close="1">Open</a></div>`).join('')+DB.orders.filter(o=>['Processing','Packed'].includes(o.status)).map(o=>`<div class="orow"><b>#${esc(o.id)}</b><span style="flex:1">${esc(o.name)} · ${esc(o.status)}</span><a class="link-more" href="#/admin/orders" data-close="1">Open</a></div>`).join('')+(API.returns||[]).filter(r=>['Requested','Under review'].includes(r.status)).map(r=>`<div class="orow"><b>↩</b><span style="flex:1">${esc(r.id)} · ${esc(r.status)}</span><a class="link-more" href="#/admin/returns" data-close="1">Review</a></div>`).join('');openModal('Notifications',rows||'<div class="empty">Nothing new right now.</div>',`<button class="btn btn-line btn-sq" data-close="1">Close</button>`);break;}
+    case 'reset': confirmBox('Reset the whole store back to demo content?',()=>{resetAll();go('#/csboss/dashboard');paint();toast('Store reset');}); break;
+    case 'notif': {const rows=(API.messages||[]).filter(m=>!m.read).map(m=>`<div class="orow"><b>✉️</b><span style="flex:1">${esc(m.name)} sent a message</span><a class="link-more" href="#/csboss/messages" data-close="1">Open</a></div>`).join('')+DB.orders.filter(o=>['Processing','Packed'].includes(o.status)).map(o=>`<div class="orow"><b>#${esc(o.id)}</b><span style="flex:1">${esc(o.name)} · ${esc(o.status)}</span><a class="link-more" href="#/csboss/orders" data-close="1">Open</a></div>`).join('')+(API.returns||[]).filter(r=>['Requested','Under review'].includes(r.status)).map(r=>`<div class="orow"><b>↩</b><span style="flex:1">${esc(r.id)} · ${esc(r.status)}</span><a class="link-more" href="#/csboss/returns" data-close="1">Review</a></div>`).join('');openModal('Notifications',rows||'<div class="empty">Nothing new right now.</div>',`<button class="btn btn-line btn-sq" data-close="1">Close</button>`);break;}
   }
 });
 function download(name,text){
@@ -347,7 +362,7 @@ function rateProduct(rv,dir){
   p.reviews=m; p.rating=m?Math.round(sum/m*10)/10:0;
 }
 async function payWithRazorpay(items,d){
-  const order=await API.call('/api/payment/razorpay/order',{method:'POST',body:{items,coupon:CO_COUPON||'',email:d.email}});
+  const order=await API.call('/api/payment/razorpay/order',{method:'POST',body:{...d,items,coupon:CO_COUPON||''}});
   if(!order.ok)return order.error;
   if(typeof Razorpay==='undefined')return 'Payment could not load. Please check your connection and try again.';
   return new Promise(resolve=>{
@@ -362,7 +377,7 @@ async function payWithRazorpay(items,d){
   });
 }
 async function payWithCashfree(items,d){
-  const order=await API.call('/api/payment/cashfree/order',{method:'POST',body:{items,coupon:CO_COUPON||'',email:d.email,phone:d.phone}});
+  const order=await API.call('/api/payment/cashfree/order',{method:'POST',body:{...d,items,coupon:CO_COUPON||''}});
   if(!order.ok)return order.error;
   if(typeof Cashfree==='undefined')return 'Payment could not load. Please check your connection and try again.';
   try{
@@ -379,7 +394,7 @@ async function submitOrderLive(f){
   const items=DB.cart.map(l=>{const p=prod(l.id);return{id:l.id,qty:l.qty,name:p&&p.name,price:p&&p.price,art:p&&p.art};});
   btn.disabled=true; btn.innerHTML='Placing your order…'; $('#coErr').innerHTML='';
   const win=wa?window.open('','_blank'):null;
-  const showErr=(msg)=>{ if(win)win.close(); btn.disabled=false; btn.innerHTML=label;
+  const showErr=(msg)=>{ if(win)win.close(); btn.disabled=false; btn.innerHTML=label; if(typeof resetTurnstile==='function')resetTurnstile('ts-checkout');
     $('#coErr').innerHTML=`<div class="form-err" role="alert">${esc(msg)}</div>`; $('#coErr').scrollIntoView({block:'center'}); };
   if(d.pay==='Razorpay'||d.pay==='Cashfree'){
     btn.innerHTML='Opening payment…';
@@ -391,7 +406,7 @@ async function submitOrderLive(f){
   }
   let authToken='';
   if(sb&&DB.session&&DB.session.id){try{const s=await sb.auth.getSession();authToken=s&&s.data&&s.data.session&&s.data.session.access_token||'';}catch(e){}}
-  const res=await API.call('/api/orders',{method:'POST',authToken,body:{...d,coupon:CO_COUPON||'',via:wa?'WhatsApp':'Website',items}});
+  const res=await API.call('/api/orders',{method:'POST',authToken,body:{...d,coupon:CO_COUPON||'',via:wa?'WhatsApp':'Website',items,turnstileToken:(typeof turnstileToken==='function'?turnstileToken('ts-checkout'):'')||''}});
   if(!res.ok){ showErr(res.error); return; }
   const id=placeOrder(f,res);
   const o=DB.orders.find(x=>x.id===id);
@@ -415,7 +430,29 @@ document.addEventListener('change',e=>{
 document.addEventListener('submit',async e=>{
   const f=e.target, act=f.dataset.act;
   if(act==='search'){e.preventDefault();const q=new FormData(f).get('q');go('#/shop?q='+encodeURIComponent(q||''));return;}
-  if(act==='admSearch'){e.preventDefault();const q=new FormData(f).get('q');go('#/admin/products?q='+encodeURIComponent(q||''));return;}
+  if(act==='trackForm'){e.preventDefault();
+    const d=Object.fromEntries(new FormData(f).entries());
+    const id=String(d.id||'').trim().toUpperCase(), phone=String(d.phone||'').replace(/[^0-9]/g,'');
+    const err=document.getElementById('trackErr'), out=document.getElementById('trackResult');
+    const btn=f.querySelector('button[type="submit"]'), label=btn?btn.textContent:'';
+    if(!id||phone.length<4){ if(err)err.textContent='Please enter your order ID and mobile number.'; return; }
+    if(err)err.textContent=''; if(out)out.innerHTML='';
+    if(btn){btn.disabled=true;btn.textContent='Finding your order…';}
+    const done=()=>{ if(btn){btn.disabled=false;btn.textContent=label;} };
+    if(API.on){
+      API.call('/api/orders/track',{method:'POST',body:{id,phone}}).then(r=>{
+        done();
+        if(!r.ok){ if(err)err.textContent=r.error; return; }
+        if(out)out.innerHTML=trackResultHTML(r.order);
+      });
+    } else {
+      done();
+      const local=DB.orders.find(o=>String(o.id).toUpperCase()===id&&String(o.phone||'').replace(/[^0-9]/g,'').slice(-4)===phone.slice(-4));
+      if(local&&out)out.innerHTML=trackResultHTML(local);
+      else if(err)err.textContent='We could not find an order with that order ID and mobile number. Please check both and try again.';
+    }
+    return;}
+  if(act==='admSearch'){e.preventDefault();const q=new FormData(f).get('q');go('#/csboss/products?q='+encodeURIComponent(q||''));return;}
   if(act==='subscribe'){e.preventDefault(); if(!validateForm(f))return; const em=new FormData(f).get('email').trim().toLowerCase();
     const who=(DB.session&&DB.session.name)||em.split('@')[0].replace(/[^a-z]/gi,' ').trim()||'friend';
     const done=()=>{ const box=f.parentElement; f.remove(); box.insertAdjacentHTML('beforeend',thankYouCard(who,em,'news')); };
@@ -451,21 +488,24 @@ document.addEventListener('submit',async e=>{
     API.newsAt=0; if(typeof loadInbox==='function')loadInbox(true); return;}
   if(f.id==='admForm'){e.preventDefault(); if(!validateForm(f))return; const d=Object.fromEntries(new FormData(f).entries());
     if(API.on){
-      if(d.user.trim().toLowerCase()!=='admin'){toast('Username or password is wrong',true);return;}
+      if(d.user.trim().toLowerCase()!=='csboss'){toast('Username or password is wrong',true);return;}
       const b=f.querySelector('button[type="submit"]'); b.disabled=true; b.textContent='Checking…';
       API.key=d.pass;
       API.call('/api/admin/check',{method:'POST',admin:true,body:{}}).then(res=>{
         b.disabled=false; b.textContent='Sign in';
-        if(!res.ok){ API.key=null; toast(res.status===503?'Admin password is not set in Cloudflare yet (ADMIN_PASSWORD).':'Username or password is wrong',true); return; }
+        if(!res.ok){ API.key=null; toast(res.status===503?'Admin password is not set in Cloudflare yet (ADMIN_PASSWORD).':(res.status===429?res.error:'Username or password is wrong'),true); return; }
         try{sessionStorage.setItem('go_admin_key',d.pass);}catch(e){}
-        DB.admin=true; save(); go('#/admin/dashboard'); paint(); loadInbox(true); toast('Welcome back');
+        DB.admin=true; save(); go('#/csboss/dashboard'); paint(); loadAdminStore(); loadInbox(true); toast('Welcome back');
         if(API.storeMissing)schedulePublish(true); });
       return; }
-    if(d.user.trim().toLowerCase()==='admin'&&d.pass===DB.settings.adminPass){
-      DB.admin=true;save();go('#/admin/dashboard');paint();toast('Welcome back');}
+    if(d.user.trim().toLowerCase()==='csboss'&&DB.settings.adminPass&&d.pass===DB.settings.adminPass){
+      DB.admin=true;save();go('#/csboss/dashboard');paint();toast('Welcome back');}
     else toast('Username or password is wrong',true);
     return;}
   if(f.id==='coForm'){e.preventDefault(); if(!validateForm(f))return;
+    const coPin=new FormData(f).get('pin'), pinRes=typeof checkPin==='function'?checkPin(coPin):null;
+    if(pinRes&&pinRes.blocked){ toast(pinRes.text,true); checkoutShowStep(2,true);
+      const msg=document.getElementById('pinMsg'); if(msg)msg.innerHTML=pinEstimateHTML(coPin); return; }
     if(API.on){ submitOrderLive(f); return; }
     const id=placeOrder(f);
     if(DB.settings.orderMode==='whatsapp'){const o=DB.orders.find(x=>x.id===id); if(o)window.open(orderWhatsAppLink(o),'_blank','noopener');}
@@ -538,6 +578,12 @@ document.addEventListener('submit',async e=>{
       freeShipAbove:+d.freeShipAbove,shipFee:+d.shipFee,razorpayEnabled:!!d.razorpayEnabled,cashfreeEnabled:!!d.cashfreeEnabled,codEnabled:!!d.codEnabled,
       metaTitle:d.metaTitle,metaDesc:d.metaDesc,domain:(d.domain||'').trim(),orderMode:d.orderMode==='online'?'online':'whatsapp',
       instagram:(d.instagram||'').trim(),facebook:(d.facebook||'').trim(),youtube:(d.youtube||'').trim()});
+    const pinZones=String(d.pinZones||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map(x=>{
+      const p=x.split('|');return {prefix:String(p[0]||'').replace(/[^0-9]/g,'').slice(0,6),
+        days:String(p[1]||'').trim().slice(0,12),label:String(p.slice(2).join('|')||'').trim().slice(0,60)};
+    }).filter(z=>z.prefix&&z.days);
+    DB.settings.pinZones=pinZones;
+    DB.settings.pinBlocked=String(d.pinBlocked||'').split(/[\s,]+/).map(x=>x.replace(/[^0-9]/g,'')).filter(Boolean).join(',');
     save();paint();toast('Settings saved');return;}
   if(f.id==='appForm'){e.preventDefault(); if(!validateForm(f))return;const d=Object.fromEntries(new FormData(f).entries());
     Object.assign(DB.settings,{heroKicker:d.heroKicker,heroTitle:d.heroTitle,heroSub:d.heroSub});
@@ -548,7 +594,13 @@ document.addEventListener('submit',async e=>{
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){const f=document.getElementById('shopFilters'),sh=document.getElementById('shopFilterShade');if(f&&f.classList.contains('open')){f.classList.remove('open');sh&&sh.classList.remove('open');document.body.classList.remove('filter-lock');return;}closeLayer();}
   if(e.key==='Enter'&&e.target&&e.target.id==='cpn'){e.preventDefault();const b=document.querySelector('[data-act="applyCoupon"]');if(b)b.click();}});
-document.addEventListener('input',e=>{ if(e.target&&e.target.id==='cpn'&&CPN_MSG){ CPN_MSG=null; const m=document.getElementById('cpnMsg'); if(m){m.textContent='';m.className='cpn-msg';} e.target.classList.remove('bad'); } });
+document.addEventListener('input',e=>{
+  if(e.target&&e.target.name==='pin'&&e.target.closest('#coForm')){
+    const msg=document.getElementById('pinMsg');
+    if(msg)msg.innerHTML=String(e.target.value||'').replace(/[^0-9]/g,'').length===6?pinEstimateHTML(e.target.value):'';
+  }
+  if(e.target&&e.target.id==='pinInput'&&e.key==='Enter')e.preventDefault();
+  if(e.target&&e.target.id==='cpn'&&CPN_MSG){ CPN_MSG=null; const m=document.getElementById('cpnMsg'); if(m){m.textContent='';m.className='cpn-msg';} e.target.classList.remove('bad'); } });
 document.addEventListener('change',e=>{if(e.target&&e.target.closest&&e.target.closest('#shopFilters'))shopFilterPreviewCount();});
 /* ---------- boot ---------- */
 normalizeDirectAdminRoute();

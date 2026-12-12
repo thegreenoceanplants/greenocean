@@ -1,6 +1,8 @@
 /* ================= LIVE SERVER (Cloudflare Worker) ================= */
-const PUB_KEYS=['products','categories','banners','coupons','blogs','pages','hiddenCustomers'];
-const API={on:false,key:null,storeMissing:false,lastPub:'',timer:null,status:'local',err:'',inboxAt:0,ordersAt:0,syncingOrders:false,pendingReviews:[],messages:[],returns:[],inventoryLogs:[],health:null,applying:false,
+/* hiddenCustomers is admin-only data: it is published to the Worker but the
+   public /api/store response never contains it (see loadAdminStore). */
+const PUB_KEYS=['products','categories','banners','coupons','blogs','pages'];
+const API={on:false,key:null,fullStore:false,storeMissing:false,lastPub:'',pubGen:0,timer:null,status:'local',err:'',inboxAt:0,ordersAt:0,syncingOrders:false,pendingReviews:[],messages:[],returns:[],inventoryLogs:[],health:null,applying:false,
   async call(path,opt={}){
     const o={method:opt.method||'GET',headers:{'content-type':'application/json'},cache:'no-store'};
     if(opt.admin&&API.key)o.headers['x-admin-key']=API.key;
@@ -28,8 +30,9 @@ const API={on:false,key:null,storeMissing:false,lastPub:'',timer:null,status:'lo
     } else API.storeMissing=true;
     API.lastPub=API.storeMissing?'':pubString();
     API.status=API.storeMissing?'unpublished':'live';
-    if(changed||appPath().startsWith('/admin')||/contact/.test(appPath()))softRepaint(true);
+    if(changed||appPath().startsWith('/csboss')||/contact/.test(appPath()))softRepaint(true);
     API.watch();
+    if(DB.admin&&API.key)loadAdminStore();
     // API and Supabase initialise in parallel. Once the Worker is online, sync any already-active session too.
     try{if(typeof sb!=='undefined'&&sb&&typeof SB!=='undefined'){const x=await sb.auth.getSession();const sess=x&&x.data&&x.data.session;if(sess)SB.syncAccount(sess);}}catch(e){}
   },
@@ -92,27 +95,59 @@ function softRepaint(force){
 function publicSettings(){ const {adminPass,adminEmail,...rest}=DB.settings; return rest; }
 function pubString(){
   const o={}; PUB_KEYS.forEach(k=>o[k]=DB[k]);
+  o.hiddenCustomers=DB.hiddenCustomers||[];
   o.reviews=(DB.reviews||[]).filter(r=>r.status==='Published').map(({_key,_pending,...r})=>r);
   o.settings=publicSettings(); return JSON.stringify(o);
 }
 function applyStore(st){
   API.applying=true;
-  PUB_KEYS.forEach(k=>{ if(Array.isArray(st[k]))DB[k]=st[k]; });
+  PUB_KEYS.forEach(k=>{ if(k==='coupons'&&DB.admin&&API.fullStore)return; if(Array.isArray(st[k]))DB[k]=st[k]; });
   if(Array.isArray(DB.coupons))DB.coupons.forEach(k=>{k.code=String(k.code||'').toUpperCase();if(k.firstOrderOnly===undefined)k.firstOrderOnly=(k.code==='FREESHIP');if(k.code==='FREESHIP')k.firstOrderOnly=true;if(k.homePromo===undefined)k.homePromo=false;});
   if(Array.isArray(st.reviews))DB.reviews=st.reviews;
   if(st.settings){ const keep={adminPass:DB.settings.adminPass,adminEmail:DB.settings.adminEmail}; DB.settings=Object.assign({},DB.settings,st.settings,keep); }
   DB.cart=DB.cart.filter(l=>prod(l.id)&&prod(l.id).active!==false);
+  if(typeof scrubStoreData==='function')scrubStoreData(DB);
   save(); API.applying=false;
+}
+/* Signed-in admin only: fetch the full stored store (every coupon incl. secret
+   ones + hidden customers). Without this the admin would publish back only the
+   public promo coupons and wipe the rest — schedulePublish refuses until loaded. */
+async function loadAdminStore(){
+  if(!API.on||!API.key)return false;
+  const key=API.key, gen=API.pubGen;
+  const r=await API.call('/api/admin/store',{admin:true});
+  if(API.key!==key)return false;                 // signed out (or switched) while loading
+  if(API.pubGen!==gen)return API.fullStore;      // a publish landed meanwhile — this reply is stale
+  if(!r.ok)return false;
+  if(r.store===null){
+    /* Fresh/empty KV: the server holds no store at all, so there is no secret
+       coupon or hidden customer a publish could wipe. Allow the first publish
+       (this is what makes the first admin sign-in publish the website data).
+       When a store DOES exist on the server the guard below stays strict:
+       fullStore only turns true after its coupons/hiddenCustomers are loaded. */
+    API.fullStore=true; API.storeMissing=true; API.lastPub=''; API.status='unpublished'; pubBadge();
+    return true;
+  }
+  if(!r.store)return false;
+  if(Array.isArray(r.store.coupons))DB.coupons=r.store.coupons;
+  if(typeof scrubStoreData==='function')scrubStoreData(DB);
+  if(Array.isArray(r.store.hiddenCustomers))DB.hiddenCustomers=r.store.hiddenCustomers;
+  API.fullStore=true; API.storeMissing=false;
+  if(API.status==='unpublished')API.status='live';
+  try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){}
+  API.lastPub=pubString();
+  return true;
 }
 function schedulePublish(force){
   if(!API.on||!DB.admin||!API.key||API.applying)return;
+  if(!API.fullStore){ loadAdminStore().then(ok=>{ if(ok)schedulePublish(force); }); return; }
   if(!force&&pubString()===API.lastPub)return;
   API.status='saving'; pubBadge();
   clearTimeout(API.timer);
   API.timer=setTimeout(async()=>{
     const cur=pubString();
     const r=await API.call('/api/store',{method:'PUT',admin:true,body:JSON.parse(cur),timeout:45000});
-    if(r.ok){ API.lastPub=cur; API.status='live'; API.storeMissing=false; API.err=''; DB.storeVer=r.updatedAt; try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){} }
+    if(r.ok){ API.lastPub=cur; API.status='live'; API.storeMissing=false; API.err=''; API.pubGen++; DB.storeVer=r.updatedAt; try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){} }
     else{ API.status='error'; API.err=r.error||'Could not publish.';
       if(r.status===401){ toast('Admin password changed — please sign in again',true); adminSignOut(); return; } }
     pubBadge(); if(API.status==='error')toast('Not saved to the live website: '+API.err,true);
@@ -127,7 +162,13 @@ function pubBadgeHTML(){
   const m={live:['green','● Live — all saved'],saving:['amber','● Saving…'],error:['red','● Not saved — tap to retry'],unpublished:['amber','● Not published yet']}[API.status]||['grey','● '+API.status];
   return `<span id="pubBadge" class="pill ${m[0]}" ${API.status==='error'||API.status==='unpublished'?'data-act="publishNow" style="cursor:pointer"':''}>${m[1]}</span>`;
 }
-function adminSignOut(){ DB.admin=false; API.key=null; try{sessionStorage.removeItem('go_admin_key');}catch(e){} save(); go('#/'); }
+function adminSignOut(){ DB.admin=false; API.key=null; API.fullStore=false;
+  try{sessionStorage.removeItem('go_admin_key');}catch(e){}
+  /* customer data must not stay in this browser after admin sign-out */
+  DB.orders=[];DB.customers=[];DB.subscribers=[];DB.hiddenCustomers=[];
+  DB.registeredEmails=[];DB.registeredAccounts=[];
+  API.messages=[];API.returns=[];API.pendingReviews=[];API.inventoryLogs=[];
+  save(); go('#/'); }
 function deriveCustomers(orders){
   const m=new Map();
   orders.forEach(o=>{ const k=(o.email||'').toLowerCase(); if(!k)return;
@@ -140,6 +181,7 @@ function deriveCustomers(orders){
 }
 async function loadInbox(force){
   if(!API.on||!API.key||!DB.admin)return;
+  if(!API.fullStore)loadAdminStore();
   if(!force&&Date.now()-API.inboxAt<12000)return;
   API.inboxAt=Date.now();
   const r=await API.call('/api/admin/inbox',{admin:true});
@@ -148,7 +190,7 @@ async function loadInbox(force){
   DB.customers=deriveCustomers(DB.orders);API.pendingReviews=(r.reviews||[]).map(x=>({...x,_pending:true}));API.messages=r.messages||[];API.returns=r.returns||[];API.inventoryLogs=r.inventoryLogs||[];
   try{const live=await API.call('/api/store',{timeout:8000});if(live.ok&&live.store&&Array.isArray(live.store.products)&&live.v!==DB.storeVer){applyStore(live.store);DB.storeVer=live.v;}}catch(e){}
   try{const r2=await API.call('/api/admin/customers',{admin:true});if(r2.ok){DB.registeredEmails=(r2.emails||[]).map(x=>String(x).toLowerCase());DB.registeredAccounts=r2.accounts||[];}}catch(e){}
-  save();if(appPath().startsWith('/admin'))softRepaint();
+  save();if(appPath().startsWith('/csboss'))softRepaint();
 }
 async function updateOrder(o,patch){
   if(!o)return false;const prev={...o};Object.assign(o,patch);save();paint();
@@ -196,7 +238,7 @@ function readReviewImage(file,done){
 }
 /* coupon messages shown under the box */
 let CPN_MSG=null;
-let CO_STEP=1, CO_COUPON='';
+let CO_STEP=1, CO_COUPON='', CO_COUPON_OBJ=null;
 function couponFirstOrderOnly(c){return !!(c&&(c.firstOrderOnly||String(c.code||'').toUpperCase()==='FREESHIP'));}
 function homePromoCoupon(){return (DB.coupons||[]).find(k=>k.active&&k.homePromo)||null;}
 function freeShipPromoCoupon(){return (DB.coupons||[]).find(k=>k.active&&String(k.code||'').toUpperCase()==='FREESHIP')||null;}
@@ -249,12 +291,12 @@ function couponCheck(code,email){
   return {ok:true,code,coupon:any,text:any.type==='percent'?`“${code}” applied — you save ${money(saving)} on this order.`:`“${code}” applied — delivery is now free.`};
 }
 function clearCheckoutCoupon(updateUI=true){
-  CO_COUPON=''; CPN_MSG=null; if(DB)DB.coupon='';
+  CO_COUPON=''; CO_COUPON_OBJ=null; CPN_MSG=null; if(DB)DB.coupon='';
   if(updateUI)updateCheckoutSummary();
 }
 function checkoutAmounts(){
   const sub=cartSubtotal(), s=DB.settings;
-  const c=CO_COUPON&&DB.coupons.find(k=>String(k.code||'').toUpperCase()===CO_COUPON&&k.active);
+  const c=CO_COUPON&&(CO_COUPON_OBJ||DB.coupons.find(k=>String(k.code||'').toUpperCase()===CO_COUPON&&k.active));
   let off=0, ship=sub>=s.freeShipAbove?0:s.shipFee;
   if(c){if(c.type==='percent')off=Math.round(sub*c.value/100);if(c.type==='ship')ship=0;}
   return {sub,c,off,ship,total:Math.max(0,sub-off+ship)};
@@ -291,22 +333,41 @@ function checkoutShowStep(step,backward=false){
 function validateCheckoutAddress(){
   const box=document.querySelector('[data-co-panel="2"]'); if(!box)return true;
   let first=null,ok=true; box.querySelectorAll('[data-v]').forEach(i=>{if(!markField(i)){ok=false;if(!first)first=i;}});
+  if(ok&&typeof checkPin==='function'){
+    const pin=box.querySelector('[name="pin"]'), r=pin?checkPin(pin.value):null;
+    if(r&&r.blocked){ ok=false; first=pin;
+      const msg=document.getElementById('pinMsg'); if(msg)msg.innerHTML=pinEstimateHTML(pin.value);
+      toast(r.text,true);
+    }
+  }
   if(first)first.focus(); return ok;
 }
 async function applyCheckoutCoupon(){
   const inp=document.getElementById('cpn'); if(!inp)return;
-  const code=(inp.value||'').trim().toUpperCase(), email=checkoutEmail();
-  let res=couponCheck(code,email);
-  CPN_MSG=res.ok?res:{...res,code};
-  if(!res.ok){CO_COUPON='';updateCheckoutSummary();return;}
-  const c=res.coupon;
-  if(API.on&&couponFirstOrderOnly(c)){
-    const b=document.querySelector('[data-act="applyCoupon"]'); if(b){b.disabled=true;b.textContent='Checking…';}
-    const vr=await API.call('/api/coupons/validate',{method:'POST',body:{code,email,subtotal:cartSubtotal()}});
-    if(b){b.disabled=false;b.textContent='Apply';}
-    if(!vr.ok){CO_COUPON='';CPN_MSG={ok:false,code,text:vr.error||'This coupon cannot be used on this order.'};updateCheckoutSummary();return;}
+  const code=(inp.value||'').trim().toUpperCase(), email=checkoutEmail(), sub=cartSubtotal();
+  if(!code){CO_COUPON='';CO_COUPON_OBJ=null;CPN_MSG={ok:false,code,text:'Please type a coupon code first.'};updateCheckoutSummary();return;}
+  const local=(DB.coupons||[]).find(x=>String(x.code||'').toUpperCase()===code&&x.active);
+  /* Public promo coupons can be checked locally; anything else (secret coupons
+     are never sent to the browser) is validated by the server. */
+  if(local&&!couponFirstOrderOnly(local)&&API.on===false){
+    const res=couponCheck(code,email);
+    CO_COUPON=res.ok?res.code:''; CO_COUPON_OBJ=res.ok?local:null; CPN_MSG=res.ok?res:{...res,code};
+    updateCheckoutSummary(); return;
   }
-  CO_COUPON=res.code; CPN_MSG=res; updateCheckoutSummary();
+  if(!API.on){
+    const res=couponCheck(code,email);
+    CO_COUPON=res.ok?res.code:''; CO_COUPON_OBJ=res.ok?res.coupon:null; CPN_MSG=res.ok?res:{...res,code};
+    updateCheckoutSummary(); return;
+  }
+  const b=document.querySelector('[data-act="applyCoupon"]'); if(b){b.disabled=true;b.textContent='Checking…';}
+  const vr=await API.call('/api/coupons/validate',{method:'POST',body:{code,email,subtotal:sub}});
+  if(b){b.disabled=false;b.textContent='Apply';}
+  if(!vr.ok){CO_COUPON='';CO_COUPON_OBJ=null;CPN_MSG={ok:false,code,text:vr.error||'This coupon cannot be used on this order.'};updateCheckoutSummary();return;}
+  const c={code:vr.code,type:vr.type,value:vr.value,min:vr.min,active:true};
+  const saving=c.type==='percent'?Math.round(sub*c.value/100):0;
+  CO_COUPON=c.code; CO_COUPON_OBJ=c;
+  CPN_MSG={ok:true,code:c.code,text:c.type==='percent'?`“${c.code}” applied — you save ${money(saving)} on this order.`:`“${c.code}” applied — delivery is now free.`};
+  updateCheckoutSummary();
 }
 function thankYouCard(name,email,kind){
   const first=esc(String(name||'').trim().split(' ')[0]||'friend');

@@ -24,8 +24,10 @@
   ],
 
   // NOTE: secrets are NOT written here on purpose.
-  // Required: ADMIN_PASSWORD. Optional: BREVO_API_KEY for customer/newsletter mail,
-  // SUPABASE_SERVICE_ROLE_KEY for Admin-side Supabase Auth user management.
+  // Required: ADMIN_PASSWORD (use a long random password, 16+ characters).
+  // Optional: BREVO_API_KEY, SUPABASE_SERVICE_ROLE_KEY, TURNSTILE_SECRET_KEY,
+  // RAZORPAY_KEY_ID/RAZORPAY_KEY_SECRET/RAZORPAY_WEBHOOK_SECRET,
+  // CASHFREE_APP_ID/CASHFREE_SECRET_KEY/CASHFREE_WEBHOOK_SECRET.
   // Add them in Cloudflare → greenocean → Settings → Variables and Secrets → type "Secret".
   "vars": {
     "FROM_EMAIL": "website@greenocean.co.in",
@@ -33,6 +35,9 @@
     "STORE_NAME": "Green Ocean",
     "SUPPORT_EMAIL": "support@greenocean.co.in"
   },
+
+  // hourly: auto-cancel unconfirmed COD orders older than 72 hours (stock release)
+  "triggers": { "crons": ["17 * * * *"] },
 
   "observability": { "enabled": true }
 }

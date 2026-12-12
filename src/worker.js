@@ -10,6 +10,10 @@
  *   ADMIN_PASSWORD         required to change anything from the admin panel
  *   BREVO_API_KEY          optional — sends thank-you emails/newsletters to customers
  *   SUPABASE_SERVICE_ROLE_KEY optional — enables Admin listing/block/unblock/delete of Supabase Auth users
+ *   TURNSTILE_SECRET_KEY   optional — when set, COD checkout must pass Turnstile; until then COD
+ *                          orders are flagged "pending confirmation" for the owner to verify
+ *   RAZORPAY_WEBHOOK_SECRET optional — enables POST /api/webhooks/razorpay (order recovery)
+ *   CASHFREE_WEBHOOK_SECRET optional — enables POST /api/webhooks/cashfree (falls back to CASHFREE_SECRET_KEY)
  * Variables:
  *   OWNER_EMAIL            where order / contact emails go (must be verified in Email Routing)
  *   FROM_EMAIL             sender address on your domain, e.g. website@greenocean.co.in
@@ -72,7 +76,23 @@ async function readJSON(req, limit = 200000) {
   if (text.length > limit) throw new Error("too big");
   return JSON.parse(text || "{}");
 }
-async function getStore(env) { return (await env.DATA.get("store", "json")) || null; }
+/* The old seed shipped a secret 20%-off coupon in the public JS, so anyone
+   could read and use it. That exact seed row (and the inactive seed WELCOME
+   row) is dropped from stored data on every read, so it stops working at
+   once. A coupon the owner created or edited (different id/value/min/
+   display) never matches and is never touched. */
+function isSeedSecretCoupon(c) {
+  if (!c) return false;
+  const code = String(c.code || "").toUpperCase();
+  if (code === "PLANT20") return String(c.id) === "k2" && c.type === "percent" && Number(c.value) === 20 && Number(c.min) === 999 && !c.homePromo;
+  if (code === "WELCOME") return String(c.id) === "k4" && c.type === "percent" && Number(c.value) === 15 && Number(c.min) === 399 && !c.active && !c.homePromo;
+  return false;
+}
+async function getStore(env) {
+  const s = (await env.DATA.get("store", "json")) || null;
+  if (s && Array.isArray(s.coupons)) s.coupons = s.coupons.filter((c) => !isSeedSecretCoupon(c));
+  return s;
+}
 
 async function saveStore(env, store, origin = "") {
   if (!store || !Array.isArray(store.products)) return null;
@@ -172,7 +192,70 @@ async function deleteUnreferencedOldMedia(env, oldStore, newStore) {
   if (jobs.length) await Promise.all(jobs);
 }
 
-/* strip anything private before the store is published */
+/* ---------- security helpers ---------- */
+const CSP = [
+  "default-src 'self'",
+  // Inline GA4/Meta snippets + inline onerror fallbacks need 'unsafe-inline'; gateway SDKs need eval in some browsers.
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://connect.facebook.net https://cdn.jsdelivr.net https://challenges.cloudflare.com https://checkout.razorpay.com https://sdk.cashfree.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://checkout.razorpay.com https://sdk.cashfree.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: blob: https:",
+  "connect-src 'self' https://kkuxyrwklyszargqfgzw.supabase.co wss://kkuxyrwklyszargqfgzw.supabase.co https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://connect.facebook.net https://www.facebook.com https://challenges.cloudflare.com https://api.razorpay.com https://checkout.razorpay.com https://lumberjack.razorpay.com https://sdk.cashfree.com https://api.cashfree.com",
+  "frame-src 'self' https://challenges.cloudflare.com https://checkout.razorpay.com https://api.razorpay.com https://sdk.cashfree.com https://www.facebook.com",
+  "worker-src 'self' blob:",
+  "media-src 'self' data: blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self' https://checkout.razorpay.com https://api.razorpay.com https://sdk.cashfree.com",
+  "frame-ancestors 'self'",
+].join("; ");
+function withSecurity(resp) {
+  if (!resp) return resp;
+  const h = new Headers(resp.headers);
+  h.set("content-security-policy", CSP);
+  h.set("strict-transport-security", "max-age=31536000; includeSubDomains");
+  h.set("x-content-type-options", "nosniff");
+  h.set("x-frame-options", "SAMEORIGIN");
+  h.set("referrer-policy", "strict-origin-when-cross-origin");
+  h.set("permissions-policy", "camera=(), microphone=(), geolocation=()");
+  h.set("cross-origin-opener-policy", "same-origin-allow-popups");
+  return new Response(resp.body, { status: resp.status, statusText: resp.statusText, headers: h });
+}
+const clientIp = (req) => req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for") || "local";
+function randomCode(len = 8) {
+  const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O/1/I/L look-alikes
+  const bytes = new Uint8Array(len); crypto.getRandomValues(bytes);
+  return [...bytes].map((b) => alphabet[b % alphabet.length]).join("");
+}
+const newOrderId = () => "GO" + todayIST().slice(2).replace(/-/g, "") + "-" + randomCode(8);
+
+/* Admin-content URL hygiene: a stored javascript:/data:text link or image must never reach a browser. */
+const LINK_KEYS = new Set(["link", "href", "url", "primaryLink", "secondaryLink", "instagram", "facebook", "youtube", "trackingUrl", "domain"]);
+const IMG_KEYS = new Set(["img", "av", "photo", "image", "logo", "hero"]);
+function safeStoredUrl(v, isImg) {
+  const t = String(v || "").trim();
+  if (!t) return t;
+  if (/^(javascript|vbscript|data\s*:\s*text)/i.test(t)) return isImg ? "" : "#/shop";
+  if (isImg && /^data:/i.test(t) && !/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);/i.test(t)) return "";
+  return t;
+}
+function sanitizeStoreUrls(value, key = "") {
+  if (typeof value === "string") {
+    if (LINK_KEYS.has(key)) return safeStoredUrl(value, false);
+    if (IMG_KEYS.has(key)) return safeStoredUrl(value, true);
+    return value;
+  }
+  if (Array.isArray(value)) return value.map((x) => sanitizeStoreUrls(x, key));
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) out[k] = sanitizeStoreUrls(v, k);
+    return out;
+  }
+  return value;
+}
+
+/* Store as STORED in KV (admin publish). Coupons + hiddenCustomers stay server-side only;
+   admin credentials are never stored. The public GET uses publicViewStore() below. */
 function publicStore(s) {
   if (!s || typeof s !== "object") return {};
   const out = {};
@@ -182,18 +265,175 @@ function publicStore(s) {
     out.settings = rest;
   }
   if (out.reviews) out.reviews = out.reviews.filter((r) => r && r.status === "Published");
-  out.updatedAt = new Date().toISOString();
+  const clean = scrubStoreData(sanitizeStoreUrls(out));
+  clean.updatedAt = new Date().toISOString();
+  return clean;
+}
+/* Store as SHOWN to the public: no hidden-customer emails, only coupons the owner
+   chose to display (homePromo) — secret coupons are validated server-side only. */
+function publicViewStore(s) {
+  if (!s || typeof s !== "object") return null;
+  const out = {};
+  for (const k of ["products", "categories", "banners", "blogs", "pages"]) if (Array.isArray(s[k])) out[k] = s[k];
+  out.coupons = (Array.isArray(s.coupons) ? s.coupons : [])
+    .filter((c) => c && c.active && c.homePromo)
+    .map((c) => ({ id: c.id, code: c.code, type: c.type, value: c.value, min: c.min, active: true, homePromo: true, firstOrderOnly: firstOrderOnly(c) }));
+  out.reviews = (Array.isArray(s.reviews) ? s.reviews : []).filter((r) => r && r.status === "Published");
+  if (s.settings && typeof s.settings === "object") {
+    const { adminPass, adminEmail, ...rest } = s.settings;
+    out.settings = rest;
+  }
+  out.updatedAt = s.updatedAt || null;
+  return scrubStoreData(sanitizeStoreUrls(out));
+}
+
+/* Honesty scrub for store data published by older versions: fixes the
+   "Panters" spelling, drops demo reviews, removes the invented
+   "10,000+ Plant Lovers" claim, aligns free-shipping wording with the real
+   rule (₹499 or more), recomputes % OFF badges from price/MRP, and sets each
+   product's rating/review-count from real published reviews only. */
+const DEMO_REVIEW_IDS = new Set(["r1", "r2", "r3", "r4"]);
+function scrubStoreText(s) {
+  return s.replace(/Panters/g, "Planters").replace(/panters/g, "planters")
+    .replace(/Orders above ₹499/g, "Orders of ₹499 or more")
+    .replace(/Free Pan-India Delivery on Orders Above (\{freeShipAbove\}|₹[\d,]+)/g, "Free Pan-India Delivery on Orders of $1 or More");
+}
+function scrubStoreStrings(value) {
+  if (typeof value === "string") return scrubStoreText(value);
+  if (Array.isArray(value)) return value.map(scrubStoreStrings);
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) out[k] = scrubStoreStrings(v);
+    return out;
+  }
+  return value;
+}
+function scrubStoreData(store) {
+  if (!store || typeof store !== "object") return store;
+  const out = scrubStoreStrings(store);
+  if (Array.isArray(out.coupons)) out.coupons = out.coupons.filter((c) => !isSeedSecretCoupon(c));
+  if (Array.isArray(out.reviews)) out.reviews = out.reviews.filter((r) => r && !DEMO_REVIEW_IDS.has(String(r.id)));
+  const published = (Array.isArray(out.reviews) ? out.reviews : []).filter((r) => r && r.status === "Published");
+  if (Array.isArray(out.products)) for (const p of out.products) {
+    if (!p) continue;
+    if (p.badge && /%|OFF/i.test(p.badge))
+      p.badge = Number(p.mrp) > Number(p.price) ? Math.round((1 - Number(p.price) / Number(p.mrp)) * 100) + "% OFF" : "";
+    if (p.name === "Areca Palm" && p.img === "img:cat_gardening") p.img = "img:content2";
+    const revs = published.filter((r) => r.product === p.name);
+    p.reviews = revs.length;
+    p.rating = revs.length ? Math.round((revs.reduce((a, r) => a + Number(r.rating || 0), 0) / revs.length) * 10) / 10 : 0;
+  }
+  const why = out.settings && out.settings.content && out.settings.content.home && out.settings.content.home.why;
+  if (Array.isArray(why)) out.settings.content.home.why = why.map((t) =>
+    Array.isArray(t) && /10,000\+|Plant Lovers/i.test(t.join(" ")) ? ["gift", "Gift-Ready Packing", "Safe, soil-sealed boxes"] : t);
+  const sup = out.settings && out.settings.content && out.settings.content.footer && out.settings.content.footer.support;
+  if (Array.isArray(sup)) out.settings.content.footer.support = sup.map((x) =>
+    Array.isArray(x) && x[0] === "Track Order" && x[1] === "#/orders" ? ["Track Order", "#/track"] : x);
   return out;
 }
 
-/* very small per-IP limiter: max `n` hits per `sec` window */
-async function limited(env, req, bucket, n, sec) {
-  const ip = req.headers.get("cf-connecting-ip") || "local";
-  const key = `rl:${bucket}:${ip}`;
-  const cur = parseInt((await env.DATA.get(key)) || "0", 10);
-  if (cur >= n) return true;
-  await env.DATA.put(key, String(cur + 1), { expirationTtl: Math.max(60, sec) });
+/* Fixed-window KV limiter: max `n` hits per `sec` window for an arbitrary key. */
+async function limitedKey(env, key, n, sec) {
+  const now = Date.now();
+  let rec = null;
+  try { rec = await env.DATA.get(key, "json"); } catch (e) {}
+  if (!rec || typeof rec !== "object" || !rec.until || rec.until <= now) rec = { n: 0, until: now + sec * 1000 };
+  if (rec.n >= n) return true;
+  rec.n += 1;
+  await env.DATA.put(key, JSON.stringify(rec), { expirationTtl: Math.max(60, Math.ceil((rec.until - now) / 1000)) });
   return false;
+}
+async function limited(env, req, bucket, n, sec) {
+  return limitedKey(env, `rl:${bucket}:${clientIp(req)}`, n, sec);
+}
+/* Admin brute-force lockout: 5 DISTINCT wrong passwords from one IP lock admin
+   access for 15 minutes; a correct password clears the counter. Only distinct
+   wrong keys count (stored as truncated hashes, never the keys themselves):
+   an old admin tab polling every 15s with the same stale key is one distinct
+   failure and can no longer lock the owner out, while guessing different
+   passwords still locks at 5. (Cloudflare WAF rate-limiting should ALSO be
+   enabled in the dashboard — code alone cannot stop a distributed attack.) */
+async function adminGuard(req, env) {
+  if (!env.ADMIN_PASSWORD) return bad("ADMIN_PASSWORD secret is not set in Cloudflare yet.", 503);
+  const key = `rl:adminfail:${clientIp(req)}`;
+  const now = Date.now();
+  let rec = null;
+  try { rec = await env.DATA.get(key, "json"); } catch (e) {}
+  if (rec && rec.lockUntil && rec.lockUntil > now)
+    return bad("Too many wrong admin passwords. Please wait 15 minutes and try again.", 429);
+  if (isAdmin(req, env)) {
+    if (rec) { try { await env.DATA.delete(key); } catch (e) {} }
+    return null;
+  }
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(req.headers.get("x-admin-key") || "")));
+  const hash = [...new Uint8Array(digest)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
+  const seen = rec && rec.until && rec.until > now && Array.isArray(rec.hashes) ? rec.hashes : [];
+  if (!seen.includes(hash)) seen.push(hash);
+  const lockUntil = seen.length >= 5 ? now + 15 * 60 * 1000 : 0;
+  await env.DATA.put(key, JSON.stringify({ hashes: seen.slice(-20), until: now + 15 * 60 * 1000, lockUntil }), { expirationTtl: 15 * 60 });
+  return bad(lockUntil ? "Too many wrong admin passwords. Admin access is locked for 15 minutes." : "Wrong admin password.", lockUntil ? 429 : 401);
+}
+/* Blocked delivery pincodes: the same Admin → Website Settings list (and the
+   same prefix rule) the storefront pincode checker uses. Entries may be full
+   pincodes or prefixes, e.g. "799, 744101" blocks 799xxx and 744101. */
+function pinBlockedError(store, pin) {
+  const p = String(pin || "").replace(/[^0-9]/g, "");
+  if (!/^[1-9][0-9]{5}$/.test(p)) return "";
+  const blocked = String((store && store.settings && store.settings.pinBlocked) || "")
+    .split(/[\s,]+/).map((x) => x.replace(/[^0-9]/g, "")).filter(Boolean);
+  if (!blocked.some((b) => p.startsWith(b))) return "";
+  const phone = String((store && store.settings && store.settings.phone) || "").trim();
+  return `Sorry, we cannot deliver to ${p} yet.` + (phone ? ` Please WhatsApp us on ${phone} and we will try to help.` : " Please contact us and we will try to help.");
+}
+const paymentEnabled = (store, pay) => {
+  const s = (store && store.settings) || {};
+  if (pay === "COD") return s.codEnabled !== false;
+  if (pay === "Razorpay") return s.razorpayEnabled !== false;
+  if (pay === "Cashfree") return s.cashfreeEnabled !== false;
+  return false;
+};
+async function verifyTurnstile(env, token, req) {
+  if (!env.TURNSTILE_SECRET_KEY) return { configured: false, ok: false };
+  if (!token) return { configured: true, ok: false };
+  try {
+    const body = new URLSearchParams({ secret: env.TURNSTILE_SECRET_KEY, response: String(token), remoteip: clientIp(req) });
+    const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body });
+    const data = await r.json().catch(() => ({}));
+    return { configured: true, ok: !!(r.ok && data.success) };
+  } catch (e) { return { configured: true, ok: false }; }
+}
+/* Order ownership: matching email PLUS either a verified sign-in token for that
+   email, or the last 4 digits of the order's phone number. Email + order id alone
+   (the old rule) is no longer enough. */
+async function orderOwnership(req, env, order, email, phoneLast4) {
+  const em = String(email || "").trim().toLowerCase();
+  if (!order || !RULES.email(em) || String(order.email || "").toLowerCase() !== em) return false;
+  const last4 = String(phoneLast4 || "").replace(/[^0-9]/g, "").slice(-4);
+  if (last4.length === 4 && String(order.phone || "").replace(/[^0-9]/g, "").slice(-4) === last4) return true;
+  const user = await supabaseUserFromRequest(req);
+  return !!(user && user.email === em);
+}
+async function hmacBytes(secret, msg) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(msg)));
+}
+const hmacHex = async (secret, msg) => [...await hmacBytes(secret, msg)].map((b) => b.toString(16).padStart(2, "0")).join("");
+const hmacB64 = async (secret, msg) => btoa(String.fromCharCode(...await hmacBytes(secret, msg)));
+/* Checkout draft saved when a gateway order is created, so a payment webhook can
+   still create the order if the customer's browser closes after paying. */
+function checkoutDraft(d) {
+  if (!d || !RULES.name(d.name) || !RULES.phone(d.phone) || !RULES.email(d.email) ||
+      !RULES.text(d.address, 10, 300) || !RULES.pin(d.pin) || !RULES.text(d.city, 2, 60) ||
+      !Array.isArray(d.items) || !d.items.length || d.items.length > 50) return null;
+  return { name: String(d.name).trim(), phone: String(d.phone).replace(/[^0-9]/g, ""), email: String(d.email).trim().toLowerCase(),
+    address: String(d.address).trim(), city: String(d.city).trim(), pin: String(d.pin).trim(),
+    note: String(d.note || "").slice(0, 200), coupon: String(d.coupon || ""), via: d.via === "WhatsApp" ? "WhatsApp" : "Website",
+    items: d.items.map((i) => ({ id: String(i.id), qty: Math.max(1, Math.min(99, parseInt(i.qty, 10) || 1)) })) };
+}
+async function savePendingDraft(env, gateway, ref, d) {
+  const draft = checkoutDraft(d);
+  if (draft && ref) await env.DATA.put(`pending:${gateway}:${ref}`, JSON.stringify({ ...draft, savedAt: new Date().toISOString() }), { expirationTtl: 7 * 24 * 3600 });
 }
 
 /* ---------- email ---------- */
@@ -307,6 +547,8 @@ async function sendNewsletterCampaign(env, campaign, subscribers) {
 // Shared cart pricing used both to size the payment-gateway charge and, again, to record the
 // final order — so a race (price/stock/coupon changing mid-checkout) can never let the two drift apart.
 async function computeCartPricing(d, store, env) {
+  const pinErr = pinBlockedError(store, d && d.pin);
+  if (pinErr) return { error: pinErr };
   const prods = new Map((store.products || []).map((x) => [x.id, x]));
   const items = [];
   for (const it of (d.items || [])) {
@@ -367,16 +609,16 @@ async function cashfreeOrderStatus(orderId, env) {
 }
 
 /* ---------- API ---------- */
-async function api(req, env, url, ctx) {
+async function api(req, env, url, ctx, internal = false) {
   const p = url.pathname.replace(/\/+$/, "");
   const m = req.method;
   if (!env.DATA) return bad("Storage is not connected yet (KV binding DATA missing).", 503);
 
-  if (p === "/api/health") return json({ ok: true, kv: true, mail: !!(env.MAIL && env.OWNER_EMAIL && env.FROM_EMAIL), admin: !!env.ADMIN_PASSWORD, customerMail: !!env.BREVO_API_KEY });
+  if (p === "/api/health") return json({ ok: true }); // no config detail for strangers
 
   /* admin-managed image upload. Files live in KV; store data only keeps /media/<id> URLs. */
   if (p === "/api/admin/media" && m === "POST") {
-    if (!isAdmin(req, env)) return bad("Wrong admin password.", 401);
+    const denied = await adminGuard(req, env); if (denied) return denied;
     let d; try { d = await readJSON(req, MAX_MEDIA_JSON_BYTES); } catch { return bad("Image upload is too large or broken."); }
     let decoded; try { decoded = decodeDataUrl(d.dataUrl); } catch (e) { return bad(String(e && e.message || "Invalid image")); }
     const id = crypto.randomUUID();
@@ -384,7 +626,7 @@ async function api(req, env, url, ctx) {
     return json({ ok: true, url: "/media/" + id });
   }
   if (p.startsWith("/api/admin/media/") && m === "DELETE") {
-    if (!isAdmin(req, env)) return bad("Wrong admin password.", 401);
+    const denied = await adminGuard(req, env); if (denied) return denied;
     const id = p.slice("/api/admin/media/".length); if (!/^[A-Za-z0-9-]+$/.test(id)) return bad("Invalid media id.");
     await env.DATA.delete("media:" + id); return json({ ok: true });
   }
@@ -392,7 +634,7 @@ async function api(req, env, url, ctx) {
   /* public store */
   if (p === "/api/store" && m === "GET") {
     const s = await getStore(env);
-    return json({ ok: true, store: s, v: s ? s.updatedAt : null, mail: !!(env.MAIL && env.OWNER_EMAIL && env.FROM_EMAIL), admin: !!env.ADMIN_PASSWORD }, 200, { "cache-control": "no-cache" });
+    return json({ ok: true, store: publicViewStore(s), v: s ? s.updatedAt : null, mail: !!(env.MAIL && env.OWNER_EMAIL && env.FROM_EMAIL), admin: !!env.ADMIN_PASSWORD }, 200, { "cache-control": "no-cache" });
   }
   /* tiny "has anything changed?" check that visitors poll; cached 10s at the edge */
   if (p === "/api/version" && m === "GET") {
@@ -405,7 +647,7 @@ async function api(req, env, url, ctx) {
     return json({ ok: true, v });
   }
   if (p === "/api/store" && m === "PUT") {
-    if (!isAdmin(req, env)) return bad("Wrong admin password.", 401);
+    const denied = await adminGuard(req, env); if (denied) return denied;
     let body; try { body = await readJSON(req, MAX_STORE_BYTES); } catch { return bad("Store data is too large or broken."); }
     const pub = publicStore(body);
     if (!Array.isArray(pub.products)) return bad("Store data is missing products.");
@@ -417,12 +659,13 @@ async function api(req, env, url, ctx) {
     return json({ ok: true, updatedAt: pub.updatedAt });
   }
   if (p === "/api/admin/check" && m === "POST") {
-    if (!env.ADMIN_PASSWORD) return bad("ADMIN_PASSWORD secret is not set in Cloudflare yet.", 503);
-    return isAdmin(req, env) ? json({ ok: true }) : bad("Wrong admin password.", 401);
+    const denied = await adminGuard(req, env); if (denied) return denied;
+    return json({ ok: true });
   }
 
   /* coupon validation — used by checkout before the customer proceeds to payment */
   if (p === "/api/coupons/validate" && m === "POST") {
+    if (await limited(env, req, "coupon", 20, 600)) return bad("Too many coupon tries. Please wait a few minutes.", 429);
     let d; try { d = await readJSON(req); } catch { return bad("Could not read the coupon request."); }
     const store = (await getStore(env)) || {};
     const code = String(d.code || "").trim().toUpperCase();
@@ -437,7 +680,7 @@ async function api(req, env, url, ctx) {
       if (!RULES.email(email)) return bad("Enter your delivery email before applying this first-order coupon.");
       if (await hasPriorOrder(env, email)) return bad(`“${code}” is a one-time first-order offer and cannot be used again.`);
     }
-    return json({ ok: true, code: coupon.code, firstOrderOnly: firstOrderOnly(coupon) });
+    return json({ ok: true, code: coupon.code, type: coupon.type, value: Number(coupon.value || 0), min: Number(coupon.min || 0), firstOrderOnly: firstOrderOnly(coupon) });
   }
 
   /* verified customer account sync — no Supabase schema/table changes required */
@@ -449,12 +692,42 @@ async function api(req, env, url, ctx) {
     return json({ ok: true, account });
   }
 
+  /* Mobile-number sign-in stays server-side: the browser never receives the
+     account email for a phone number (that lookup used to run against Supabase
+     profiles directly and depended entirely on RLS being configured right). */
+  if (p === "/api/auth/phone-signin" && m === "POST") {
+    let d; try { d = await readJSON(req); } catch { return bad("Could not read that request."); }
+    const phone = String(d.phone || "").replace(/[^0-9]/g, "").slice(-10);
+    const generic = "That mobile number or password is not right";
+    if (!RULES.phone(phone) || !d.pass) return bad(generic, 401);
+    if (await limited(env, req, "phonesignin", 8, 600) || await limitedKey(env, "rl:phonesignin:" + phone, 8, 600))
+      return bad("Too many sign-in attempts. Please wait a few minutes.", 429);
+    const lookupKey = env.SUPABASE_SERVICE_ROLE_KEY || SUPABASE_ANON_KEY;
+    let email = "";
+    try {
+      const r = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=email&phone=eq.${encodeURIComponent(phone)}&limit=1`,
+        { headers: { apikey: lookupKey, authorization: "Bearer " + lookupKey } });
+      if (r.ok) { const rows = await r.json(); email = String((rows && rows[0] && rows[0].email) || "").trim().toLowerCase(); }
+    } catch (e) {}
+    if (!RULES.email(email)) return bad(generic, 401);
+    try {
+      const body = { email, password: String(d.pass) };
+      if (d.captchaToken) body.gotrue_meta_security = { captcha_token: String(d.captchaToken) };
+      const r = await fetch(SUPABASE_URL + "/auth/v1/token?grant_type=password", {
+        method: "POST", headers: { apikey: SUPABASE_ANON_KEY, "content-type": "application/json" }, body: JSON.stringify(body) });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data.access_token || !data.refresh_token) return bad(generic, 401);
+      return json({ ok: true, session: { access_token: data.access_token, refresh_token: data.refresh_token } });
+    } catch (e) { return bad("Sign-in is temporarily unavailable. Please try again shortly.", 502); }
+  }
+
   /* orders */
   if (p === "/api/payment/razorpay/order" && m === "POST") {
     if (await limited(env, req, "payorder", 20, 600)) return bad("Too many attempts. Please try again in a few minutes.", 429);
     if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) return bad("Online payment is not configured yet.", 503);
     let d; try { d = await readJSON(req); } catch { return bad("Could not read the request."); }
     const store = (await getStore(env)) || {};
+    if (!paymentEnabled(store, "Razorpay")) return bad("Online payment is not available right now. Please choose another payment method.", 409);
     const pricing = await computeCartPricing(d, store, env);
     if (pricing.error) return bad(pricing.error);
     const amountPaise = Math.round(pricing.total * 100);
@@ -466,6 +739,7 @@ async function api(req, env, url, ctx) {
     });
     if (!r.ok) return bad("Could not start payment. Please try again.", 502);
     const data = await r.json();
+    await savePendingDraft(env, "Razorpay", data.id, d);
     return json({ ok: true, orderId: data.id, amount: data.amount, key: env.RAZORPAY_KEY_ID });
   }
   if (p === "/api/payment/cashfree/order" && m === "POST") {
@@ -473,12 +747,13 @@ async function api(req, env, url, ctx) {
     if (!env.CASHFREE_APP_ID || !env.CASHFREE_SECRET_KEY) return bad("Online payment is not configured yet.", 503);
     let d; try { d = await readJSON(req); } catch { return bad("Could not read the request."); }
     const store = (await getStore(env)) || {};
+    if (!paymentEnabled(store, "Cashfree")) return bad("Online payment is not available right now. Please choose another payment method.", 409);
     const pricing = await computeCartPricing(d, store, env);
     if (pricing.error) return bad(pricing.error);
     if (pricing.total < 1) return bad("Order total is too small to pay online.");
     if (!RULES.email(d.email)) return bad("A valid email is required.");
     if (!RULES.phone(d.phone)) return bad("A valid 10-digit mobile number is required.");
-    const orderId = "go" + Date.now();
+    const orderId = "go" + Date.now() + randomCode(6).toLowerCase();
     const r = await fetch("https://api.cashfree.com/pg/orders", {
       method: "POST",
       headers: { "x-client-id": env.CASHFREE_APP_ID, "x-client-secret": env.CASHFREE_SECRET_KEY, "x-api-version": "2023-08-01", "content-type": "application/json" },
@@ -487,10 +762,11 @@ async function api(req, env, url, ctx) {
     });
     if (!r.ok) return bad("Could not start payment. Please try again.", 502);
     const data = await r.json();
+    await savePendingDraft(env, "Cashfree", data.order_id, d);
     return json({ ok: true, orderId: data.order_id, sessionId: data.payment_session_id });
   }
   if (p === "/api/orders" && m === "POST") {
-    if (await limited(env, req, "order", 10, 600)) return bad("Too many orders from this connection. Please try again in a few minutes.", 429);
+    if (!internal && await limited(env, req, "order", 10, 600)) return bad("Too many orders from this connection. Please try again in a few minutes.", 429);
     let d; try { d = await readJSON(req); } catch { return bad("Could not read the order."); }
     if (d.website) return json({ ok: true, id: "0" }); // honeypot
     const errs = [];
@@ -498,6 +774,25 @@ async function api(req, env, url, ctx) {
     if (!RULES.text(d.address, 10, 300)) errs.push("address"); if (!RULES.pin(d.pin)) errs.push("pin"); if (!RULES.text(d.city, 2, 60)) errs.push("city");
     if (!Array.isArray(d.items) || !d.items.length || d.items.length > 50) errs.push("items");
     if (errs.length) return bad("Please check: " + errs.join(", "));
+    // Only real, verifiable payment routes exist. A bare "UPI"/"Card" label from
+    // the API used to create an unpaid order that looked paid.
+    if (!["COD", "Razorpay", "Cashfree"].includes(d.pay)) return bad("Please choose Cash on Delivery or online payment.");
+    const orderStore0 = (await getStore(env)) || {};
+    if (d.pay === "COD" && !paymentEnabled(orderStore0, "COD")) return bad("Cash on Delivery is not available right now. Please pay online.", 409);
+    let codConfirmation = "";
+    if (d.pay === "COD" && !internal) {
+      const phoneDigits = String(d.phone).replace(/[^0-9]/g, "").slice(-10);
+      if (await limited(env, req, "cod", 5, 3600)) return bad("Too many Cash on Delivery orders from this connection. Please try again later or pay online.", 429);
+      const codDayKey = `codcount:${phoneDigits}:${todayIST()}`;
+      const codToday = parseInt((await env.DATA.get(codDayKey)) || "0", 10);
+      if (codToday >= 3) return bad("This mobile number already has 3 Cash on Delivery orders today. Please pay online or contact us.", 429);
+      const ts = await verifyTurnstile(env, d.turnstileToken, req);
+      if (ts.configured && !ts.ok) return bad("Please complete the security check and try again.");
+      // No captcha secret configured yet: the order is taken but flagged so the
+      // owner confirms by phone/WhatsApp before dispatch (and it auto-cancels
+      // after 72 hours unconfirmed, releasing the reserved stock).
+      codConfirmation = ts.ok ? "captcha-verified" : "pending";
+    }
     const orderEmail0 = String(d.email).trim().toLowerCase();
     let paymentInfo = null;
     if (d.pay === "Razorpay") {
@@ -534,7 +829,10 @@ async function api(req, env, url, ctx) {
         html: shell("Payment received, order not created", `<table style="width:100%;font-size:14px">${row("Gateway", paymentInfo.gateway)}${row("Payment ref", paymentInfo.ref)}${row("Amount", inr(paymentInfo.amountPaid))}${row("Customer", String(d.name))}${row("Email", orderEmail0)}${row("Mobile", String(d.phone))}${row("Why", msg)}</table><p style="font-size:14px;line-height:1.6">Please refund this payment from your ${esc(paymentInfo.gateway)} dashboard or contact the customer.</p>`, env) }).catch(() => {}));
       return bad(msg + " Your payment was received, our team has been alerted and will refund or contact you shortly.");
     };
-    const store = (await getStore(env)) || {};
+    const store = orderStore0;
+    const pinErr = pinBlockedError(store, d.pin);
+    if (pinErr) return await failOrder(pinErr);
+    if (paymentInfo && !paymentEnabled(store, d.pay)) return await failOrder("This payment method was switched off by the store.");
     const prods = new Map((store.products || []).map((x) => [x.id, x]));
     const items = [];
     for (const it of d.items) {
@@ -568,7 +866,7 @@ async function api(req, env, url, ctx) {
     if (paymentInfo && paymentInfo.amountPaid < computedTotal - 1) return await failOrder(`The order total is ${inr(computedTotal)} but ${inr(paymentInfo.amountPaid)} was paid.`);
     const total = computedTotal;
     const overpaid = !!paymentInfo && paymentInfo.amountPaid > computedTotal + 1;
-    const id = "GO" + todayIST().slice(2).replace(/-/g, "") + "-" + Math.floor(1000 + Math.random() * 9000);
+    const id = newOrderId(); // long random suffix: order ids must not be guessable
     const createdAt = new Date().toISOString();
     const verifiedUser = await supabaseUserFromRequest(req);
     const orderEmail = String(d.email).trim().toLowerCase();
@@ -576,8 +874,8 @@ async function api(req, env, url, ctx) {
     if (accountRegistered) await rememberRegisteredAccount(env, verifiedUser);
     const order = { id, name: String(d.name).trim(), phone: String(d.phone).replace(/[^0-9]/g, ""), email: orderEmail,
       address: `${String(d.address).trim()}, ${String(d.city).trim()} ${String(d.pin).trim()}`, items, subtotal: sub, discount: off, delivery: ship,
-      total, coupon, pay: ["UPI", "Card", "COD", "Razorpay", "Cashfree"].includes(d.pay) ? d.pay : "COD", note: String(d.note || "").slice(0, 200),
-      via: d.via === "WhatsApp" ? "WhatsApp" : "Website", status: "Processing", fulfillmentStatus: "Unfulfilled", courier: "", awb: "", trackingUrl: "", adminNote: overpaid ? `Customer paid ${inr(paymentInfo.amountPaid)} but the order total is ${inr(computedTotal)} — refund the difference.` : "",
+      total, coupon, pay: d.pay, codConfirmation, note: String(d.note || "").slice(0, 200),
+      via: d.via === "WhatsApp" ? "WhatsApp" : "Website", status: "Processing", fulfillmentStatus: "Unfulfilled", courier: "", awb: "", trackingUrl: "", adminNote: overpaid ? `Customer paid ${inr(paymentInfo.amountPaid)} but the order total is ${inr(computedTotal)} — refund the difference.` : (codConfirmation === "pending" ? "COD — confirm with customer before dispatch." : ""),
       payment: paymentInfo || undefined,
       accountRegistered, accountId: accountRegistered ? verifiedUser.id : "",
       stockRestored: false, refundStatus: "", returnStatus: "", date: todayIST(), createdAt, events: [{ status: "Processing", note: "Order received", at: createdAt }] };
@@ -586,6 +884,12 @@ async function api(req, env, url, ctx) {
     await env.DATA.put(orderKey, JSON.stringify(order));
     await env.DATA.put("orderid:" + id, orderKey);
     await env.DATA.put("ordered:" + order.email, "1");
+    if (d.pay === "COD") {
+      const codDayKey = `codcount:${order.phone.slice(-10)}:${todayIST()}`;
+      const codToday = parseInt((await env.DATA.get(codDayKey)) || "0", 10);
+      await env.DATA.put(codDayKey, String(codToday + 1), { expirationTtl: 36 * 3600 });
+    }
+    if (paymentInfo) { try { await env.DATA.delete(`pending:${paymentInfo.gateway}:${paymentInfo.orderRef}`); } catch (e) {} }
     // Inventory is reserved immediately when the order is accepted.
     const LOW_STOCK_AT = 5;
     const lowStockNow = [];
@@ -617,25 +921,137 @@ async function api(req, env, url, ctx) {
         html: shell(`New order ${id}`, `<table style="width:100%;font-size:14px">${row("Customer", order.name)}${row("Mobile", order.phone)}${row("Email", order.email)}${row("Address", order.address)}${row("Payment", order.pay)}${row("Came via", order.via)}${order.note ? row("Gift note", order.note) : ""}</table><hr style="border:0;border-top:1px solid #E2E7E3;margin:14px 0">${table}`, env),
       }),
       mailCustomer(env, { to: order.email, name: order.name, subject: `Thank you, ${order.name.split(" ")[0]}! Your Green Ocean order ${id} is received 🌿`,
-        html: shell(`Thank you, ${order.name.split(" ")[0]}! 🌿`, `<p style="font-size:15px;line-height:1.6">We have received your order and our nursery team is already picking the healthiest plants for you. Your payment method is <b>${esc(order.pay)}</b>. We will contact you on <b>${esc(order.phone)}</b> only if we need to confirm a delivery detail.</p>${table}<p style="margin:14px 0"><a href="${url.origin}/invoice/${encodeURIComponent(id)}?email=${encodeURIComponent(order.email)}" style="color:#14532d;font-weight:700;text-decoration:none">📄 Download your invoice</a></p><p style="font-size:14px;color:#6B7A72;margin-top:14px">Delivering to: ${esc(order.address)}</p><p style="font-size:14px;line-height:1.6">Questions? Just reply to this email.<br>— Team Green Ocean</p>`, env) }),
+        html: shell(`Thank you, ${order.name.split(" ")[0]}! 🌿`, `<p style="font-size:15px;line-height:1.6">We have received your order and our nursery team is already picking the healthiest plants for you. Your payment method is <b>${esc(order.pay)}</b>. We will contact you on <b>${esc(order.phone)}</b> only if we need to confirm a delivery detail.</p>${table}<p style="margin:14px 0"><a href="${url.origin}/invoice/${encodeURIComponent(id)}?email=${encodeURIComponent(order.email)}&phone=${encodeURIComponent(order.phone.slice(-4))}" style="color:#14532d;font-weight:700;text-decoration:none">📄 Download your invoice</a></p><p style="font-size:14px;color:#6B7A72;margin-top:14px">Delivering to: ${esc(order.address)}</p><p style="font-size:14px;line-height:1.6">Questions? Just reply to this email.<br>— Team Green Ocean</p>`, env) }),
     ]);
     return json({ ok: true, id, total: order.total, subtotal: sub, discount: off, delivery: ship, coupon, ownerMailed: ownerMail.sent, customerMailed: custMail.sent });
   }
 
 
 
+  /* Payment webhooks: if the customer paid but the browser closed before the
+     order was created, the gateway tells us here and we create the order from
+     the checkout draft saved when the gateway order was made. Idempotent: the
+     pay:<gateway>:<ref> record in /api/orders makes replays return the same order. */
+  if (p === "/api/webhooks/razorpay" && m === "POST") {
+    if (!env.RAZORPAY_WEBHOOK_SECRET) return bad("Webhook not configured.", 503);
+    const raw = await req.text();
+    const expected = await hmacHex(env.RAZORPAY_WEBHOOK_SECRET, raw);
+    if (!safeEqual(String(req.headers.get("x-razorpay-signature") || ""), expected)) return bad("Invalid signature.", 401);
+    let evt; try { evt = JSON.parse(raw || "{}"); } catch { return bad("Bad payload."); }
+    const pay = evt && evt.payload && evt.payload.payment && evt.payload.payment.entity;
+    if (!["payment.captured", "order.paid"].includes(evt.event) || !pay || !pay.id || !pay.order_id) return json({ ok: true, ignored: true });
+    if (await env.DATA.get("pay:Razorpay:" + pay.id)) return json({ ok: true, duplicate: true });
+    const draft = await env.DATA.get("pending:Razorpay:" + pay.order_id, "json");
+    if (!draft) {
+      await env.DATA.put("payfail:" + Date.now() + ":" + pay.id, JSON.stringify({ gateway: "Razorpay", ref: pay.id, orderRef: pay.order_id, amountPaid: (pay.amount || 0) / 100, reason: "Webhook: no checkout draft found", at: new Date().toISOString() }));
+      ctx.waitUntil(mailOwner(env, { subject: `⚠️ Razorpay payment ${pay.id} received but no order draft found`,
+        text: `Razorpay payment ${pay.id} of ${inr((pay.amount || 0) / 100)} (order ${pay.order_id}) arrived by webhook but no checkout details were saved. Please check the Razorpay dashboard and contact/refund the customer.`,
+        html: shell("Payment received, order not created", `<p style="font-size:14px;line-height:1.6">Razorpay payment <b>${esc(pay.id)}</b> of ${inr((pay.amount || 0) / 100)} arrived but no checkout details were saved for it. Please check the Razorpay dashboard and contact or refund the customer.</p>`, env) }).catch(() => {}));
+      return json({ ok: true, orphan: true });
+    }
+    const signature = await hmacHex(env.RAZORPAY_KEY_SECRET || "", pay.order_id + "|" + pay.id);
+    const inner = new Request(url.origin + "/api/orders", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...draft, pay: "Razorpay", razorpay_order_id: pay.order_id, razorpay_payment_id: pay.id, razorpay_signature: signature }) });
+    const res = await api(inner, env, new URL(url.origin + "/api/orders"), ctx, true);
+    return res.status >= 500 ? res : json({ ok: true });
+  }
+  if (p === "/api/webhooks/cashfree" && m === "POST") {
+    const secret = env.CASHFREE_WEBHOOK_SECRET || env.CASHFREE_SECRET_KEY;
+    if (!secret) return bad("Webhook not configured.", 503);
+    const raw = await req.text();
+    const ts = String(req.headers.get("x-webhook-timestamp") || "");
+    const expected = await hmacB64(secret, ts + raw);
+    if (!ts || !safeEqual(String(req.headers.get("x-webhook-signature") || ""), expected)) return bad("Invalid signature.", 401);
+    let evt; try { evt = JSON.parse(raw || "{}"); } catch { return bad("Bad payload."); }
+    const data = (evt && evt.data) || {};
+    const cfOrder = data.order || {}, cfPay = data.payment || {};
+    const paid = cfPay.payment_status === "SUCCESS" || cfOrder.order_status === "PAID" || evt.type === "PAYMENT_SUCCESS_WEBHOOK";
+    if (!paid || !cfOrder.order_id) return json({ ok: true, ignored: true });
+    const draft = await env.DATA.get("pending:Cashfree:" + cfOrder.order_id, "json");
+    if (!draft) {
+      const info = await cashfreeOrderStatus(cfOrder.order_id, env);
+      if (info && await env.DATA.get("pay:Cashfree:" + (info.cfOrderId || cfOrder.order_id))) return json({ ok: true, duplicate: true });
+      await env.DATA.put("payfail:" + Date.now() + ":" + cfOrder.order_id, JSON.stringify({ gateway: "Cashfree", ref: String(cfPay.cf_payment_id || cfOrder.order_id), orderRef: cfOrder.order_id, amountPaid: Number(cfOrder.order_amount || 0), reason: "Webhook: no checkout draft found", at: new Date().toISOString() }));
+      ctx.waitUntil(mailOwner(env, { subject: `⚠️ Cashfree payment for ${cfOrder.order_id} received but no order draft found`,
+        text: `Cashfree order ${cfOrder.order_id} of ${inr(cfOrder.order_amount || 0)} was paid but no checkout details were saved. Please check the Cashfree dashboard and contact/refund the customer.`,
+        html: shell("Payment received, order not created", `<p style="font-size:14px;line-height:1.6">Cashfree order <b>${esc(cfOrder.order_id)}</b> of ${inr(cfOrder.order_amount || 0)} was paid but no checkout details were saved. Please check the Cashfree dashboard and contact or refund the customer.</p>`, env) }).catch(() => {}));
+      return json({ ok: true, orphan: true });
+    }
+    const inner = new Request(url.origin + "/api/orders", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...draft, pay: "Cashfree", cashfree_order_id: cfOrder.order_id }) });
+    const res = await api(inner, env, new URL(url.origin + "/api/orders"), ctx, true);
+    return res.status >= 500 ? res : json({ ok: true });
+  }
+
   /* signed-in browser order refresh */
   if (p === "/api/orders/status" && m === "POST") {
+    if (await limited(env, req, "orderstatus", 30, 600)) return bad("Too many requests. Please try again in a few minutes.", 429);
     let d; try { d = await readJSON(req); } catch { return bad("Could not read that request."); }
     const email = String(d.email || "").trim().toLowerCase(), ids = Array.isArray(d.ids) ? d.ids.slice(0, 30).map(String) : [];
     if (!RULES.email(email) || !ids.length) return bad("Account email and order numbers are required.");
+    const phones = (d.phones && typeof d.phones === "object") ? d.phones : {};
     const out = [];
     for (const id of ids) {
       const found = await findOrder(env, id); if (!found) continue;
-      if (String(found.order.email || "").toLowerCase() !== email) continue;
+      if (!await orderOwnership(req, env, found.order, email, phones[id] || d.phoneLast4)) continue;
       out.push({ ...found.order, _key: undefined });
     }
     return json({ ok: true, orders: out });
+  }
+
+  /* signed-in customer's full order history, from the server — so orders
+     show on any phone after login, not only in the browser that ordered.
+     Ownership is the verified Supabase token; the email comes from the token,
+     never from the request body. */
+  if (p === "/api/orders/mine" && m === "POST") {
+    if (await limited(env, req, "ordermine", 30, 600)) return bad("Too many requests. Please try again in a few minutes.", 429);
+    const user = await supabaseUserFromRequest(req);
+    if (!user || !user.email) return bad("Please sign in to see your orders.", 401);
+    const email = String(user.email).trim().toLowerCase();
+    const out = [];
+    let cursor;
+    do {
+      const l = await env.DATA.list({ prefix: "order:", limit: 1000, ...(cursor ? { cursor } : {}) });
+      for (const k of l.keys) {
+        const order = await env.DATA.get(k.name, "json");
+        if (order && String(order.email || "").trim().toLowerCase() === email) {
+          const { adminNote, payment, ...safe } = order;
+          out.push(safe);
+        }
+      }
+      if (l.list_complete) break;
+      cursor = l.cursor;
+    } while (cursor);
+    out.sort((a, b) => String(b.createdAt || b.date || "").localeCompare(String(a.createdAt || a.date || "")));
+    return json({ ok: true, orders: out.slice(0, 50) });
+  }
+
+  /* guest order tracking: order id + the mobile number used at checkout
+     (full number, or its last 4 digits). Rate-limited per connection and per
+     order id; the reply carries status only — no email, no full address. */
+  if (p === "/api/orders/track" && m === "POST") {
+    if (await limited(env, req, "ordertrack", 10, 600)) return bad("Too many tracking tries. Please wait a few minutes.", 429);
+    let d; try { d = await readJSON(req); } catch { return bad("Could not read that request."); }
+    const id = String(d.id || "").trim().toUpperCase();
+    const phone = String(d.phone || "").replace(/[^0-9]/g, "");
+    const generic = "We could not find an order with that order ID and mobile number. Please check both and try again.";
+    if (!/^[A-Z0-9-]{4,40}$/.test(id) || !(phone.length === 4 || phone.length >= 10)) return bad(generic, 404);
+    if (await limitedKey(env, "rl:ordertrack:" + id, 10, 600)) return bad("Too many tracking tries for this order. Please wait a few minutes.", 429);
+    const found = await findOrder(env, id);
+    if (!found) return bad(generic, 404);
+    const o = found.order;
+    const orderPhone = String(o.phone || "").replace(/[^0-9]/g, "");
+    const phoneOk = phone.length === 4
+      ? orderPhone.slice(-4) === phone
+      : orderPhone.slice(-10) === phone.slice(-10);
+    if (!phoneOk) return bad(generic, 404);
+    return json({ ok: true, order: {
+      id: o.id, status: o.status, date: o.date, createdAt: o.createdAt || "",
+      items: (o.items || []).map((i) => ({ name: i.name, qty: i.qty, price: i.price })),
+      total: o.total, pay: o.pay, courier: o.courier || "", awb: o.awb || "",
+      trackingUrl: safeStoredUrl(o.trackingUrl || "", false) === "#/shop" ? "" : (o.trackingUrl || ""),
+      events: (o.events || []).map((e) => ({ status: e.status, at: e.at })),
+    } });
   }
 
   /* customer order cancellation — only before shipment */
@@ -646,7 +1062,7 @@ async function api(req, env, url, ctx) {
     if (!id || !RULES.email(email)) return bad("Order number and account email are required.");
     const found = await findOrder(env, id); if (!found) return bad("Order not found.", 404);
     const order = found.order;
-    if (String(order.email || "").toLowerCase() !== email) return bad("This order does not match that account.", 403);
+    if (!await orderOwnership(req, env, order, email, d.phoneLast4)) return bad("This order does not match that account.", 403);
     if (!["Processing", "Packed"].includes(order.status)) return bad("This order can no longer be cancelled online. Please contact support.");
     const store = await getStore(env);
     if (store && Array.isArray(store.products) && !order.stockRestored) {
@@ -672,7 +1088,7 @@ async function api(req, env, url, ctx) {
     if (!orderId || !RULES.email(email) || !RULES.text(d.reason, 2, 100) || !RULES.text(d.details, 8, 1600)) return bad("Please complete the return request.");
     const found = await findOrder(env, orderId); if (!found) return bad("Order not found.", 404);
     const order = found.order;
-    if (String(order.email || "").toLowerCase() !== email) return bad("This order does not match that account.", 403);
+    if (!await orderOwnership(req, env, order, email, d.phoneLast4)) return bad("This order does not match that account.", 403);
     if (order.status !== "Delivered") return bad("A return can be requested after the order is delivered.");
     const delivered = new Date(order.deliveredAt || order.createdAt || order.date); const age = (Date.now() - delivered.getTime()) / 86400000;
     if (Number.isFinite(age) && age > 7.99) return bad("The 7-day return request window for this order has ended.");
@@ -680,7 +1096,7 @@ async function api(req, env, url, ctx) {
     if (!selected.items.length) return bad("Select at least one item from the order.");
     const existingList = await env.DATA.list({ prefix: "return:", limit: 1000 });
     for (const k of existingList.keys) { const r = await env.DATA.get(k.name, "json"); if (r && r.orderId === orderId && !["Rejected", "Closed"].includes(r.status)) return bad("A return request for this order is already open."); }
-    const at = new Date().toISOString(), id = "RET" + todayIST().replace(/-/g, "").slice(2) + "-" + Math.floor(1000 + Math.random() * 9000);
+    const at = new Date().toISOString(), id = "RET" + todayIST().replace(/-/g, "").slice(2) + "-" + randomCode(8);
     const rr = { id, orderId, orderKey: found.key, name: order.name, email: order.email, phone: order.phone, items: selected.items,
       amount: selected.total, reason: String(d.reason).trim().slice(0, 100), details: String(d.details).trim().slice(0, 1600),
       preferred: ["Refund", "Replacement"].includes(d.preferred) ? d.preferred : "Refund", status: "Requested", resolution: "", adminNote: "",
@@ -719,6 +1135,7 @@ async function api(req, env, url, ctx) {
   if (p === "/api/subscribe" && m === "POST") {
     if (await limited(env, req, "sub", 5, 600)) return bad("Please try again in a few minutes.", 429);
     let d; try { d = await readJSON(req); } catch { return bad("Could not read that."); }
+    if (d.website) return json({ ok: true }); // honeypot
     if (!RULES.email(d.email)) return bad("Please enter a valid email.");
     const email = String(d.email).trim().toLowerCase();
     const key = "sub:" + email;
@@ -731,6 +1148,7 @@ async function api(req, env, url, ctx) {
   if (p === "/api/reviews" && m === "POST") {
     if (await limited(env, req, "rev", 5, 600)) return bad("Please try again in a few minutes.", 429);
     let d; try { d = await readJSON(req); } catch { return bad("Could not read the review."); }
+    if (d.website) return json({ ok: true }); // honeypot
     const rating = parseInt(d.rating, 10);
     if (!RULES.name(d.name) || !RULES.text(d.text, 3, 1000) || !(rating >= 1 && rating <= 5) || !RULES.text(d.product, 2, 80)) return bad("Please fill the review correctly.");
     const photo = String(d.photo || "");
@@ -742,7 +1160,21 @@ async function api(req, env, url, ctx) {
 
   /* ---------- admin commerce ---------- */
   if (p.startsWith("/api/admin/")) {
-    if (!isAdmin(req, env)) return bad("Wrong admin password.", 401);
+    const denied = await adminGuard(req, env); if (denied) return denied;
+    /* Full stored store for the signed-in admin only (all coupons + hidden
+       customers). The public /api/store never contains these. */
+    if (p === "/api/admin/store" && m === "GET") {
+      const s = await getStore(env);
+      /* Never echo legacy admin credentials back, even to the signed-in
+         admin. Coupons (incl. secret ones) and hiddenCustomers are returned
+         in full so publishing can never wipe them. */
+      let store = s;
+      if (s && s.settings && typeof s.settings === "object") {
+        const { adminPass, adminEmail, ...settings } = s.settings;
+        store = { ...s, settings };
+      }
+      return json({ ok: true, store, v: s ? s.updatedAt : null });
+    }
     const grab = async (prefix, limit) => {
       const l = await env.DATA.list({ prefix, limit: 1000 });
       const keys = l.keys.map((k) => k.name).sort().reverse().slice(0, limit);
@@ -872,6 +1304,7 @@ async function api(req, env, url, ctx) {
               await saveStore(env,store,url.origin);await Promise.all(logs.map((x)=>logInventory(env,x)));cur.stockRestored=false;
             }
             cur.status=d.status; const at=new Date().toISOString(); pushOrderEvent(cur,d.status,cur.adminNote||"");
+            if (["Packed", "Shipped", "Out for delivery", "Delivered"].includes(d.status) && cur.codConfirmation === "pending") cur.codConfirmation = "confirmed";
             if(d.status==="Packed")cur.packedAt=at;if(d.status==="Shipped")cur.shippedAt=at;if(d.status==="Out for delivery")cur.outForDeliveryAt=at;if(d.status==="Delivered")cur.deliveredAt=at;if(d.status==="Cancelled")cur.cancelledAt=at;
             const messages={Packed:"Your order has been packed by our nursery team and is being prepared for dispatch.",Shipped:"Your Green Ocean order has been shipped.","Out for delivery":"Your order is out for delivery today.",Delivered:"Your order has been marked delivered. We hope your plants arrived healthy and happy.",Cancelled:"Your order has been cancelled and reserved stock has been released."};
             if(messages[d.status]) await mailOrderUpdate(env,cur,`Order ${d.status}`,messages[d.status]);
@@ -897,7 +1330,7 @@ function siteBase(store, url) {
 function cleanPathname(p) { p = String(p || "/").replace(/\/{2,}/g, "/"); return p !== "/" ? p.replace(/\/+$/, "") : p; }
 function isAppRoute(path) {
   path = cleanPathname(path);
-  return path === "/" || /^\/(shop|product(?:\/[^/]+)?|blog(?:\/[^/]+)?|page(?:\/[^/]+)?|cart|wishlist|checkout|thanks(?:\/[^/]+)?|orders|account|login|signup|sitemap|admin(?:\/[^/]+)?)$/.test(path);
+  return path === "/" || /^\/(shop|product(?:\/[^/]+)?|blog(?:\/[^/]+)?|page(?:\/[^/]+)?|cart|wishlist|checkout|thanks(?:\/[^/]+)?|orders|track|account|login|signup|sitemap|csboss(?:\/[^/]+)?|admin(?:\/[^/]+)?)$/.test(path);
 }
 function pageParts(store, url) {
   const path = cleanPathname(url.pathname), seg = path.split("/").filter(Boolean), base = siteBase(store, url);
@@ -912,7 +1345,7 @@ function pageParts(store, url) {
   const pinMatch=rawAddr.match(/\b(\d{6})\b/);
   const biz = {"@context":"https://schema.org","@type":"LocalBusiness","@id":base+"/#business",name:store?.settings?.store||"Green Ocean",url:base+"/",image:media.hero?base+media.hero:base+"/assets/img/hero.jpg",logo:media.logo?base+media.logo:base+"/assets/img/logo.png",telephone:store?.settings?.phone||"",email:store?.settings?.email||"",address:{"@type":"PostalAddress",streetAddress:rawAddr||"Balihari",addressLocality:"Dhanbad",addressRegion:"Jharkhand",postalCode:pinMatch?pinMatch[1]:"828116",addressCountry:"IN"},priceRange:"₹₹"};
   const crumbs = (items) => ({"@context":"https://schema.org","@type":"BreadcrumbList",itemListElement:items.map((x,i)=>({"@type":"ListItem",position:i+1,name:x[0],item:base+x[1]}))});
-  const privatePage = ["admin","account","orders","cart","checkout","thanks","login","signup","wishlist"].includes(seg[0]||"");
+  const privatePage = ["csboss","admin","account","orders","track","cart","checkout","thanks","login","signup","wishlist"].includes(seg[0]||"");
   if (privatePage) robots = "noindex,follow"; else schemas.push(biz);
   if (!seg.length) {
     title = "Green Ocean — Buy Indoor Plants, Planters & Plant Gifts Online";
@@ -921,8 +1354,8 @@ function pageParts(store, url) {
     const product = (store?.products||[]).find(x=>String(x.id)===seg[1]);
     if (product) {
       const category=(store?.categories||[]).find(c=>c.id===product.cat);
-      title = product.seoTitle || `${product.name} | Buy Online at Green Ocean`; desc = product.seoDesc || product.desc || product.sub || desc;
-      const revs=(store?.reviews||[]).filter(r=>r.status==="Published"&&r.product===product.name);
+      title = scrubStoreText(product.seoTitle || `${product.name} | Buy Online at Green Ocean`); desc = product.seoDesc || product.desc || product.sub || desc;
+      const revs=(store?.reviews||[]).filter(r=>r.status==="Published"&&r.product===product.name&&!DEMO_REVIEW_IDS.has(String(r.id)));
       const ps={"@context":"https://schema.org","@type":"Product","@id":base+path+"#product",name:product.name,description:product.desc||product.sub||"",image:[abs(product.img)||base+"/assets/img/hero.jpg"],sku:String(product.sku||product.id),brand:{"@type":"Brand",name:"Green Ocean"},offers:{"@type":"Offer",url:base+path,priceCurrency:"INR",price:Number(product.price||0).toFixed(2),availability:Number(product.stock||0)>0?"https://schema.org/InStock":"https://schema.org/OutOfStock",itemCondition:"https://schema.org/NewCondition",seller:{"@id":base+"/#business"}}};
       if(revs.length){const avg=revs.reduce((a,r)=>a+Number(r.rating||0),0)/revs.length;ps.aggregateRating={"@type":"AggregateRating",ratingValue:avg.toFixed(1),reviewCount:revs.length};ps.review=revs.slice(0,8).map(r=>({"@type":"Review",author:{"@type":"Person",name:r.name},datePublished:r.date,reviewBody:r.text,reviewRating:{"@type":"Rating",ratingValue:Number(r.rating||0),bestRating:5,worstRating:1},...(r.photo?{image:r.photo}:{})}));}
       schemas.push(ps,crumbs([["Home","/"],["Shop","/shop"],[category?.name||"Category","/shop?cat="+encodeURIComponent(product.cat)],[product.name,path]]));
@@ -940,7 +1373,7 @@ function pageParts(store, url) {
   }
   let canonical = base + path;
   if (seg[0] === "shop") { const c=url.searchParams.get("cat"); if(c) canonical += "?cat="+encodeURIComponent(c); }
-  return { title, desc, robots, canonical, schemas };
+  return { title: scrubStoreText(title), desc: scrubStoreText(desc), robots, canonical, schemas };
 }
 function replaceTag(html, re, replacement) { return re.test(html) ? html.replace(re, replacement) : html.replace("</head>", replacement+"\n</head>"); }
 function injectSEO(html, parts) {
@@ -972,13 +1405,15 @@ async function serveSitemap(env,url){
   const xml=`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...new Set(paths)].map(p=>`  <url><loc>${xmlEsc(base+p)}</loc></url>`).join("\n")}\n</urlset>`;
   return new Response(xml,{headers:{"content-type":"application/xml; charset=UTF-8","cache-control":"public, max-age=3600"}});
 }
-async function serveInvoice(env,url,orderId){
+async function serveInvoice(req,env,url,orderId){
+  if(await limited(env,req,"invoice",20,600))return bad("Too many invoice requests. Please try again in a few minutes.",429);
   const store=(await getStore(env))||{}, s=store.settings||{};
   const email=String(url.searchParams.get("email")||"").trim().toLowerCase();
-  if(!RULES.email(email))return bad("Add your order email as ?email= to view this invoice.",400);
+  const phone=String(url.searchParams.get("phone")||"").replace(/[^0-9]/g,"").slice(-4);
+  if(!RULES.email(email)||phone.length!==4)return bad("Open the invoice link from your order email or your Orders page.",400);
   const found=await findOrder(env,orderId); if(!found)return bad("Order not found.",404);
   const o=found.order;
-  if(String(o.email||"").toLowerCase()!==email)return bad("That email does not match this order.",403);
+  if(String(o.email||"").toLowerCase()!==email||String(o.phone||"").replace(/[^0-9]/g,"").slice(-4)!==phone)return bad("That email and mobile number do not match this order.",403);
   const itemRows=(o.items||[]).map(i=>`<tr><td>${esc(i.name)}</td><td style="text-align:center">${i.qty}</td><td style="text-align:right">${inr(i.price)}</td><td style="text-align:right">${inr(i.price*i.qty)}</td></tr>`).join("");
   const html=`<!doctype html><html><head><meta charset="utf-8"><title>Invoice ${esc(o.id)}</title>
 <style>
@@ -1018,29 +1453,68 @@ th{color:#6B7A72;font-weight:600;font-size:9px;text-transform:uppercase}
 </div></body></html>`;
   return new Response(html,{headers:{"content-type":"text/html; charset=UTF-8","cache-control":"no-cache"}});
 }
-async function serveRobots(env,url){const store=(await getStore(env))||{},base=siteBase(store,url);return new Response(`User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /checkout\nDisallow: /account\n\nUser-agent: OAI-SearchBot\nAllow: /\n\nSitemap: ${base}/sitemap.xml\n`,{headers:{"content-type":"text/plain; charset=UTF-8","cache-control":"public, max-age=3600"}});}
+async function serveRobots(env,url){const store=(await getStore(env))||{},base=siteBase(store,url);return new Response(`User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /csboss\nDisallow: /track\nDisallow: /checkout\nDisallow: /account\n\nUser-agent: OAI-SearchBot\nAllow: /\n\nSitemap: ${base}/sitemap.xml\n`,{headers:{"content-type":"text/plain; charset=UTF-8","cache-control":"public, max-age=3600"}});}
+
+/* Unconfirmed COD orders (no captcha configured) older than 72 hours are
+   auto-cancelled and their stock released, so fake orders cannot lock stock.
+   Needs the cron trigger in wrangler.jsonc. */
+async function expirePendingCod(env) {
+  const cutoff = Date.now() - 72 * 3600 * 1000;
+  let cursor;
+  do {
+    const l = await env.DATA.list({ prefix: "order:", limit: 1000, ...(cursor ? { cursor } : {}) });
+    for (const k of l.keys) {
+      const order = await env.DATA.get(k.name, "json");
+      if (!order || order.codConfirmation !== "pending" || order.status !== "Processing") continue;
+      if (new Date(order.createdAt || 0).getTime() > cutoff) continue;
+      const store = await getStore(env);
+      if (store && Array.isArray(store.products) && !order.stockRestored) {
+        const logs = [];
+        for (const it of order.items || []) {
+          const pr = store.products.find((x) => x.id === it.id); if (!pr) continue;
+          const before = Number(pr.stock || 0), after = before + Number(it.qty || 0); pr.stock = after;
+          logs.push({ productId: pr.id, productName: pr.name, before, after, reason: "Unconfirmed COD auto-cancel", ref: order.id, actor: "system" });
+        }
+        await saveStore(env, store);
+        await Promise.all(logs.map((x) => logInventory(env, x)));
+        order.stockRestored = true;
+      }
+      order.status = "Cancelled"; order.cancelledAt = new Date().toISOString();
+      pushOrderEvent(order, "Cancelled", "COD not confirmed within 72 hours");
+      await env.DATA.put(k.name, JSON.stringify(order));
+      await mailOrderUpdate(env, order, "Order cancelled", "Your Cash on Delivery order was cancelled because we could not confirm it. Please order again or contact us if this was a mistake.");
+    }
+    if (l.list_complete) break;
+    cursor = l.cursor;
+  } while (cursor);
+}
 
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(expirePendingCod(env).catch(() => {}));
+  },
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    let resp;
     if (url.pathname.startsWith("/api/")) {
-      try { return await api(req, env, url, ctx); }
-      catch (e) { return bad("Something went wrong on our side. Please try again.", 500); }
+      try { resp = await api(req, env, url, ctx); }
+      catch (e) { resp = bad("Something went wrong on our side. Please try again.", 500); }
+      return withSecurity(resp);
     }
-    if (req.method === "GET" && /^\/media\/[A-Za-z0-9-]+$/.test(url.pathname)) return serveManagedMedia(env, url.pathname.split("/").pop());
-    if (req.method === "GET" && /^\/invoice\/[A-Za-z0-9-]+$/.test(url.pathname)) return serveInvoice(env, url, url.pathname.split("/").pop());
-    if (req.method === "GET" && cleanPathname(url.pathname) === "/sitemap.xml") return serveSitemap(env, url);
-    if (req.method === "GET" && cleanPathname(url.pathname) === "/robots.txt") return serveRobots(env, url);
-    if (req.method === "GET" && url.pathname === "/favicon.ico") return Response.redirect(url.origin + "/assets/img/favicon.png", 301);
+    if (req.method === "GET" && /^\/media\/[A-Za-z0-9-]+$/.test(url.pathname)) return withSecurity(await serveManagedMedia(env, url.pathname.split("/").pop()));
+    if (req.method === "GET" && /^\/invoice\/[A-Za-z0-9-]+$/.test(url.pathname)) return withSecurity(await serveInvoice(req, env, url, url.pathname.split("/").pop()));
+    if (req.method === "GET" && cleanPathname(url.pathname) === "/sitemap.xml") return withSecurity(await serveSitemap(env, url));
+    if (req.method === "GET" && cleanPathname(url.pathname) === "/robots.txt") return withSecurity(await serveRobots(env, url));
+    if (req.method === "GET" && url.pathname === "/favicon.ico") return withSecurity(Response.redirect(url.origin + "/assets/img/favicon.png", 301));
     if (req.method === "GET" && isAppRoute(url.pathname)) {
-      try { return await serveApp(req, env, url); }
-      catch (e) { return bad("The website could not be loaded right now.", 500); }
+      try { return withSecurity(await serveApp(req, env, url)); }
+      catch (e) { return withSecurity(bad("The website could not be loaded right now.", 500)); }
     }
     const asset = await env.ASSETS.fetch(req);
     if (asset.ok && /\/assets\//.test(url.pathname)) {
       const h = new Headers(asset.headers); h.set("cache-control", url.searchParams.has("v") ? "public, max-age=31536000, immutable" : "public, max-age=86400");
-      return new Response(asset.body, { status: asset.status, headers: h });
+      return withSecurity(new Response(asset.body, { status: asset.status, headers: h }));
     }
-    return asset;
+    return withSecurity(asset);
   },
 };

@@ -70,7 +70,7 @@ Pots and planters are supplied as described on each product page.
 
 ## Prices and payment
 All prices are in Indian Rupees and include applicable taxes unless stated otherwise.
-Delivery charges, if any, are shown at checkout before you pay. Orders above ₹499 get free delivery.
+Delivery charges, if any, are shown at checkout before you pay. Orders of ₹499 or more get free delivery.
 If a price is shown wrongly because of an obvious mistake, we may cancel that order and refund you in full.
 We accept the payment methods shown at checkout, which may include UPI, cards and cash on delivery.
 

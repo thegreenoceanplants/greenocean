@@ -8,9 +8,9 @@ function adminLogin(){
   return `<div style="min-height:100vh;display:grid;place-items:center;padding:20px;background:linear-gradient(140deg,#0C3A28,#15563D)">
    <form class="panel" id="admForm" novalidate style="width:100%;max-width:380px;padding:24px">
      <div class="logo" style="justify-content:center;margin-bottom:8px"><img src="${src('img:logo')}" alt="${esc(DB.settings.store)}" style="height:82px;width:auto;display:block;object-fit:contain"></div>
-     <p style="text-align:center;color:var(--muted);font-size:13px;margin:0 0 18px">Admin panel · sign in to manage the store</p>
+     <p style="text-align:center;color:var(--muted);font-size:13px;margin:0 0 18px">Sign in to manage the store</p>
      <div class="field"><label for="adm_user">Username</label><div class="ifield"><span class="ico">${ic('user',18)}</span>
-       <input class="inp" id="adm_user" name="user" data-v="any" data-label="Username" placeholder="admin" autocomplete="username" autocapitalize="none" spellcheck="false"></div></div>
+       <input class="inp" id="adm_user" name="user" data-v="any" data-label="Username" placeholder="csboss" autocomplete="username" autocapitalize="none" spellcheck="false"></div></div>
      <div class="field"><label for="adm_pass">Password</label><div class="ifield"><span class="ico">${ic('lock',18)}</span>
        <input class="inp has-eye" id="adm_pass" type="password" name="pass" data-v="any" data-label="Password" placeholder="Enter password" autocomplete="current-password">
        <button type="button" class="eye" data-act="eye" aria-label="Show password">${ic('eye',18)}</button></div></div>
@@ -28,7 +28,7 @@ function adminNavBadge(key){
 }
 function adminNavItem(key,page){
   const n=NAV.find(x=>x[0]===key); if(!n)return '';
-  return `<a href="#/admin/${n[0]}" class="${page===n[0]?'on':''}"><span class="admin-nav-icon">${ic(n[2],16)}</span><span>${n[1]}</span>${adminNavBadge(key)}</a>`;
+  return `<a href="#/csboss/${n[0]}" class="${page===n[0]?'on':''}"><span class="admin-nav-icon">${ic(n[2],16)}</span><span>${n[1]}</span>${adminNavBadge(key)}</a>`;
 }
 function adminShell(page,body,title,sub,actions){
   const groups=[
@@ -52,7 +52,7 @@ function adminShell(page,body,title,sub,actions){
      <button class="icon-btn" data-act="notif" aria-label="Notifications">${ic('bell',19)}${(()=>{const n=DB.orders.filter(o=>['Processing','Packed'].includes(o.status)).length+(API.messages||[]).filter(m=>!m.read).length+(API.returns||[]).filter(r=>['Requested','Under review'].includes(r.status)).length;return n?`<span class="dot">${n}</span>`:'';})()}</button>
      <div class="admin-profile"><span class="av">${esc(initials)}</span><span class="admin-profile-meta"><b>Admin</b><small>${esc(DB.settings.adminEmail)}</small></span></div>
      <button class="btn btn-line btn-sq btn-sm adm-out" data-act="admLogout" aria-label="Sign out">Sign out</button></div>
-   <div class="acontent">${page!=='dashboard'?backBar('Back to dashboard','#/admin/dashboard'):''}
+   <div class="acontent">${page!=='dashboard'?backBar('Back to dashboard','#/csboss/dashboard'):''}
      ${page==='dashboard'?'':`<div class="ahead"><div><h1>${esc(title)}</h1><p>${esc(sub||'')}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap">${actions||''}</div></div>`}${body}</div>
   </div></div>`;
 }
@@ -111,43 +111,43 @@ function admDashboard(){
    ${!API.on?`<div class="panel" style="margin-bottom:14px;background:#F4F7F5"><b>${ic('eye',14)} Preview mode</b><p style="margin:5px 0 0;font-size:11.8px;color:var(--adm-muted)">Changes in this copy stay in this browser. Use the live admin at greenocean.co.in to update the public store.</p></div>`:''}
 
    <div class="admin-metric-grid">
-     <a class="admin-metric-card" href="#/admin/reports"><span class="admin-metric-ico sales">${ic('wallet',19)}</span><span><small class="admin-metric-label">Net sales</small><b class="admin-metric-value">${money(st.revenue)}</b><small class="admin-metric-meta ${st.revenue<st.prevRevenue?'down':''}">${trend(st.revenue,st.prevRevenue)}</small></span></a>
-     <a class="admin-metric-card" href="#/admin/orders"><span class="admin-metric-ico orders">${ic('bag',19)}</span><span><small class="admin-metric-label">Orders</small><b class="admin-metric-value">${st.orders.toLocaleString('en-IN')}</b><small class="admin-metric-meta ${st.orders<st.prevOrders?'down':''}">${trend(st.orders,st.prevOrders)} · AOV ${money(avgOrder)}</small></span></a>
-     <a class="admin-metric-card" href="#/admin/customers"><span class="admin-metric-ico customers">${ic('users',19)}</span><span><small class="admin-metric-label">Customers</small><b class="admin-metric-value">${DB.customers.length.toLocaleString('en-IN')}</b><small class="admin-metric-meta">${st.newCustomers} new in last ${R} days</small></span></a>
-     <a class="admin-metric-card" href="#/admin/inventory"><span class="admin-metric-ico stock">${ic('stack',19)}</span><span><small class="admin-metric-label">Inventory health</small><b class="admin-metric-value">${invUnits.toLocaleString('en-IN')}</b><small class="admin-metric-meta ${lowStock.length?'down':''}">${lowStock.length?lowStock.length+' products need restock':'Stock levels look healthy'}</small></span></a>
+     <a class="admin-metric-card" href="#/csboss/reports"><span class="admin-metric-ico sales">${ic('wallet',19)}</span><span><small class="admin-metric-label">Net sales</small><b class="admin-metric-value">${money(st.revenue)}</b><small class="admin-metric-meta ${st.revenue<st.prevRevenue?'down':''}">${trend(st.revenue,st.prevRevenue)}</small></span></a>
+     <a class="admin-metric-card" href="#/csboss/orders"><span class="admin-metric-ico orders">${ic('bag',19)}</span><span><small class="admin-metric-label">Orders</small><b class="admin-metric-value">${st.orders.toLocaleString('en-IN')}</b><small class="admin-metric-meta ${st.orders<st.prevOrders?'down':''}">${trend(st.orders,st.prevOrders)} · AOV ${money(avgOrder)}</small></span></a>
+     <a class="admin-metric-card" href="#/csboss/customers"><span class="admin-metric-ico customers">${ic('users',19)}</span><span><small class="admin-metric-label">Customers</small><b class="admin-metric-value">${DB.customers.length.toLocaleString('en-IN')}</b><small class="admin-metric-meta">${st.newCustomers} new in last ${R} days</small></span></a>
+     <a class="admin-metric-card" href="#/csboss/inventory"><span class="admin-metric-ico stock">${ic('stack',19)}</span><span><small class="admin-metric-label">Inventory health</small><b class="admin-metric-value">${invUnits.toLocaleString('en-IN')}</b><small class="admin-metric-meta ${lowStock.length?'down':''}">${lowStock.length?lowStock.length+' products need restock':'Stock levels look healthy'}</small></span></a>
    </div>
 
    <div class="admin-action-row">
-     <button class="admin-action" data-link="#/admin/orders"><span class="ai">${ic('bag',17)}</span><span><b>Process orders</b><small>${processing?processing+' need fulfilment':'No pending orders'}</small></span></button>
+     <button class="admin-action" data-link="#/csboss/orders"><span class="ai">${ic('bag',17)}</span><span><b>Process orders</b><small>${processing?processing+' need fulfilment':'No pending orders'}</small></span></button>
      <button class="admin-action" data-edit-product="new"><span class="ai">${ic('plus',17)}</span><span><b>Add new product</b><small>Plant, planter or gardening item</small></span></button>
-     <button class="admin-action" data-link="#/admin/offers?new=1"><span class="ai">${ic('tag',17)}</span><span><b>Create offer</b><small>Coupon or free-shipping promotion</small></span></button>
-     <button class="admin-action" data-link="#/admin/banners"><span class="ai">${ic('image',17)}</span><span><b>Update storefront</b><small>Banner, campaign or seasonal event</small></span></button>
+     <button class="admin-action" data-link="#/csboss/offers?new=1"><span class="ai">${ic('tag',17)}</span><span><b>Create offer</b><small>Coupon or free-shipping promotion</small></span></button>
+     <button class="admin-action" data-link="#/csboss/banners"><span class="ai">${ic('image',17)}</span><span><b>Update storefront</b><small>Banner, campaign or seasonal event</small></span></button>
    </div>
 
    <div class="admin-grid-main">
      <section class="panel admin-sales-card"><div class="admin-sales-top"><div><div class="card-h" style="margin:0"><h3>Sales performance</h3></div><small style="color:var(--adm-muted);font-size:10.5px">Revenue trend for the selected period</small></div><div class="admin-sales-total"><b>${money(st.revenue)}</b><span>${activeOrders.length} non-cancelled orders · AOV ${money(avgOrder)}</span></div></div>${lineChart(st.series,760,210)}<div class="admin-chart-labels">${st.labels.map(l=>`<span>${l}</span>`).join('')}</div></section>
      <section class="panel"><div class="card-h"><div><h3>Needs attention</h3><small style="color:var(--adm-muted);font-size:10.5px">Priority work for today</small></div></div><div class="admin-attention-list">
-       <a class="admin-attention-item" href="#/admin/orders"><span class="ico">${ic('bag',16)}</span><span><b>Orders to process</b><small>Confirm, pack or update status</small></span><span class="admin-attention-count ${processing?'warn':''}">${processing}</span></a>
-       <a class="admin-attention-item" href="#/admin/inventory"><span class="ico">${ic('stack',16)}</span><span><b>Low-stock products</b><small>Restock before items sell out</small></span><span class="admin-attention-count ${lowStock.length?'warn':''}">${lowStock.length}</span></a>
-       <a class="admin-attention-item" href="#/admin/messages"><span class="ico">${ic('mail',16)}</span><span><b>Unread customer messages</b><small>Reply to product and order questions</small></span><span class="admin-attention-count ${unread?'alert':''}">${unread}</span></a>
-       <a class="admin-attention-item" href="#/admin/reviews"><span class="ico">${ic('star',16)}</span><span><b>Reviews awaiting approval</b><small>Publish useful customer feedback</small></span><span class="admin-attention-count">${pendingReviews}</span></a>
+       <a class="admin-attention-item" href="#/csboss/orders"><span class="ico">${ic('bag',16)}</span><span><b>Orders to process</b><small>Confirm, pack or update status</small></span><span class="admin-attention-count ${processing?'warn':''}">${processing}</span></a>
+       <a class="admin-attention-item" href="#/csboss/inventory"><span class="ico">${ic('stack',16)}</span><span><b>Low-stock products</b><small>Restock before items sell out</small></span><span class="admin-attention-count ${lowStock.length?'warn':''}">${lowStock.length}</span></a>
+       <a class="admin-attention-item" href="#/csboss/messages"><span class="ico">${ic('mail',16)}</span><span><b>Unread customer messages</b><small>Reply to product and order questions</small></span><span class="admin-attention-count ${unread?'alert':''}">${unread}</span></a>
+       <a class="admin-attention-item" href="#/csboss/reviews"><span class="ico">${ic('star',16)}</span><span><b>Reviews awaiting approval</b><small>Publish useful customer feedback</small></span><span class="admin-attention-count">${pendingReviews}</span></a>
      </div></section>
    </div>
 
    <div class="admin-section-grid">
-     <section class="panel admin-order-table"><div class="card-h"><div><h3>Recent orders</h3><small style="color:var(--adm-muted);font-size:10.5px">Latest customer purchases and status</small></div><a class="link-more" href="#/admin/orders">View all ${ic('arrow',12)}</a></div>${recent.length?`<div class="scroll-x"><table class="tbl"><thead><tr><th>Order</th><th>Customer</th><th class="hide-mobile">Date</th><th>Total</th><th>Status</th></tr></thead><tbody>${recent.map(o=>`<tr><td class="order-id">#${esc(o.id)}</td><td class="admin-order-customer"><b>${esc(o.name)}</b><small>${esc(o.email||o.phone||'')}</small></td><td class="hide-mobile">${esc(o.date||'—')}</td><td><b>${money(o.total)}</b></td><td><span class="pill ${o.status==='Delivered'?'green':o.status==='Shipped'?'blue':o.status==='Cancelled'?'red':'amber'}">${esc(o.status)}</span></td></tr>`).join('')}</tbody></table></div>`:`<div class="admin-empty-mini">No orders yet. New orders will appear here.</div>`}</section>
-     <section class="panel"><div class="card-h"><div><h3>Inventory watch</h3><small style="color:var(--adm-muted);font-size:10.5px">Products closest to selling out</small></div><a class="link-more" href="#/admin/inventory">Open inventory</a></div><div class="admin-low-stock">${lowStock.length?lowStock.slice(0,5).map(p=>`<div class="admin-stock-row">${pic(p,'thumb')}<span><b>${esc(p.name)}</b><small>${esc((cat(p.cat)||{}).name||'Product')}</small></span><span class="admin-stock-num">${p.stock} left</span></div>`).join(''):`<div class="admin-empty-mini">${ic('check',18)} All active products have healthy stock levels.</div>`}</div></section>
+     <section class="panel admin-order-table"><div class="card-h"><div><h3>Recent orders</h3><small style="color:var(--adm-muted);font-size:10.5px">Latest customer purchases and status</small></div><a class="link-more" href="#/csboss/orders">View all ${ic('arrow',12)}</a></div>${recent.length?`<div class="scroll-x"><table class="tbl"><thead><tr><th>Order</th><th>Customer</th><th class="hide-mobile">Date</th><th>Total</th><th>Status</th></tr></thead><tbody>${recent.map(o=>`<tr><td class="order-id">#${esc(o.id)}</td><td class="admin-order-customer"><b>${esc(o.name)}</b><small>${esc(o.email||o.phone||'')}</small></td><td class="hide-mobile">${esc(o.date||'—')}</td><td><b>${money(o.total)}</b></td><td><span class="pill ${o.status==='Delivered'?'green':o.status==='Shipped'?'blue':o.status==='Cancelled'?'red':'amber'}">${esc(o.status)}</span></td></tr>`).join('')}</tbody></table></div>`:`<div class="admin-empty-mini">No orders yet. New orders will appear here.</div>`}</section>
+     <section class="panel"><div class="card-h"><div><h3>Inventory watch</h3><small style="color:var(--adm-muted);font-size:10.5px">Products closest to selling out</small></div><a class="link-more" href="#/csboss/inventory">Open inventory</a></div><div class="admin-low-stock">${lowStock.length?lowStock.slice(0,5).map(p=>`<div class="admin-stock-row">${pic(p,'thumb')}<span><b>${esc(p.name)}</b><small>${esc((cat(p.cat)||{}).name||'Product')}</small></span><span class="admin-stock-num">${p.stock} left</span></div>`).join(''):`<div class="admin-empty-mini">${ic('check',18)} All active products have healthy stock levels.</div>`}</div></section>
    </div>
 
    <section class="panel" style="margin-bottom:14px"><div class="card-h"><div><h3>Storefront & growth</h3><small style="color:var(--adm-muted);font-size:10.5px">Common tasks for your nursery and gardening store</small></div></div><div class="admin-storefront-grid">
-     <button class="admin-storefront-card" data-link="#/admin/appearance"><span class="ico">${ic('home',17)}</span><b>Homepage</b><small>Hero content, featured sections and brand presentation.</small><span class="go">Edit storefront →</span></button>
-     <button class="admin-storefront-card" data-link="#/admin/banners"><span class="ico">${ic('image',17)}</span><b>Banners & events</b><small>Seasonal campaigns, gifting, festival and event promotions.</small><span class="go">Manage banners →</span></button>
-     <button class="admin-storefront-card" data-link="#/admin/offers"><span class="ico">${ic('tag',17)}</span><b>Offers & coupons</b><small>Create discounts without cluttering the shopping experience.</small><span class="go">Manage offers →</span></button>
-     <button class="admin-storefront-card" data-link="#/admin/blog"><span class="ico">${ic('doc',17)}</span><b>Plant care content</b><small>Publish gardening guides that support discovery and trust.</small><span class="go">Manage blog →</span></button>
-     <button class="admin-storefront-card" data-link="#/admin/media"><span class="ico">${ic('image',17)}</span><b>Media & image sizes</b><small>Replace shared website images and see the exact dimensions for every image type.</small><span class="go">Manage images →</span></button>
+     <button class="admin-storefront-card" data-link="#/csboss/appearance"><span class="ico">${ic('home',17)}</span><b>Homepage</b><small>Hero content, featured sections and brand presentation.</small><span class="go">Edit storefront →</span></button>
+     <button class="admin-storefront-card" data-link="#/csboss/banners"><span class="ico">${ic('image',17)}</span><b>Banners & events</b><small>Seasonal campaigns, gifting, festival and event promotions.</small><span class="go">Manage banners →</span></button>
+     <button class="admin-storefront-card" data-link="#/csboss/offers"><span class="ico">${ic('tag',17)}</span><b>Offers & coupons</b><small>Create discounts without cluttering the shopping experience.</small><span class="go">Manage offers →</span></button>
+     <button class="admin-storefront-card" data-link="#/csboss/blog"><span class="ico">${ic('doc',17)}</span><b>Plant care content</b><small>Publish gardening guides that support discovery and trust.</small><span class="go">Manage blog →</span></button>
+     <button class="admin-storefront-card" data-link="#/csboss/media"><span class="ico">${ic('image',17)}</span><b>Media & image sizes</b><small>Replace shared website images and see the exact dimensions for every image type.</small><span class="go">Manage images →</span></button>
    </div></section>
 
-   ${topProducts.length?`<section class="panel"><div class="card-h"><div><h3>Best-selling products</h3><small style="color:var(--adm-muted);font-size:10.5px">Based on non-cancelled order history</small></div><a class="link-more" href="#/admin/products">Manage products</a></div><div class="scroll-x"><table class="tbl"><thead><tr><th>Product</th><th>Units sold</th><th>Sales value</th></tr></thead><tbody>${topProducts.map(t=>{const p=t.id?prod(t.id):null;return `<tr><td><div style="display:flex;align-items:center;gap:9px">${p?pic(p,'thumb'):''}<b>${esc(t.name||'Product')}</b></div></td><td>${t.qty}</td><td><b>${money(t.revenue)}</b></td></tr>`;}).join('')}</tbody></table></div></section>`:''}
+   ${topProducts.length?`<section class="panel"><div class="card-h"><div><h3>Best-selling products</h3><small style="color:var(--adm-muted);font-size:10.5px">Based on non-cancelled order history</small></div><a class="link-more" href="#/csboss/products">Manage products</a></div><div class="scroll-x"><table class="tbl"><thead><tr><th>Product</th><th>Units sold</th><th>Sales value</th></tr></thead><tbody>${topProducts.map(t=>{const p=t.id?prod(t.id):null;return `<tr><td><div style="display:flex;align-items:center;gap:9px">${p?pic(p,'thumb'):''}<b>${esc(t.name||'Product')}</b></div></td><td>${t.qty}</td><td><b>${money(t.revenue)}</b></td></tr>`;}).join('')}</tbody></table></div></section>`:''}
    `,'Dashboard','');
 }
 
@@ -225,7 +225,7 @@ function admMedia(){
     ['reviews','Customer review photos','900 × 900 px','Review gallery / customer photo evidence','star'],
     ['banners','Homepage slider images','979 × 322 px','Exact homepage slider artwork — keep this exact size','image']
   ];
-  return adminShell('media',`<div class="media-guide-note"><b>Image size guide:</b> Replace images using the dimensions shown below. Keeping the same dimensions/aspect ratio prevents unwanted cropping, height changes and mobile layout shifts. Homepage slider artwork must stay exactly <b>979 × 322 px</b>.<br><b>Automatic replacement:</b> after a new admin-uploaded image is published, the previous admin-uploaded file is removed from server storage automatically.</div><section class="media-group"><div class="media-group-head"><div><h3>Images managed in their own sections</h3><p>These images belong to individual products/content, so edit them from the linked admin page.</p></div></div><div class="media-dynamic-grid">${dyn.map(x=>`<button class="media-dynamic-card" data-link="#/admin/${x[0]}"><span class="mi">${ic(x[4],16)}</span><b>${x[1]}</b><span class="size">${x[2]}</span><small>${x[3]}</small></button>`).join('')}</div></section>${groupHtml}`,'Media & Image Sizes','Change every shared website image from one place, with the correct replacement dimensions.');
+  return adminShell('media',`<div class="media-guide-note"><b>Image size guide:</b> Replace images using the dimensions shown below. Keeping the same dimensions/aspect ratio prevents unwanted cropping, height changes and mobile layout shifts. Homepage slider artwork must stay exactly <b>979 × 322 px</b>.<br><b>Automatic replacement:</b> after a new admin-uploaded image is published, the previous admin-uploaded file is removed from server storage automatically.</div><section class="media-group"><div class="media-group-head"><div><h3>Images managed in their own sections</h3><p>These images belong to individual products/content, so edit them from the linked admin page.</p></div></div><div class="media-dynamic-grid">${dyn.map(x=>`<button class="media-dynamic-card" data-link="#/csboss/${x[0]}"><span class="mi">${ic(x[4],16)}</span><b>${x[1]}</b><span class="size">${x[2]}</span><small>${x[3]}</small></button>`).join('')}</div></section>${groupHtml}`,'Media & Image Sizes','Change every shared website image from one place, with the correct replacement dimensions.');
 }
 
 /* ---------- admin: products ---------- */
@@ -248,7 +248,7 @@ function admProducts(q){
    `<button class="btn btn-primary btn-sq" data-edit-product="new">${ic('plus',15)} Add New Product</button>`);
 }
 function productForm(id){
-  const p=id==='new'?{id:'',name:'',sub:'',cat:DB.categories[0].id,price:'',mrp:'',stock:10,art:'bush',img:'',desc:'',active:true,rating:4.5,reviews:0,badge:'',care:{light:'Bright indirect',water:'Weekly',pet:'Keep away from pets'}}:prod(id);
+  const p=id==='new'?{id:'',name:'',sub:'',cat:DB.categories[0].id,price:'',mrp:'',stock:10,art:'bush',img:'',desc:'',active:true,rating:0,reviews:0,badge:'',care:{light:'Bright indirect',water:'Weekly',pet:'Keep away from pets'}}:prod(id);
   if(!p)return;
   openModal(id==='new'?'Add new product':'Edit product',`<form id="pForm" novalidate>
     <div class="field"><label>Product name</label><input class="inp" name="name" data-v="title" data-label="Product name" value="${esc(p.name)}"></div>
@@ -277,7 +277,7 @@ function productForm(id){
     try{const img=newImg?await storeImageValue(newImg,p.img||''):(p.img||'');
     const obj={id:d.id||uid('p'),name:d.name,sub:d.sub,cat:d.cat,price:+d.price,mrp:+d.mrp||+d.price,stock:+d.stock,
       badge:d.badge,desc:d.desc,active:!!d.active,art:p.art||'bush',img,
-      rating:p.rating||4.5,reviews:p.reviews||0,care:{light:d.light,water:d.water,pet:d.pet}};
+      rating:p.rating||0,reviews:p.reviews||0,care:{light:d.light,water:d.water,pet:d.pet}};
     if(d.id){Object.assign(prod(d.id),obj);} else DB.products.unshift(obj);
     save(); closeLayer(); paint(); toast(d.id?'Product updated':'Product added');}
     catch(e){btn.disabled=false;btn.textContent=label;toast(e.message||'Photo upload failed',true);}
@@ -319,9 +319,9 @@ function admOrders(q){
   const count=st=>DB.orders.filter(o=>o.status===st).length;
   return adminShell('orders',`
    <div class="ops-stats"><div class="ops-stat warn"><span class="oi">${ic('clock',16)}</span><span><small>Processing</small><b>${count('Processing')}</b></span></div><div class="ops-stat"><span class="oi">${ic('box',16)}</span><span><small>Packed</small><b>${count('Packed')}</b></span></div><div class="ops-stat blue"><span class="oi">${ic('truck',16)}</span><span><small>In transit</small><b>${count('Shipped')+count('Out for delivery')}</b></span></div><div class="ops-stat"><span class="oi">${ic('check',16)}</span><span><small>Delivered</small><b>${count('Delivered')}</b></span></div><div class="ops-stat red"><span class="oi">${ic('x',16)}</span><span><small>Cancelled</small><b>${count('Cancelled')}</b></span></div></div>
-   <div class="ops-filterbar"><div class="ops-tabs">${tabs.map(t=>`<button class="tab ${f===t?'on':''}" data-link="#/admin/orders?status=${encodeURIComponent(t)}">${t} (${t==='All'?DB.orders.length:count(t)})</button>`).join('')}</div></div>
+   <div class="ops-filterbar"><div class="ops-tabs">${tabs.map(t=>`<button class="tab ${f===t?'on':''}" data-link="#/csboss/orders?status=${encodeURIComponent(t)}">${t} (${t==='All'?DB.orders.length:count(t)})</button>`).join('')}</div></div>
    <div class="panel"><div class="scroll-x"><table class="tbl"><thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>Delivery</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-    ${list.map(o=>`<tr><td><span class="order-id">#${esc(o.id)}</span><br><small style="color:var(--adm-muted)">${esc(o.date)} · ${esc(o.pay)}</small></td><td class="order-customer"><b>${esc(o.name)}</b><small>${esc(o.phone)} · ${esc(o.email)}</small></td><td>${(o.items||[]).reduce((n,i)=>n+(+i.qty||0),0)}</td><td><b>${money(o.total)}</b></td><td class="order-ship">${o.courier?`<b>${esc(o.courier)}</b><small>${esc(o.awb||'Tracking pending')}</small>`:'<span style="color:var(--adm-muted)">Not assigned</span>'}</td><td><span class="order-status ${orderStatusClass(o.status)}">${esc(o.status)}</span></td><td><div class="order-actions"><button class="btn btn-sm btn-line btn-sq" data-view-order="${o.id}">${ic('eye',13)} View</button><a class="btn btn-sm btn-line btn-sq" target="_blank" rel="noopener" href="/invoice/${encodeURIComponent(o.id)}?email=${encodeURIComponent(o.email)}">${ic('doc',13)} Invoice</a><button class="btn btn-sm btn-primary btn-sq" data-fulfill-order="${o.id}">${ic('edit',13)} Update</button></div></td></tr>`).join('')||`<tr><td colspan="7"><div class="empty">No orders in this view.</div></td></tr>`}</tbody></table></div></div>`,
+    ${list.map(o=>`<tr><td><span class="order-id">#${esc(o.id)}</span><br><small style="color:var(--adm-muted)">${esc(o.date)} · ${esc(o.pay)}</small></td><td class="order-customer"><b>${esc(o.name)}</b><small>${esc(o.phone)} · ${esc(o.email)}</small></td><td>${(o.items||[]).reduce((n,i)=>n+(+i.qty||0),0)}</td><td><b>${money(o.total)}</b></td><td class="order-ship">${o.courier?`<b>${esc(o.courier)}</b><small>${esc(o.awb||'Tracking pending')}</small>`:'<span style="color:var(--adm-muted)">Not assigned</span>'}</td><td><span class="order-status ${orderStatusClass(o.status)}">${esc(o.status)}</span></td><td><div class="order-actions"><button class="btn btn-sm btn-line btn-sq" data-view-order="${o.id}">${ic('eye',13)} View</button><a class="btn btn-sm btn-line btn-sq" target="_blank" rel="noopener" href="/invoice/${encodeURIComponent(o.id)}?email=${encodeURIComponent(o.email)}&phone=${encodeURIComponent(String(o.phone||'').replace(/[^0-9]/g,'').slice(-4))}">${ic('doc',13)} Invoice</a><button class="btn btn-sm btn-primary btn-sq" data-fulfill-order="${o.id}">${ic('edit',13)} Update</button></div></td></tr>`).join('')||`<tr><td colspan="7"><div class="empty">No orders in this view.</div></td></tr>`}</tbody></table></div></div>`,
    'Orders',`${DB.orders.length} total orders · ${count('Processing')+count('Packed')} need fulfilment`,
    `<button class="btn btn-line btn-sq" data-act="exportOrders">${ic('doc',15)} Export CSV</button>`);
 }
@@ -543,7 +543,7 @@ function admSettings(){
      <small class="hint">Leave a box empty to hide that icon in the footer.</small></div>
    <div>
      <div class="panel" style="margin-bottom:14px"><div class="card-h"><h3>Payment & shipping</h3></div>
-       <div class="row2"><div class="field"><label>Free delivery above (₹)</label><input class="inp" type="number" name="freeShipAbove" data-v="num" data-label="Free delivery limit" value="${s.freeShipAbove}"></div>
+       <div class="row2"><div class="field"><label>Free delivery on orders of ₹… or more</label><input class="inp" type="number" name="freeShipAbove" data-v="num" data-label="Free delivery limit" value="${s.freeShipAbove}"></div>
          <div class="field"><label>Delivery fee (₹)</label><input class="inp" type="number" name="shipFee" data-v="num" data-label="Delivery fee" value="${s.shipFee}"></div></div>
        <div class="field"><label>How customers place orders</label>
          <select class="inp" name="orderMode">
@@ -552,7 +552,14 @@ function admSettings(){
          <small class="hint">With WhatsApp, every order arrives on your number with full details.</small></div>
        <label style="display:flex;gap:8px;align-items:center;font-size:13.5px;padding:4px 0"><input type="checkbox" name="razorpayEnabled" ${s.razorpayEnabled?'checked':''}> Accept online payment via Razorpay (UPI/Card/Netbanking)</label>
        <label style="display:flex;gap:8px;align-items:center;font-size:13.5px;padding:4px 0"><input type="checkbox" name="cashfreeEnabled" ${s.cashfreeEnabled?'checked':''}> Accept online payment via Cashfree (UPI/Card/Netbanking)</label>
-       <label style="display:flex;gap:8px;align-items:center;font-size:13.5px;padding:4px 0"><input type="checkbox" name="codEnabled" ${s.codEnabled?'checked':''}> Cash on delivery</label></div>
+       <label style="display:flex;gap:8px;align-items:center;font-size:13.5px;padding:4px 0"><input type="checkbox" name="codEnabled" ${s.codEnabled?'checked':''}> Cash on delivery</label>
+      <div class="card-h" style="margin-top:16px"><h3>Delivery estimate by pincode</h3></div>
+      <div class="field"><label>Estimate zones (one per line: pincode-start | days | area)</label>
+        <textarea class="inp" name="pinZones" style="min-height:110px" placeholder="828|2–3|Dhanbad &amp; nearby">${esc((Array.isArray(s.pinZones)&&s.pinZones.length?s.pinZones:PIN_ZONES_DEFAULT).map(z=>`${z.prefix}|${z.days}|${z.label||''}`).join('\n'))}</textarea>
+        <small class="hint">Customers see this as an <b>estimated</b> delivery time on the product page and at checkout — it is not a promise. Longest matching pincode-start wins. Pincodes not listed show “4–7 working days”.</small></div>
+      <div class="field"><label>Pincodes you cannot deliver to (comma separated, full or starting digits)</label>
+        <input class="inp" name="pinBlocked" value="${esc(s.pinBlocked||'')}" placeholder="e.g. 799, 744101">
+        <small class="hint">Leave empty if you deliver everywhere in India.</small></div></div>
      <div class="panel"><div class="card-h"><h3>SEO</h3></div>
        <div class="field"><label>Meta title</label><input class="inp" name="metaTitle" value="${esc(s.metaTitle)}"></div>
        <div class="field"><label>Meta description</label><textarea class="inp" name="metaDesc">${esc(s.metaDesc)}</textarea></div>
@@ -565,9 +572,9 @@ function admSettings(){
 function admAppearance(){
   const s=DB.settings,first=homeHeroSlides()[0];
   return adminShell('appearance',`
-   <div class="admin-preview-shell"><div class="admin-preview-head"><div><h3>Storefront preview</h3><p>This is the current first homepage slide. The slider artwork already contains its own text and button design.</p></div><a href="https://www.greenocean.co.in/" target="_blank" rel="noopener">Open live store ↗</a></div><div style="border-radius:14px;overflow:hidden;border:1px solid #E0E7E2;background:#EEF4EF;aspect-ratio:979/322"><img src="${src(first.img)}" alt="Homepage first slide" style="width:100%;height:100%;object-fit:cover"></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><a class="btn btn-primary btn-sq" href="#/admin/banners">${ic('image',15)} Edit 4 homepage slides</a><a class="btn btn-line btn-sq" href="#/admin/media">${ic('grid',15)} Media & image sizes</a></div></div>
+   <div class="admin-preview-shell"><div class="admin-preview-head"><div><h3>Storefront preview</h3><p>This is the current first homepage slide. The slider artwork already contains its own text and button design.</p></div><a href="https://www.greenocean.co.in/" target="_blank" rel="noopener">Open live store ↗</a></div><div style="border-radius:14px;overflow:hidden;border:1px solid #E0E7E2;background:#EEF4EF;aspect-ratio:979/322"><img src="${src(first.img)}" alt="Homepage first slide" style="width:100%;height:100%;object-fit:cover"></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><a class="btn btn-primary btn-sq" href="#/csboss/banners">${ic('image',15)} Edit 4 homepage slides</a><a class="btn btn-line btn-sq" href="#/csboss/media">${ic('grid',15)} Media & image sizes</a></div></div>
    <div class="two">
-   <div><div class="panel" style="margin-bottom:14px"><div class="card-h"><h3>Homepage slider artwork</h3></div><p style="font-size:13px;color:var(--muted);margin:0 0 10px">The homepage uses four complete banner images. Replace each banner in <b>Homepage Slider</b> using exactly <b>979 × 322 px</b>. Text shown inside those banners is part of the image itself.</p><a class="btn btn-line btn-sq" href="#/admin/banners">Open Homepage Slider</a></div><div class="panel"><div class="card-h"><h3>Website images</h3></div><p style="font-size:13px;color:var(--muted);margin:0 0 10px">Replace shared photos, logo, page backgrounds and see the exact recommended dimensions from one place.</p><a class="btn btn-line btn-sq" href="#/admin/media">${ic('image',15)} Open Media & Image Sizes</a></div></div>
+   <div><div class="panel" style="margin-bottom:14px"><div class="card-h"><h3>Homepage slider artwork</h3></div><p style="font-size:13px;color:var(--muted);margin:0 0 10px">The homepage uses four complete banner images. Replace each banner in <b>Homepage Slider</b> using exactly <b>979 × 322 px</b>. Text shown inside those banners is part of the image itself.</p><a class="btn btn-line btn-sq" href="#/csboss/banners">Open Homepage Slider</a></div><div class="panel"><div class="card-h"><h3>Website images</h3></div><p style="font-size:13px;color:var(--muted);margin:0 0 10px">Replace shared photos, logo, page backgrounds and see the exact recommended dimensions from one place.</p><a class="btn btn-line btn-sq" href="#/csboss/media">${ic('image',15)} Open Media & Image Sizes</a></div></div>
    <div>
      <div class="panel" style="margin-bottom:14px"><div class="card-h"><h3>Brand colour</h3></div><div style="display:flex;gap:10px;flex-wrap:wrap">${['#0F4632','#14563C','#1D5E4A','#215C3C','#2F7D5B','#1B4332'].map(c=>`<button type="button" data-brand="${c}" style="width:40px;height:40px;border-radius:9px;background:${c};border:3px solid ${s.theme===c?'#111':'transparent'}" aria-label="Use ${c}"></button>`).join('')}</div><p style="font-size:12px;color:var(--muted);margin:10px 0 0">Changes the header, buttons and footer shade across the website.</p></div>
      <div class="panel"><div class="card-h"><h3>Danger zone</h3></div>${API.on?`<p style="font-size:13px;color:var(--muted);margin:0 0 10px">Throw away changes in this browser and load exactly what customers see on the live website.</p><button class="btn btn-danger btn-sq" type="button" data-act="reset">Reload live website data</button>`:`<p style="font-size:13px;color:var(--muted);margin:0 0 10px">Reset everything back to the demo content. Orders and products you added will be lost.</p><button class="btn btn-danger btn-sq" type="button" data-act="reset">Reset store to demo data</button>`}</div>
@@ -579,7 +586,7 @@ function admReports(){
   const done=DB.orders.filter(o=>o.status!=='Cancelled');
   const rev=done.reduce((s,o)=>s+o.total,0);
   const byCat=DB.categories.map(c=>({name:c.name,n:DB.products.filter(p=>p.cat===c.id).length}));
-  const top=[...DB.products].sort((a,b)=>b.reviews-a.reviews).slice(0,5);
+  const top=[...DB.products].sort((a,b)=>realRating(b).n-realRating(a).n).slice(0,5);
   const maxN=Math.max(1,...byCat.map(c=>c.n));
   return adminShell('reports',`
    <div class="kpis">
@@ -595,7 +602,7 @@ function admReports(){
    <div class="panel" style="margin-top:16px"><div class="card-h"><h3>Most reviewed products</h3></div>
      <div class="scroll-x"><table class="tbl"><thead><tr><th>Product</th><th>Price</th><th>Rating</th><th>Reviews</th><th>Stock</th></tr></thead>
      <tbody>${top.map(p=>`<tr><td style="display:flex;gap:8px;align-items:center">${pic(p,'thumb')} ${esc(p.name)}</td>
-       <td>${money(p.price)}</td><td><span class="stars">${stars(p.rating)}</span></td><td>${p.reviews}</td><td>${p.stock}</td></tr>`).join('')}</tbody></table></div></div>`,
+       <td>${money(p.price)}</td><td><span class="stars">${stars(realRating(p).avg)}</span></td><td>${realRating(p).n}</td><td>${p.stock}</td></tr>`).join('')}</tbody></table></div></div>`,
    'Reports','Numbers from the orders sitting in this store.',
    `<button class="btn btn-line btn-sq" data-act="exportOrders">${ic('doc',15)} Export orders CSV</button>`);
 }
