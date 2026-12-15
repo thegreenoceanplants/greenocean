@@ -148,15 +148,18 @@ function paint(){
   if((seg[0]==='account'||seg[0]==='checkout')&&DB.session&&API.on&&typeof fillLoyaltyUI==='function')setTimeout(()=>fillLoyaltyUI(),0);
 }
 let NAV_DEPTH=0;
-window.addEventListener('popstate',()=>{FORM_DIRTY=false;closeLayer();window.scrollTo(0,0);paint();});
+window.addEventListener('popstate',()=>{FORM_DIRTY=false;closeLayer(true);window.scrollTo(0,0);paint();});
 window.addEventListener('hashchange',()=>{
-  if(location.hash&&location.hash.startsWith('#/csboss')){FORM_DIRTY=false;closeLayer();window.scrollTo(0,0);paint();return;}
-  if(migrateLegacyHashRoute()){FORM_DIRTY=false;closeLayer();window.scrollTo(0,0);paint();}
+  if(location.hash&&location.hash.startsWith('#/csboss')){FORM_DIRTY=false;closeLayer(true);window.scrollTo(0,0);paint();return;}
+  if(migrateLegacyHashRoute()){FORM_DIRTY=false;closeLayer(true);window.scrollTo(0,0);paint();}
 });
 
 /* ================= EVENTS ================= */
 document.addEventListener('click',e=>{
-  if(e.target.classList&&e.target.classList.contains('ov')){closeLayer();return;}
+  if(e.target.classList&&e.target.classList.contains('ov')){
+    /* Guarded admin forms never close on an outside click — typed work is safe. */
+    if(typeof modalGuard!=='undefined'&&modalGuard){toast(typeof modalGuard!=='undefined'&&modalGuard&&modalGuard.draftKey?'Use the Cancel button to close this form — your typed details are saved as a draft.':'Use the Cancel button to close this form.');return;}
+    closeLayer();return;}
   const internal=e.target.closest&&e.target.closest('a[href^="/"]');
   if(internal&&internal.target!=='_blank'&&!internal.hasAttribute('download')){e.preventDefault();if(internal.dataset.close!==undefined)closeLayer();go(internal.getAttribute('href'));return;}
   const t=e.target.closest('[data-close]:not(.ov),[data-add],[data-buy],[data-wish],[data-qty],[data-rm],[data-link],[data-act],[data-edit-product],[data-del-product],[data-toggle-product],[data-edit-cat],[data-del-cat],[data-view-order],[data-fulfill-order],[data-request-return],[data-view-return],[data-return-status],[data-advance],[data-cancel-admin],[data-cancel],[data-reorder],[data-view-cust],[data-del-cust],[data-adjust-stock],[data-stock-save],[data-edit-banner],[data-del-banner],[data-toggle-banner],[data-edit-media],[data-reset-media],[data-edit-coupon],[data-del-coupon],[data-toggle-coupon],[data-edit-blog],[data-del-blog],[data-edit-page],[data-del-page],[data-pub-review],[data-hide-review],[data-del-review],[data-del-sub],[data-brand],[data-msg-read],[data-msg-del]');
@@ -334,7 +337,7 @@ document.addEventListener('click',e=>{
           const res=await API.call('/api/reviews',{method:'POST',body:{product:v.product,name:v.name,rating:+v.rating,text:v.text,photo:reviewPhoto}});
           if(!res.ok){btn.disabled=false;btn.textContent='Submit review';toast(res.error,true);return;} }
         else DB.reviews.unshift({id:uid('r'),product:v.product,name:v.name,rating:+v.rating,text:v.text,photo:reviewPhoto,date:today(),status:'Pending'});
-        save();closeLayer();toast('Thank you, '+v.name.split(' ')[0]+'! Your review will appear once our team checks it.');};
+        save();closeLayer('saved');toast('Thank you, '+v.name.split(' ')[0]+'! Your review will appear once our team checks it.');};
       break;}
     case 'exportOrders': {
       const rows=[['Order','Customer','Phone','Total','Payment','Status','Date']].concat(

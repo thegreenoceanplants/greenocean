@@ -212,7 +212,7 @@ function mediaForm(key){
   const m=mediaSpec(key);if(!m)return;const custom=!!mediaOverrides()[key];
   openModal('Replace — '+m.label,`<div class="media-upload-preview ${m.fit==='contain'?'logo':''}"><div class="preview"><img src="${src('img:'+m.key)}" alt="${esc(m.label)}"></div><div><div class="media-spec-list"><span><b>Recommended size:</b> ${m.w} × ${m.h} px</span><span><b>Aspect:</b> ${m.w}:${m.h}</span><span><b>Used in:</b> ${esc(m.usage)}</span><span><b>File:</b> ${esc(m.format)}</span></div><div class="field" style="margin-top:12px"><label>Choose replacement image</label><input class="inp" id="mediaFile" type="file" accept="image/*"><small class="img-size-hint">Choose a photo and the crop tool opens at exactly ${m.w} × ${m.h} px — drag, zoom and turn it, or change the size inside the tool.</small></div></div></div>`,`${custom?`<button class="btn btn-danger btn-sq" id="mediaRestore">Restore original</button>`:''}<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="mediaSave" disabled>Save image</button>`);
   let ready=null,orig='';const fi=$('#mediaFile'),sv=$('#mediaSave');cropOnChange(fi,{title:'Crop — '+m.label,outW:m.w,outH:m.h,transparent:m.fit==='contain'},(u,meta)=>{ready=u;orig=meta.w+' × '+meta.h;sv.disabled=false;toast('Image ready ('+meta.w+' × '+meta.h+') — press Save image');});
-  sv.onclick=async()=>{if(!ready)return;const oldLabel=sv.textContent;sv.disabled=true;sv.textContent='Uploading…';try{const u=await storeImageValue(ready,mediaOverrides()[key]||'');mediaOverrides()[key]=u;save();applyMediaAssets();closeLayer();paint();toast(m.label+' updated — old uploaded file will be removed automatically');}catch(e){sv.disabled=false;sv.textContent=oldLabel;toast(e.message||'Image upload failed',true);}};
+  sv.onclick=async()=>{if(!ready)return;const oldLabel=sv.textContent;sv.disabled=true;sv.textContent='Uploading…';try{const u=await storeImageValue(ready,mediaOverrides()[key]||'');mediaOverrides()[key]=u;save();applyMediaAssets();closeLayer('saved');paint();toast(m.label+' updated — old uploaded file will be removed automatically');}catch(e){sv.disabled=false;sv.textContent=oldLabel;toast(e.message||'Image upload failed',true);}};
   const rr=$('#mediaRestore');if(rr)rr.onclick=()=>{closeLayer();mediaReset(key);};
 }
 function admMedia(){
@@ -280,7 +280,7 @@ function productForm(id){
       badge:d.badge,desc:d.desc,active:!!d.active,potSize:(d.potSize||'').trim(),plantHeight:(d.plantHeight||'').trim(),inBox:(d.inBox||'').trim(),art:p.art||'bush',img,
       rating:p.rating||0,reviews:p.reviews||0,care:{light:d.light,water:d.water,pet:d.pet}};
     if(d.id){Object.assign(prod(d.id),obj);} else DB.products.unshift(obj);
-    save(); closeLayer(); paint(); toast(d.id?'Product updated':'Product added');}
+    save(); closeLayer('saved'); paint(); toast(d.id?'Product updated':'Product added');}
     catch(e){btn.disabled=false;btn.textContent=label;toast(e.message||'Photo upload failed',true);}
   };
 }
@@ -309,7 +309,7 @@ function catForm(id){
     try{const img=ni?await storeImageValue(ni,c.img||''):(c.img||'');
     const obj={id:d.id||uid('c'),name:d.name,desc:d.desc,slug:d.name.toLowerCase().replace(/\W+/g,'-'),active:!!d.active,order:+d.order||99,art:c.art||'bush',img};
     if(d.id)Object.assign(cat(d.id),obj); else DB.categories.push(obj);
-    DB.categories.sort((a,b)=>(a.order||99)-(b.order||99));save();closeLayer();paint();toast('Category saved');}
+    DB.categories.sort((a,b)=>(a.order||99)-(b.order||99));save();closeLayer('saved');paint();toast('Category saved');}
     catch(e){btn.disabled=false;btn.textContent=label;toast(e.message||'Photo upload failed',true);}};
 }
 /* ---------- orders ---------- */
@@ -378,7 +378,7 @@ function orderView(id){
 function fulfillmentModal(id){
   const o=DB.orders.find(x=>x.id===id);if(!o)return;const opts=['Processing','Packed','Shipped','Out for delivery','Delivered','Cancelled'];
   openModal('Update fulfilment — '+o.id,`<form id="fulfillForm"><div class="fulfill-grid"><div class="field"><label>Order status</label><select class="inp" name="status">${opts.map(st=>`<option ${o.status===st?'selected':''}>${st}</option>`).join('')}</select></div><div class="field"><label>Courier</label><input class="inp" name="courier" value="${esc(o.courier||'')}" placeholder="Delhivery, Blue Dart, DTDC..."></div><div class="field"><label>AWB / tracking number</label><input class="inp" name="awb" value="${esc(o.awb||'')}" placeholder="Tracking number"></div><div class="field"><label>Tracking URL</label><input class="inp" type="url" name="trackingUrl" value="${esc(o.trackingUrl||'')}" placeholder="https://..."></div><div class="field full"><label>Internal admin note</label><textarea class="inp" name="adminNote" placeholder="Packing, customer call, courier or delivery note...">${esc(o.adminNote||'')}</textarea></div></div><p class="fulfill-note">Changing to Cancelled releases reserved stock and, for a paid online order, automatically refunds the full remaining amount to the customer's original payment method (use the order View → Refund box to refund a smaller amount, or Cancel there to choose). Shipped or delivered orders should use Returns & Refunds instead of cancellation.</p></form>`,`<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="fulfillSave">Save update</button>`);
-  $('#fulfillSave').onclick=async()=>{const fd=Object.fromEntries(new FormData($('#fulfillForm')).entries()),btn=$('#fulfillSave'),label=btn.textContent;btn.disabled=true;btn.textContent='Saving…';const ok=await updateOrder(o,fd);btn.disabled=false;btn.textContent=label;if(ok){closeLayer();if(o._refundError)toast('Order cancelled, but the refund failed: '+o._refundError+' Open the order and press Retry refund.',true);else if(o._refund)toast('Order '+o.id+' updated — refund of '+money(o._refund.amount)+' started');else toast('Order '+o.id+' updated');}};
+  $('#fulfillSave').onclick=async()=>{const fd=Object.fromEntries(new FormData($('#fulfillForm')).entries()),btn=$('#fulfillSave'),label=btn.textContent;btn.disabled=true;btn.textContent='Saving…';const ok=await updateOrder(o,fd);btn.disabled=false;btn.textContent=label;if(ok){closeLayer('saved');if(o._refundError)toast('Order cancelled, but the refund failed: '+o._refundError+' Open the order and press Retry refund.',true);else if(o._refund)toast('Order '+o.id+' updated — refund of '+money(o._refund.amount)+' started');else toast('Order '+o.id+' updated');}};
 }
 function admReturns(){
   const list=API.returns||[],c=st=>list.filter(r=>r.status===st).length,open=list.filter(r=>['Requested','Under review'].includes(r.status)).length,approved=list.filter(r=>['Approved','Refund approved','Replacement approved'].includes(r.status)).length,resolved=list.filter(r=>['Closed','Rejected'].includes(r.status)).length;
@@ -484,7 +484,7 @@ function bannerForm(id){
   const slides=homeHeroSlides(),b=slides.find(x=>x.id===id);if(!b)return;
   openModal('Edit homepage '+id.toUpperCase(),`<form id="bForm" novalidate><div class="field"><label>Current slide</label><div style="border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#EEF4EF;aspect-ratio:979/322"><img src="${src(b.img)}" alt="${esc(b.alt||'Homepage slide')}" style="width:100%;height:100%;object-fit:cover"></div><small class="img-size-hint">Choose any photo — the crop tool opens at <b>979 × 322 px</b> so you pick exactly which part shows. Drag, zoom and turn it inside the tool.</small></div><div class="field"><label>Slide image</label><input class="inp" type="file" accept="image/*" id="bFile"></div><div class="field"><label>Click destination</label><input class="inp" name="link" value="${esc(b.link||'#/shop')}" placeholder="#/shop"></div><div class="field"><label>Image description (SEO / accessibility)</label><input class="inp" name="alt" value="${esc(b.alt||'')}"></div><input type="hidden" name="id" value="${esc(b.id)}"></form>`, `<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="bSave">Save slide</button>`);
   let ni=null;cropOnChange($('#bFile'),{title:'Crop homepage slide',presetId:'banner'},(u,meta)=>{ni=u;toast(meta.w+' × '+meta.h+' slide ready — press save');});
-  $('#bSave').onclick=async()=>{const btn=$('#bSave'),label=btn.textContent,f=$('#bForm'),d=Object.fromEntries(new FormData(f).entries());const arr=DB.settings.homeSlides||SEED().settings.homeSlides.map(x=>({...x}));const i=arr.findIndex(x=>x.id===id);const cur=i>=0?arr[i]:{...b};btn.disabled=true;btn.textContent=ni?'Uploading…':'Saving…';try{const img=ni?await storeImageValue(ni,cur.img||b.img):cur.img||b.img;const obj={...cur,id,img,link:d.link||'#/shop',alt:d.alt||b.alt||''};if(i>=0)arr[i]=obj;else arr.push(obj);DB.settings.homeSlides=arr;save();closeLayer();paint();toast('Homepage slide saved — old uploaded file will be removed automatically');}catch(e){btn.disabled=false;btn.textContent=label;toast(e.message||'Slide upload failed',true);}};
+  $('#bSave').onclick=async()=>{const btn=$('#bSave'),label=btn.textContent,f=$('#bForm'),d=Object.fromEntries(new FormData(f).entries());const arr=DB.settings.homeSlides||SEED().settings.homeSlides.map(x=>({...x}));const i=arr.findIndex(x=>x.id===id);const cur=i>=0?arr[i]:{...b};btn.disabled=true;btn.textContent=ni?'Uploading…':'Saving…';try{const img=ni?await storeImageValue(ni,cur.img||b.img):cur.img||b.img;const obj={...cur,id,img,link:d.link||'#/shop',alt:d.alt||b.alt||''};if(i>=0)arr[i]=obj;else arr.push(obj);DB.settings.homeSlides=arr;save();closeLayer('saved');paint();toast('Homepage slide saved — old uploaded file will be removed automatically');}catch(e){btn.disabled=false;btn.textContent=label;toast(e.message||'Slide upload failed',true);}};
 }
 function admOffers(){
   return adminShell('offers',`<div class="panel"><div class="scroll-x"><table class="tbl">
@@ -522,7 +522,7 @@ function couponForm(id){
     const obj={id:d.id||uid('k'),code,type:d.type,value:+d.value,min:+d.min,active:!!d.active,firstOrderOnly:(code==='FREESHIP')||!!d.firstOrderOnly,homePromo:!!d.homePromo};
     if(obj.homePromo)DB.coupons.forEach(x=>x.homePromo=false);
     if(d.id)Object.assign(DB.coupons.find(x=>x.id===d.id),obj); else DB.coupons.push(obj);
-    save();closeLayer();paint();toast('Coupon saved');};
+    save();closeLayer('saved');paint();toast('Coupon saved');};
 }
 function admBlog(){
   return adminShell('blog',`<div class="mgrid" style="grid-template-columns:repeat(3,1fr)">${DB.blogs.map(b=>`<div class="mtile">
@@ -554,7 +554,7 @@ function blogForm(id){
     const obj={id:d.id||uid('g'),title:d.title,excerpt:d.excerpt,body:d.body,active:!!d.active,featured:!!d.featured,date:d.date||b.date||today(),seoTitle:(d.seoTitle||'').trim(),seoDesc:(d.seoDesc||'').trim(),art:b.art||'bush',img};
     if(obj.featured)DB.blogs.forEach(x=>x.featured=false);
     if(d.id)Object.assign(DB.blogs.find(x=>x.id===d.id),obj); else DB.blogs.unshift(obj);
-    save();closeLayer();paint();toast('Post saved');}
+    save();closeLayer('saved');paint();toast('Post saved');}
     catch(e){btn.disabled=false;btn.textContent=label;toast(e.message||'Cover upload failed',true);}};
 }
 function admPages(){
@@ -581,7 +581,7 @@ function pageForm(id){
     const d=Object.fromEntries(new FormData(f).entries());
     const obj={id:d.id||uid('pg'),title:d.title,slug:(d.slug||d.title).toLowerCase().replace(/\W+/g,'-'),body:d.body,active:!!d.active};
     if(d.id)Object.assign(DB.pages.find(x=>x.id===d.id),obj); else DB.pages.push(obj);
-    save();closeLayer();paint();toast('Page saved');};
+    save();closeLayer('saved');paint();toast('Page saved');};
 }
 /* ---------- settings / appearance / reports / account ---------- */
 function admSettings(){

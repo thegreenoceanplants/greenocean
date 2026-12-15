@@ -322,25 +322,170 @@ function go(target,opt={}){
   /* Owner area stays on a hash route (#/csboss) so static hosting never receives it as a page request. The old #/admin route is closed. */
   if(href==='/csboss'||href.startsWith('/csboss/')){
     const next='#'+href;
-    FORM_DIRTY=false;closeLayer();window.scrollTo(0,0);
+    FORM_DIRTY=false;closeLayer(true);window.scrollTo(0,0);
     if(location.hash!==next){location.hash=next;}
     else paint();
     return;
   }
   if(opt.replace)history.replaceState({},'',href);else history.pushState({},'',href);
   if(typeof NAV_DEPTH!=='undefined')NAV_DEPTH++;
-  FORM_DIRTY=false;closeLayer();window.scrollTo(0,0);paint();
+  FORM_DIRTY=false;closeLayer(true);window.scrollTo(0,0);paint();
 }
 let layerStack=[];
-function closeLayer(){ $('#layer').innerHTML=''; layerStack=[]; document.body.style.overflow=''; }
+
+/* ===== Admin form safety: no outside-click close, unsaved warning, draft =====
+   Big admin forms (product/category/blog/coupon/banner/media/page…) must not
+   vanish on an accidental outside click. A modal that contains a <form> is
+   "guarded": outside clicks do nothing, Cancel/X asks first when something
+   was typed, and the typed values auto-save as a draft in THIS browser only
+   (localStorage, never sent to the server) so reopening the same form brings
+   them back. Saving clears the draft. */
+const DRAFT_PREFIX='go_admin_draft_';
+const DRAFT_FORMS=new Set(['pForm','cForm','gForm','kForm','bForm','pgForm']);
+const DRAFT_MAX_AGE=7*24*60*60*1000;
+let modalGuard=null; // {formId, draftKey, initial:JSON string}
+function formValues(form){
+  const out={};
+  if(!form||!form.querySelectorAll)return out;
+  form.querySelectorAll('input[name],textarea[name],select[name]').forEach(el=>{
+    if(el.type==='file'||el.type==='password')return;
+    out[el.name]=el.type==='checkbox'?!!el.checked:String(el.value==null?'':el.value);
+  });
+  return out;
+}
+function applyFormValues(form,values){
+  if(!form||!values)return 0; let n=0;
+  form.querySelectorAll('input[name],textarea[name],select[name]').forEach(el=>{
+    if(el.type==='file'||el.type==='password'||!(el.name in values))return;
+    if(el.type==='checkbox'){ if(el.checked!==!!values[el.name]){el.checked=!!values[el.name];n++;} }
+    else if(String(el.value)!==String(values[el.name])){ el.value=values[el.name]; n++; }
+  });
+  return n;
+}
+function draftKeyFor(form){
+  if(!form||!form.id||!DRAFT_FORMS.has(form.id))return '';
+  const idEl=form.querySelector('input[name="id"]');
+  return DRAFT_PREFIX+form.id+':'+((idEl&&idEl.value)||'new');
+}
+function saveDraft(form){
+  const key=draftKeyFor(form); if(!key)return;
+  try{ localStorage.setItem(key,JSON.stringify({at:Date.now(),values:formValues(form)})); }catch(e){}
+}
+function loadDraft(form){
+  const key=draftKeyFor(form); if(!key)return null;
+  try{ const d=JSON.parse(localStorage.getItem(key)||'null');
+    if(!d||!d.values)return null;
+    if(d.at&&Date.now()-d.at>DRAFT_MAX_AGE){ localStorage.removeItem(key); return null; }
+    return d; }catch(e){ return null; }
+}
+function clearDraft(form){
+  const key=draftKeyFor(form); if(!key)return;
+  try{ localStorage.removeItem(key); }catch(e){}
+}
+function modalForm(){ const l=document.querySelector('#layer .modal form'); return l||null; }
+function modalIsDirty(){
+  if(!modalGuard)return false;
+  const f=modalForm(); if(!f)return false;
+  return JSON.stringify(formValues(f))!==modalGuard.initial;
+}
+function setupModalGuard(){
+  modalGuard=null;
+  const f=modalForm(); if(!f||!f.id)return;
+  const draft=loadDraft(f);
+  let restored=0;
+  if(draft)restored=applyFormValues(f,draft.values);
+  modalGuard={formId:f.id,draftKey:draftKeyFor(f),initial:JSON.stringify(formValues(f))};
+  if(restored&&typeof toast==='function')toast('Draft restored — your typed details are back. Save to keep them.');
+  const onEdit=()=>{ saveDraft(f); };
+  f.addEventListener('input',onEdit); f.addEventListener('change',onEdit);
+}
+/* Returns true when the layer may close. Save buttons inside the modal close
+   without asking (and clear the draft); Cancel/X asks when unsaved typing
+   exists. force=true is for navigation/programmatic closes. */
+function requestCloseLayer(force){
+  const f=modalForm();
+  if(force==='saved'){ if(f)clearDraft(f); return true; } // save handlers say so explicitly
+  if(force||!modalGuard||!f)return true; // navigation keeps the draft
+  if(modalIsDirty()){
+    const msg='Bhara hua save nahi hua hai, band karun?'+(modalGuard.draftKey
+      ?'\n(Your typed details are saved as a draft in this browser and will come back when you open this form again.)'
+      :'\n(Unsaved details will be lost.)');
+    const yes=typeof confirm==='function'&&confirm(msg);
+    if(!yes)return false;
+  }
+  return true;
+}
+function closeLayer(force){
+  if(!requestCloseLayer(force))return false;
+  $('#layer').innerHTML=''; layerStack=[]; modalGuard=null; document.body.style.overflow='';
+  return true;
+}
 function openModal(title,bodyHTML,footHTML){
   document.body.style.overflow='hidden';
   $('#layer').innerHTML=`<div class="ov" data-close="1"><div class="modal" role="dialog" aria-modal="true">
     <div class="modal-h"><h3>${esc(title)}</h3><button class="icon-btn" data-close="1" aria-label="Close">${ic('x',20)}</button></div>
     <div class="modal-b">${bodyHTML}</div>${footHTML?`<div class="modal-f">${footHTML}</div>`:''}</div></div>`;
   if(typeof upgradeInternalLinks==='function')upgradeInternalLinks($('#layer'));
+  setupModalGuard();
+}
+
+/* ===== Plant auto-fill planning (pure, testable) =====
+   Given a typed plant name, decide what description/care can be filled
+   honestly: first a matching store product, else a Wikipedia summary passed
+   in by the caller. Never invents price/stock; fields without reliable
+   information are reported in `missing` for manual entry. */
+function normPlantName(s){ return String(s||'').toLowerCase().replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim(); }
+function matchStorePlant(name,products,excludeId){
+  const n=normPlantName(name); if(!n)return null;
+  const list=(products||[]).filter(p=>p&&p.id!==excludeId&&p.name);
+  const exact=list.find(p=>normPlantName(p.name)===n);
+  if(exact)return exact;
+  const words=n.split(' ').filter(w=>w.length>2&&w!=='plant');
+  if(words.length<2)return null; // one generic word ("Rose", "Lily") is not enough to guess
+  const typed=n.split(' ');
+  const cands=list.filter(p=>{
+    const pw=normPlantName(p.name).split(' ');
+    const pwMeaningful=pw.filter(w=>w.length>2&&w!=='plant');
+    return words.every(w=>pw.includes(w))||
+      (pwMeaningful.length>=1&&pw.every(w=>typed.includes(w)));
+  });
+  return cands.length===1?cands[0]:null; // ambiguous -> no guess
+}
+function planPlantAutoFill(name,products,wiki,excludeId){
+  const fields={},missing=[];
+  const hit=matchStorePlant(name,products,excludeId);
+  if(hit){
+    if(hit.desc)fields.desc=hit.desc;
+    if(hit.sub)fields.sub=hit.sub;
+    if(hit.care){ if(hit.care.light)fields.light=hit.care.light;
+      if(hit.care.water)fields.water=hit.care.water;
+      if(hit.care.pet)fields.pet=hit.care.pet; }
+    if(normPlantName(hit.name)===normPlantName(name)){
+      if(hit.potSize)fields.potSize=hit.potSize;
+      if(hit.plantHeight)fields.plantHeight=hit.plantHeight;
+      if(hit.inBox)fields.inBox=hit.inBox;
+    }
+    ['desc','light','water','pet','potSize','plantHeight'].forEach(k=>{if(!fields[k])missing.push(k);});
+    return {source:'store',matched:hit.name,fields,missing};
+  }
+  if(wiki&&wiki.extract){
+    const clean=String(wiki.extract).replace(/\s+/g,' ').trim();
+    const sentences=clean.match(/[^.!?]+[.!?]+/g)||[clean];
+    let desc=''; for(const s of sentences){ if((desc+s).length>320)break; desc+=s; }
+    fields.desc=(desc||clean.slice(0,320)).trim();
+    const ex=clean.toLowerCase();
+    if(/houseplant|indoor/.test(ex))fields.light='Bright indirect light (general guidance — please verify)';
+    else if(/full sun|sunlight/.test(ex))fields.light='Bright sunlight (general guidance — please verify)';
+    else if(/shade/.test(ex))fields.light='Partial shade (general guidance — please verify)';
+    if(/succulent|cactus|drought/.test(ex))fields.water='Water sparingly, only when soil is fully dry (general guidance — please verify)';
+    if(/toxic|poisonous/.test(ex)&&!/not toxic|non[- ]toxic|not poisonous/.test(ex))fields.pet='Keep away from pets (reported toxic — please verify)';
+    ['light','water','pet','potSize','plantHeight'].forEach(k=>{if(!fields[k])missing.push(k);});
+    return {source:'wikipedia',matched:wiki.title||name,fields,missing};
+  }
+  return {source:'none',matched:'',fields,missing:['desc','light','water','pet','potSize','plantHeight']};
 }
 function openDrawer(title,bodyHTML,footHTML,side){
+  modalGuard=null;
   document.body.style.overflow='hidden';
   $('#layer').innerHTML=`<div class="ov" data-close="1"></div><aside class="drawer${side==='left'?' left':''}">
     <div class="drawer-h"><h3>${esc(title)}</h3><button class="icon-btn" data-close="1" aria-label="Close">${ic('x',20)}</button></div>
@@ -388,3 +533,38 @@ function toggleWish(id){
 }
 function stars(r){ const full=Math.round(r); let s=''; for(let i=0;i<5;i++)s+=`<i>${i<full?'★':'☆'}</i>`; return s; }
 function discount(p){ return p.mrp>p.price?Math.round((1-p.price/p.mrp)*100):0; }
+
+
+/* ===== Photo OCR name extraction (pure, testable) =====
+   The owner's product photos carry the plant name written on the photo
+   (usually at the bottom). Given OCR text, pick the most name-like line.
+   Returns '' when nothing looks like a name — never guesses. */
+function extractPlantNameFromOcr(text){
+  const lines=String(text||'').split(/\n+/).map(l=>l.replace(/[^A-Za-z'’\- ]+/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
+  const BAD=/^(price|mrp|rs|inr|offer|sale|buy|shop|www|http|care|water|light|delivery|cod|free|off|only|new|best|seller|combo|pack|set|inch|pot|thank|you|order|now|welcome|home|green|ocean|happy|birthday|love|gift|gifts|india|online|store|nursery)$/i;
+  const BAD_PHRASE=/^(green ocean|thank you|order now|welcome home|plant care|best seller|free delivery)$/i;
+  let best='',bestScore=-1;
+  lines.forEach((line,idx)=>{
+    const words=line.split(' ').filter(w=>w.length>=2);
+    if(words.length<2||words.length>4)return;
+    if(BAD_PHRASE.test(line)||words.some(w=>BAD.test(w)))return;
+    if(!words.every(w=>/^[A-Za-z][a-z'’-]*$/.test(w)||/^[A-Z][A-Z'’-]*$/.test(w)))return;
+    let score=0;
+    if(words.every(w=>/^[A-Z]/.test(w)))score+=3;          // Title Case like a written name
+    if(words.length===2)score+=2;                          // "Tradescantia Fluminensis"
+    score+=idx;                                            // name is usually at the bottom
+    if(score>bestScore){bestScore=score;best=words.map(w=>w[0].toUpperCase()+w.slice(1).toLowerCase()).join(' ');}
+  });
+  return bestScore>=3?best:'';
+}
+
+
+/* Top identification suggestion -> admin confirmation text data (pure). */
+function topIdentifySuggestion(suggestions){
+  const list=(suggestions||[]).filter(x=>x&&x.name);
+  if(!list.length)return null;
+  const top=list[0];
+  const pct=Math.max(0,Math.min(100,Math.round(top.score||0)));
+  return {name:top.common?top.common+' ('+top.name+')':top.name,
+    fillName:top.common||top.name,pct,lowConfidence:pct<50};
+}

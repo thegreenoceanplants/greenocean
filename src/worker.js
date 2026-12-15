@@ -596,9 +596,9 @@ const CSP = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://checkout.razorpay.com https://sdk.cashfree.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https:",
-  "connect-src 'self' https://kkuxyrwklyszargqfgzw.supabase.co wss://kkuxyrwklyszargqfgzw.supabase.co https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://connect.facebook.net https://www.facebook.com https://challenges.cloudflare.com https://api.razorpay.com https://checkout.razorpay.com https://lumberjack.razorpay.com https://sdk.cashfree.com https://api.cashfree.com",
+  "connect-src 'self' https://cdn.jsdelivr.net https://en.wikipedia.org https://kkuxyrwklyszargqfgzw.supabase.co wss://kkuxyrwklyszargqfgzw.supabase.co https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://connect.facebook.net https://www.facebook.com https://challenges.cloudflare.com https://api.razorpay.com https://checkout.razorpay.com https://lumberjack.razorpay.com https://sdk.cashfree.com https://api.cashfree.com",
   "frame-src 'self' https://challenges.cloudflare.com https://checkout.razorpay.com https://api.razorpay.com https://sdk.cashfree.com https://www.facebook.com",
-  "worker-src 'self' blob:",
+  "worker-src 'self' blob: https://cdn.jsdelivr.net",
   "media-src 'self' data: blob:",
   "object-src 'none'",
   "base-uri 'self'",
@@ -2259,6 +2259,38 @@ async function api(req, env, url, ctx, internal = false) {
         store = { ...s, settings };
       }
       return json({ ok: true, store, v: s ? s.updatedAt : null });
+    }
+    /* Plant identification from a photo (Pl@ntNet, free tier). The API key
+       lives only in the PLANTNET_API_KEY secret; without it this stays off
+       and the admin form falls back to OCR/manual naming. Only the admin's
+       own product photo is sent, never a customer photo. */
+    if (p === "/api/admin/identify-plant" && m === "POST") {
+      if (!env.PLANTNET_API_KEY) return json({ ok: false, disabled: true,
+        error: "Plant identification is not set up yet (PLANTNET_API_KEY secret missing)." });
+      if (await limited(env, req, "identify", 30, 3600)) return bad("Too many identification requests. Please wait a while.", 429);
+      const d = await req.json().catch(() => ({}));
+      const img = String(d.image || "");
+      const mm = img.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
+      if (!mm || img.length > 2800000) return bad("Please choose a clear plant photo (JPG/PNG, under about 2 MB).");
+      const bytes = Uint8Array.from(atob(mm[2]), (c) => c.charCodeAt(0));
+      const fd = new FormData();
+      fd.append("images", new Blob([bytes], { type: "image/" + mm[1] }), "plant." + (mm[1] === "jpeg" ? "jpg" : mm[1]));
+      fd.append("organs", "auto");
+      let r;
+      try {
+        r = await fetch("https://my-api.plantnet.org/v2/identify/all?api-key=" +
+          encodeURIComponent(env.PLANTNET_API_KEY) + "&lang=en&nb-results=3",
+          { method: "POST", body: fd });
+      } catch (e) { return bad("Plant identification service could not be reached. Please write the name manually.", 502); }
+      if (r.status === 404) return json({ ok: true, suggestions: [] });
+      if (!r.ok) return bad("Plant identification failed (service error " + r.status + "). Please write the name manually.", 502);
+      const out = await r.json().catch(() => ({}));
+      const suggestions = (out.results || []).slice(0, 3).map((x) => ({
+        name: (x.species && (x.species.scientificNameWithoutAuthor || x.species.scientificName)) || "",
+        common: (x.species && x.species.commonNames && x.species.commonNames[0]) || "",
+        score: Math.round((x.score || 0) * 100),
+      })).filter((x) => x.name);
+      return json({ ok: true, suggestions });
     }
     const grab = async (prefix, limit) => {
       const l = await env.DATA.list({ prefix, limit: 1000 });

@@ -706,8 +706,8 @@ function requestReturn(id){
     `<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="retSubmit">Submit request</button>`);
   $('#retSubmit').onclick=async()=>{const f=$('#retForm');if(!validateForm(f))return;const fd=new FormData(f),selected=[];f.querySelectorAll('input[name="retItem"]:checked').forEach(ch=>selected.push({id:ch.value,qty:+(f.querySelector('[name="qty_'+CSS.escape(ch.value)+'"]')||{value:1}).value||1}));if(!selected.length){toast('Select at least one item',true);return;}
     const btn=$('#retSubmit'),label=btn.textContent;btn.disabled=true;btn.textContent='Submitting…';
-    if(API.on){const r=await API.call('/api/returns',{method:'POST',authToken:await SB.accessToken(),body:{orderId:o.id,email:DB.session.email,phoneLast4:String(o.phone||'').replace(/[^0-9]/g,'').slice(-4),preferred:fd.get('preferred'),reason:fd.get('reason'),details:fd.get('details'),items:selected}});btn.disabled=false;btn.textContent=label;if(!r.ok){toast(r.error,true);return;}o.returnStatus=r.status||'Requested';o.returnRequestId=r.id;save();closeLayer();paint();toast('Return request submitted');}
-    else{o.returnStatus='Requested';o.returnRequestId='PREVIEW-'+Date.now();save();closeLayer();paint();toast('Preview return request saved locally');}
+    if(API.on){const r=await API.call('/api/returns',{method:'POST',authToken:await SB.accessToken(),body:{orderId:o.id,email:DB.session.email,phoneLast4:String(o.phone||'').replace(/[^0-9]/g,'').slice(-4),preferred:fd.get('preferred'),reason:fd.get('reason'),details:fd.get('details'),items:selected}});btn.disabled=false;btn.textContent=label;if(!r.ok){toast(r.error,true);return;}o.returnStatus=r.status||'Requested';o.returnRequestId=r.id;save();closeLayer('saved');paint();toast('Return request submitted');}
+    else{o.returnStatus='Requested';o.returnRequestId='PREVIEW-'+Date.now();save();closeLayer('saved');paint();toast('Preview return request saved locally');}
   };
 }
 function viewTrack(query){

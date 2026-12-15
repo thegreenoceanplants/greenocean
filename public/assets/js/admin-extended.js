@@ -94,7 +94,7 @@ function pageForm(id){
       if(slug==='contact'){Object.assign(mm,{kicker:d.spKicker,title:d.spTitle,sub:d.spSub,locationBadge:d.spLocationBadge,hours:d.spHours,callTitle:d.spCallTitle,callNote:d.spCallNote,emailTitle:d.spEmailTitle,emailNote:d.spEmailNote,whatsappTitle:d.spWhatsappTitle,whatsappText:d.spWhatsappText,whatsappNote:d.spWhatsappNote,nurseryTitle:d.spNurseryTitle,nurseryNote:d.spNurseryNote,formTitle:d.spFormTitle,formSub:d.spFormSub,formPlaceholder:d.spFormPlaceholder,securityNote:d.spSecurityNote,helpTitle:d.spHelpTitle,ctaTitle:d.spCtaTitle,ctaSub:d.spCtaSub,ctaText:d.spCtaText,ctaLink:d.spCtaLink,asideTitle:d.spAsideTitle,asideText:d.spAsideText});const h=spTriples(d.spHelp);if(h.length)mm.help=h;}
       obj.meta=mm;
     } else if(p.meta)obj.meta=p.meta;
-    if(d.id)Object.assign(DB.pages.find(x=>x.id===d.id),obj);else DB.pages.push(obj);save();closeLayer();paint();toast('Page saved');};
+    if(d.id)Object.assign(DB.pages.find(x=>x.id===d.id),obj);else DB.pages.push(obj);save();closeLayer('saved');paint();toast('Page saved');};
 }
 
 /* Storefront overrides use the exact existing class names/layout, only content source changes. */
@@ -124,10 +124,197 @@ function viewContactPage(p){
   <section class="brand-card"><div class="brand-icon-title"><span class="bi">${ic('leaf',19)}</span><div><h2>${esc(m.helpTitle)}</h2></div></div><div class="brand-features">${m.help.map(x=>`<article class="brand-feature"><span class="bi">${ic(x[0]||'leaf',18)}</span><b>${esc(x[1])}</b><p>${esc(x[2]||'')}</p></article>`).join('')}</div></section><div class="brand-cta"><div><h3>${esc(m.ctaTitle)}</h3><p>${esc(m.ctaSub)}</p></div><a class="btn btn-primary btn-sq" href="${esc(m.ctaLink)}">${ic('bag',15)} ${esc(m.ctaText)}</a></div></div><aside class="brand-side">${brandSideNav('contact')}<div class="brand-side-card"><h3>${esc(m.asideTitle)}</h3><p>${esc(m.asideText)}</p><a class="brand-side-link" href="#/orders"><span class="bi">${ic('bag',15)}</span><span>View Your Orders</span><span class="arr">›</span></a><a class="brand-side-link" href="#/page/faq"><span class="bi">${ic('doc',15)}</span><span>Read FAQ</span><span class="arr">›</span></a></div>${seoDiscoveryCard()}</aside></div></div></main>`+footer();
 }
 
+
+/* ===== New-plant auto-fill: name -> description + care =====
+   Store match first (same care as a similar plant already in the store),
+   else a free Wikipedia summary. Only empty / untouched fields are filled —
+   anything the admin typed by hand is never overwritten. Price and stock
+   are never auto-filled. Photo-based recognition is not available; the
+   plant name drives this. */
+async function wikiPlantSummary(name){
+  const get=async url=>{const r=await fetch(url,{headers:{'Accept':'application/json'}});
+    if(!r.ok)throw new Error('wiki '+r.status);return r.json();};
+  try{
+    const d=await get('https://en.wikipedia.org/api/rest_v1/page/summary/'+
+      encodeURIComponent(name.replace(/\b\w/g,c=>c.toUpperCase())));
+    if(d&&d.extract&&d.type!=='disambiguation'&&/plant|tree|shrub|herb|flower|species|genus|leaf|leaves/i.test(d.extract))return {title:d.title||name,extract:d.extract};
+  }catch(e){}
+  try{
+    const sr=await get('https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=3&srsearch='+
+      encodeURIComponent(name+' plant'));
+    for(const h of ((sr&&sr.query&&sr.query.search)||[])){
+      try{
+        const d=await get('https://en.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(h.title));
+        if(d&&d.extract&&d.type!=='disambiguation'&&/plant|tree|shrub|herb|flower|species|genus|leaf|leaves/i.test(d.extract))
+          return {title:d.title||h.title,extract:d.extract};
+      }catch(e){}
+    }
+  }catch(e){}
+  return null;
+}
+function wirePlantAutoFill(p){
+  const form=$('#pForm'),btn=$('#pAutoFill'),note=$('#pAutoNote');
+  if(!form||!btn)return;
+  const nameEl=form.querySelector('[name="name"]');
+  const DEFAULT_CARE=['Bright indirect','Weekly','Keep away from pets'];
+  form.querySelectorAll('input[name],textarea[name]').forEach(el=>{
+    if(!el.name||el.name==='name'||el.type==='file'||el.type==='hidden')return;
+    const v=String(el.value||'').trim();
+    if(v&&(p.id||!DEFAULT_CARE.includes(v)))el.dataset.touched='1';
+  });
+  form.addEventListener('input',e=>{
+    if(e.target&&e.target.name&&e.target.name!=='name')e.target.dataset.touched='1';
+  });
+  let busy=false,lastAutoName='';
+  const LABELS={desc:'description',sub:'short line',light:'light',water:'water',pet:'pet note',
+    potSize:'pot size',plantHeight:'plant height',inBox:"what's in the box"};
+  async function run(force){
+    const name=(nameEl.value||'').trim();
+    if(busy)return;
+    if(name.length<3){ if(force)note.textContent='Pehle plant ka naam likho, fir Auto fill dabao.'; return; }
+    if(!force&&name===lastAutoName)return;
+    busy=true;btn.disabled=true;note.textContent='Jaankari dhundh raha hu…';
+    try{
+      let plan=planPlantAutoFill(name,DB.products,null,p.id||'');
+      if(plan.source==='none'){
+        const wiki=await wikiPlantSummary(name);
+        plan=planPlantAutoFill(name,DB.products,wiki,p.id||'');
+      }
+      lastAutoName=name;
+      if(plan.source==='none'){
+        note.textContent='"'+name+'" ki pakki jaankari nahi mili — description aur care haath se bharna hoga. Galat jaankari nahi bhari gayi hai.';
+        return;
+      }
+      const filled=[],kept=[];
+      Object.keys(plan.fields).forEach(k=>{
+        const el=form.querySelector('[name="'+k+'"]'); if(!el)return;
+        if(el.dataset.touched&&String(el.value).trim()){kept.push(LABELS[k]||k);return;}
+        el.value=plan.fields[k]; filled.push(LABELS[k]||k);
+      });
+      const manual=plan.missing.map(k=>LABELS[k]||k);
+      note.textContent=(plan.source==='store'
+          ?'Store ke "'+plan.matched+'" se bhar diya: '
+          :'Wikipedia ("'+plan.matched+'") se bhar diya: ')
+        +(filled.length?filled.join(', '):'kuch naya nahi')
+        +(kept.length?'. Aapki likhi cheez nahi badli: '+kept.join(', '):'')
+        +(manual.length?'. Haath se bharna hai: '+manual.join(', '):'')
+        +'. Keemat aur stock aap bharo.';
+      if(typeof saveDraft==='function')saveDraft(form);
+    }catch(e){
+      note.textContent='Jaankari nahi mil payi (internet?) — description haath se bhar do.';
+    }finally{ busy=false;btn.disabled=false; }
+  }
+  btn.onclick=()=>run(true);
+  nameEl.addEventListener('blur',()=>{
+    const desc=form.querySelector('[name="desc"]');
+    if(desc&&!String(desc.value).trim())run(false);
+  });
+  return run;
+}
+
+/* ===== Photo se auto naam (OCR) =====
+   Owner ki product photos par plant ka naam neeche likha hota hai. Photo
+   chunte hi Tesseract.js (Apache-2.0, free) browser me naam padhta hai —
+   library sirf admin product form me, photo chunne par hi load hoti hai,
+   customer pages par kabhi nahi. Padha naam admin ko dikha kar pakka
+   karwaya jata hai; haan par hi naam + auto-fill lagta hai. Naam na mile
+   to andaz nahi — manual likhne ko bola jata hai. Manual naam wala raasta
+   pehle jaisa chalta rehta hai. */
+let tesseractLoading=null;
+function loadTesseract(){
+  if(window.Tesseract)return Promise.resolve(window.Tesseract);
+  if(tesseractLoading)return tesseractLoading;
+  tesseractLoading=new Promise((resolve,reject)=>{
+    const sc=document.createElement('script');
+    sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    sc.onload=()=>window.Tesseract?resolve(window.Tesseract):reject(new Error('ocr load'));
+    sc.onerror=()=>{tesseractLoading=null;reject(new Error('ocr load'));};
+    document.head.appendChild(sc);
+  });
+  return tesseractLoading;
+}
+function wirePhotoNameOcr(runAutoFill){
+  const form=$('#pForm'),fileEl=$('#pFile'),note=$('#pAutoNote');
+  if(!form||!fileEl)return;
+  const nameEl=form.querySelector('[name="name"]');
+  fileEl.addEventListener('change',async()=>{
+    const file=fileEl.files&&fileEl.files[0];
+    if(!file||!/^image\//.test(file.type))return;
+    if(note)note.textContent='Photo par likha naam padh raha hu…';
+    try{
+      const T=await loadTesseract();
+      const r=await T.recognize(file,'eng',{
+        workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/worker.min.js',
+        corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@5',
+        langPath:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng/4.0.0_best_int'});
+      const text=(r&&r.data&&r.data.text)||'';
+      const found=extractPlantNameFromOcr(text);
+      if(!found){
+        await identifyFromPhoto(file);
+        return;
+      }
+      if(!document.contains(form))return;
+      const yes=confirm('Photo se naam mila: '+found+'\n\nSahi hai? OK dabane par ye naam bhar jayega aur description/care auto-fill ho jayega.');
+      if(!yes){
+        if(note)note.textContent='Theek hai, photo wala naam nahi lagaya. Naam haath se likho — auto-fill usse bhi chalega.';
+        return;
+      }
+      nameEl.value=found;
+      if(typeof saveDraft==='function')saveDraft(form);
+      if(runAutoFill)runAutoFill(true);
+    }catch(e){
+      await identifyFromPhoto(file);
+    }
+  });
+  /* OCR se naam na mile to photo se pehchan (Pl@ntNet, server secret se).
+     Sujhaav pakki-dar ke saath admin ko dikhta hai; haan par hi naam lagta
+     hai. Service band ho (key na ho) to imaandaar sandesh, manual raasta. */
+  async function identifyFromPhoto(file){
+    if(note)note.textContent='Photo se plant pehchan raha hu…';
+    try{
+      const dataUrl=await new Promise((resolve,reject)=>{
+        const img=new Image(),url=URL.createObjectURL(file);
+        img.onload=()=>{ URL.revokeObjectURL(url);
+          const sc=Math.min(1,1024/Math.max(img.width,img.height));
+          const cv=document.createElement('canvas');
+          cv.width=Math.max(1,Math.round(img.width*sc));cv.height=Math.max(1,Math.round(img.height*sc));
+          cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+          resolve(cv.toDataURL('image/jpeg',0.85)); };
+        img.onerror=()=>{ URL.revokeObjectURL(url); reject(new Error('img')); };
+        img.src=url;
+      });
+      const r=await API.call('/api/admin/identify-plant',{method:'POST',admin:true,body:{image:dataUrl},timeout:30000});
+      if(!r.ok){
+        if(note)note.textContent=r.disabled
+          ?'Photo par naam nahi mila aur photo-pehchan abhi on nahi hai — plant ka naam haath se likho, fir description/care apne aap bhar jayega.'
+          :'Photo se pehchan nahi ho payi — plant ka naam haath se likho, fir description/care apne aap bhar jayega.';
+        return;
+      }
+      const top=topIdentifySuggestion(r.suggestions);
+      if(!top){
+        if(note)note.textContent='Photo se plant pehchana nahi gaya — naam haath se likho, fir description/care apne aap bhar jayega.';
+        return;
+      }
+      const warn=top.lowConfidence?'\n\nDhyaan do: pakki-dar kam hai, ye galat bhi ho sakta hai — haath se pakka karke hi haan karo.':'';
+      if(!document.contains(form))return;
+      const yes=confirm('Photo se lagta hai ye hai: '+top.name+' ('+top.pct+'% pakka)'+warn+'\n\nSahi hai? OK dabane par ye naam bhar jayega aur description/care auto-fill ho jayega.');
+      if(!yes){
+        if(note)note.textContent='Theek hai, pehchan wala naam nahi lagaya. Naam haath se likho — auto-fill usse bhi chalega.';
+        return;
+      }
+      nameEl.value=top.fillName;
+      if(typeof saveDraft==='function')saveDraft(form);
+      if(runAutoFill)runAutoFill(true);
+    }catch(e){
+      if(note)note.textContent='Photo se pehchan nahi ho payi — naam haath se likho, auto-fill usse bhi chalega.';
+    }
+  }
+}
+
 /* Exact image dimensions shown in Admin are now also used during upload. */
 function productForm(id){
   const p=id==='new'?{id:'',name:'',sub:'',cat:DB.categories[0].id,price:'',mrp:'',stock:10,art:'bush',img:'',desc:'',active:true,featured:false,order:DB.products.length+1,sku:'',seoTitle:'',seoDesc:'',rating:0,reviews:0,badge:'',care:{light:'Bright indirect',water:'Weekly',pet:'Keep away from pets'}}:prod(id);if(!p)return;
-  openModal(id==='new'?'Add new product':'Edit product',`<form id="pForm" novalidate><div class="field"><label>Product name</label><input class="inp" name="name" data-v="title" data-label="Product name" value="${esc(p.name)}"></div><div class="row2"><div class="field"><label>Short line</label><input class="inp" name="sub" value="${esc(p.sub||'')}" placeholder="Air purifying"></div><div class="field"><label>Category</label><select class="inp" name="cat">${DB.categories.map(c=>`<option value="${c.id}" ${p.cat===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div></div>
+  openModal(id==='new'?'Add new product':'Edit product',`<form id="pForm" novalidate><div class="field"><label>Product name</label><input class="inp" name="name" data-v="title" data-label="Product name" value="${esc(p.name)}"><div style="display:flex;gap:8px;align-items:center;margin-top:7px;flex-wrap:wrap"><button type="button" class="btn btn-line btn-sq btn-sm" id="pAutoFill">Auto fill details</button><small id="pAutoNote" style="color:var(--muted)">Naam likho — description aur care apne aap bhar jayega. Keemat/stock aapko bharna hai.</small></div></div><div class="row2"><div class="field"><label>Short line</label><input class="inp" name="sub" value="${esc(p.sub||'')}" placeholder="Air purifying"></div><div class="field"><label>Category</label><select class="inp" name="cat">${DB.categories.map(c=>`<option value="${c.id}" ${p.cat===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div></div>
   <div class="row2"><div class="field"><label>Selling price (₹)</label><input class="inp" type="number" name="price" data-v="price" data-label="Price" min="1" value="${p.price}"></div><div class="field"><label>MRP (₹)</label><input class="inp" type="number" name="mrp" min="0" value="${p.mrp||''}"></div></div><div class="row2"><div class="field"><label>Stock</label><input class="inp" type="number" name="stock" data-v="num" data-label="Stock" min="0" value="${p.stock}"></div><div class="field"><label>Badge</label><input class="inp" name="badge" value="${esc(p.badge||'')}" placeholder="Bestseller / New"></div></div>
   <div class="row2"><div class="field"><label>SKU</label><input class="inp" name="sku" value="${esc(p.sku||'')}" placeholder="GO-PLANT-001"></div><div class="field"><label>Display order</label><input class="inp" type="number" min="1" name="order" value="${p.order||DB.products.indexOf(p)+1}"></div></div><div class="field"><label>Description</label><textarea class="inp" name="desc" data-v="text" data-label="Description">${esc(p.desc||'')}</textarea></div>
   <div class="row2"><div class="field"><label>Light</label><input class="inp" name="light" value="${esc(p.care.light)}"></div><div class="field"><label>Water</label><input class="inp" name="water" value="${esc(p.care.water)}"></div></div><div class="field"><label>Pet note</label><input class="inp" name="pet" value="${esc(p.care.pet)}"></div>
@@ -135,17 +322,17 @@ function productForm(id){
   <div class="row2"><div class="field"><label>SEO title (optional)</label><input class="inp" name="seoTitle" value="${esc(p.seoTitle||'')}"></div><div class="field"><label>SEO description (optional)</label><input class="inp" name="seoDesc" value="${esc(p.seoDesc||'')}"></div></div>
   <div class="field"><label>Photo</label><div style="display:flex;gap:10px;align-items:center">${pic(p,'thumb')}<input class="inp" type="file" accept="image/*" id="pFile"></div><small class="img-size-hint">Choose a photo and the crop tool opens — drag, zoom and turn it. Product size is <b>1200 × 1200 px</b> (1:1 square); you can change the size inside the tool.</small></div>
   <label style="display:flex;gap:8px;align-items:center;font-size:13.5px"><input type="checkbox" name="active" ${p.active?'checked':''}> Show on website</label><label style="display:flex;gap:8px;align-items:center;font-size:13.5px;margin-top:7px"><input type="checkbox" name="featured" ${p.featured?'checked':''}> Feature in homepage bestselling section</label><input type="hidden" name="id" value="${esc(p.id)}"></form>`, `<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="pSave">${id==='new'?'Add product':'Save changes'}</button>`);
-  let newImg=null;cropOnChange($('#pFile'),{title:'Crop product photo',presetId:'product'},u=>{newImg=u;toast('Photo ready — press save');});$('#pSave').onclick=async()=>{const f=$('#pForm');if(!validateForm(f))return;const btn=$('#pSave'),label=btn.textContent,d=Object.fromEntries(new FormData(f).entries());btn.disabled=true;btn.textContent=newImg?'Uploading…':'Saving…';try{const img=newImg?await storeImageValue(newImg,p.img||''):(p.img||'');const obj={id:d.id||uid('p'),name:d.name,sub:d.sub,cat:d.cat,price:+d.price,mrp:+d.mrp||+d.price,stock:+d.stock,badge:d.badge,desc:d.desc,active:!!d.active,featured:!!d.featured,order:+d.order||999,sku:(d.sku||'').trim(),seoTitle:(d.seoTitle||'').trim(),seoDesc:(d.seoDesc||'').trim(),potSize:(d.potSize||'').trim(),plantHeight:(d.plantHeight||'').trim(),inBox:(d.inBox||'').trim(),art:p.art||'bush',img,rating:p.rating||0,reviews:p.reviews||0,care:{light:d.light,water:d.water,pet:d.pet}};if(d.id)Object.assign(prod(d.id),obj);else DB.products.unshift(obj);save();closeLayer();paint();toast(d.id?'Product updated':'Product added');}catch(e){btn.disabled=false;btn.textContent=label;toast(e.message||'Photo upload failed',true);}};
+  let newImg=null;wirePhotoNameOcr(wirePlantAutoFill(p));cropOnChange($('#pFile'),{title:'Crop product photo',presetId:'product'},u=>{newImg=u;toast('Photo ready — press save');});$('#pSave').onclick=async()=>{const f=$('#pForm');if(!validateForm(f))return;const btn=$('#pSave'),label=btn.textContent,d=Object.fromEntries(new FormData(f).entries());btn.disabled=true;btn.textContent=newImg?'Uploading…':'Saving…';try{const img=newImg?await storeImageValue(newImg,p.img||''):(p.img||'');const obj={id:d.id||uid('p'),name:d.name,sub:d.sub,cat:d.cat,price:+d.price,mrp:+d.mrp||+d.price,stock:+d.stock,badge:d.badge,desc:d.desc,active:!!d.active,featured:!!d.featured,order:+d.order||999,sku:(d.sku||'').trim(),seoTitle:(d.seoTitle||'').trim(),seoDesc:(d.seoDesc||'').trim(),potSize:(d.potSize||'').trim(),plantHeight:(d.plantHeight||'').trim(),inBox:(d.inBox||'').trim(),art:p.art||'bush',img,rating:p.rating||0,reviews:p.reviews||0,care:{light:d.light,water:d.water,pet:d.pet}};if(d.id)Object.assign(prod(d.id),obj);else DB.products.unshift(obj);save();closeLayer('saved');paint();toast(d.id?'Product updated':'Product added');}catch(e){btn.disabled=false;btn.textContent=label;toast(e.message||'Photo upload failed',true);}};
 }
 function catForm(id){
   const c=id==='new'?{id:'',name:'',slug:'',desc:'',art:'bush',img:'',active:true,order:DB.categories.length+1,seoTitle:'',seoDesc:''}:cat(id);if(!c)return;
   openModal(id==='new'?'Add category':'Edit category',`<form id="cForm" novalidate><div class="field"><label>Name</label><input class="inp" name="name" data-v="title" data-label="Category name" value="${esc(c.name)}"></div><div class="field"><label>Short description</label><input class="inp" name="desc" value="${esc(c.desc||'')}"></div><div class="row2"><div class="field"><label>Display order</label><input class="inp" type="number" min="1" name="order" value="${c.order||DB.categories.indexOf(c)+1}"></div><label style="display:flex;gap:8px;align-items:center;font-size:13.5px;padding-top:28px"><input type="checkbox" name="active" ${c.active!==false?'checked':''}> Visible on storefront</label></div><div class="row2"><div class="field"><label>SEO title (optional)</label><input class="inp" name="seoTitle" value="${esc(c.seoTitle||'')}"></div><div class="field"><label>SEO description (optional)</label><input class="inp" name="seoDesc" value="${esc(c.seoDesc||'')}"></div></div><div class="field"><label>Photo</label><div style="display:flex;gap:10px;align-items:center">${pic(c,'thumb')}<input class="inp" type="file" accept="image/*" id="cFile"></div><small class="img-size-hint">Choose a photo and the crop tool opens — drag, zoom and turn it. Category size is <b>1000 × 1000 px</b> (1:1 square); you can change the size inside the tool.</small></div><input type="hidden" name="id" value="${esc(c.id)}"></form>`, `<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="cSave">Save</button>`);
-  let ni=null;cropOnChange($('#cFile'),{title:'Crop category photo',presetId:'category'},u=>{ni=u;toast('Photo ready — press save');});$('#cSave').onclick=async()=>{const f=$('#cForm');if(!validateForm(f))return;const btn=$('#cSave'),label=btn.textContent,d=Object.fromEntries(new FormData(f).entries());btn.disabled=true;btn.textContent=ni?'Uploading…':'Saving…';try{const img=ni?await storeImageValue(ni,c.img||''):(c.img||'');const obj={id:d.id||uid('c'),name:d.name,desc:d.desc,slug:d.name.toLowerCase().replace(/\W+/g,'-'),active:!!d.active,order:+d.order||99,seoTitle:(d.seoTitle||'').trim(),seoDesc:(d.seoDesc||'').trim(),art:c.art||'bush',img};if(d.id)Object.assign(cat(d.id),obj);else DB.categories.push(obj);DB.categories.sort((a,b)=>(a.order||99)-(b.order||99));save();closeLayer();paint();toast('Category saved');}catch(e){btn.disabled=false;btn.textContent=label;toast(e.message||'Photo upload failed',true);}};
+  let ni=null;cropOnChange($('#cFile'),{title:'Crop category photo',presetId:'category'},u=>{ni=u;toast('Photo ready — press save');});$('#cSave').onclick=async()=>{const f=$('#cForm');if(!validateForm(f))return;const btn=$('#cSave'),label=btn.textContent,d=Object.fromEntries(new FormData(f).entries());btn.disabled=true;btn.textContent=ni?'Uploading…':'Saving…';try{const img=ni?await storeImageValue(ni,c.img||''):(c.img||'');const obj={id:d.id||uid('c'),name:d.name,desc:d.desc,slug:d.name.toLowerCase().replace(/\W+/g,'-'),active:!!d.active,order:+d.order||99,seoTitle:(d.seoTitle||'').trim(),seoDesc:(d.seoDesc||'').trim(),art:c.art||'bush',img};if(d.id)Object.assign(cat(d.id),obj);else DB.categories.push(obj);DB.categories.sort((a,b)=>(a.order||99)-(b.order||99));save();closeLayer('saved');paint();toast('Category saved');}catch(e){btn.disabled=false;btn.textContent=label;toast(e.message||'Photo upload failed',true);}};
 }
 function blogForm(id){
   const b=id==='new'?{id:'',title:'',excerpt:'',body:'',date:today(),active:true,featured:false,art:'bush',img:'',seoTitle:'',seoDesc:''}:DB.blogs.find(x=>x.id===id);if(!b)return;
   openModal(id==='new'?'New post':'Edit post',`<form id="gForm" novalidate><div class="field"><label>Title</label><input class="inp" name="title" data-v="text" data-label="Title" value="${esc(b.title)}"></div><div class="field"><label>One-line summary</label><input class="inp" name="excerpt" value="${esc(b.excerpt)}"></div><div class="row2"><div class="field"><label>Publish date</label><input class="inp" type="date" name="date" value="${esc(b.date||today())}"></div><div class="field"><label>SEO title (optional)</label><input class="inp" name="seoTitle" value="${esc(b.seoTitle||'')}"></div></div><div class="field"><label>SEO description (optional)</label><input class="inp" name="seoDesc" value="${esc(b.seoDesc||'')}"></div><div class="field"><label>Body</label><textarea class="inp" name="body" data-v="msg" data-label="Body" style="min-height:140px">${esc(b.body)}</textarea></div><div class="field"><label>Cover photo</label><div style="display:flex;gap:10px;align-items:center">${pic(b,'thumb')}<input class="inp" type="file" accept="image/*" id="gFile"></div><small class="img-size-hint">Choose a photo and the crop tool opens — drag, zoom and turn it. Blog cover size is <b>1200 × 800 px</b> (3:2 landscape); you can change the size inside the tool.</small></div><label style="display:flex;gap:8px;align-items:center;font-size:13.5px"><input type="checkbox" name="active" ${b.active?'checked':''}> Published</label><label style="display:flex;gap:8px;align-items:center;font-size:13.5px;margin-top:7px"><input type="checkbox" name="featured" ${b.featured?'checked':''}> Featured guide on Plant Care page</label><input type="hidden" name="id" value="${esc(b.id)}"></form>`, `<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="gSave">Save post</button>`);
-  let ni=null;cropOnChange($('#gFile'),{title:'Crop blog cover photo',presetId:'blog'},u=>{ni=u;toast('Photo ready — press save');});$('#gSave').onclick=async()=>{const f=$('#gForm');if(!validateForm(f))return;const btn=$('#gSave'),label=btn.textContent,d=Object.fromEntries(new FormData(f).entries());btn.disabled=true;btn.textContent=ni?'Uploading…':'Saving…';try{const img=ni?await storeImageValue(ni,b.img||''):(b.img||'');const obj={id:d.id||uid('g'),title:d.title,excerpt:d.excerpt,body:d.body,active:!!d.active,featured:!!d.featured,date:d.date||b.date||today(),seoTitle:(d.seoTitle||'').trim(),seoDesc:(d.seoDesc||'').trim(),art:b.art||'bush',img};if(obj.featured)DB.blogs.forEach(x=>x.featured=false);if(d.id)Object.assign(DB.blogs.find(x=>x.id===d.id),obj);else DB.blogs.unshift(obj);save();closeLayer();paint();toast('Post saved');}catch(e){btn.disabled=false;btn.textContent=label;toast(e.message||'Cover upload failed',true);}};
+  let ni=null;cropOnChange($('#gFile'),{title:'Crop blog cover photo',presetId:'blog'},u=>{ni=u;toast('Photo ready — press save');});$('#gSave').onclick=async()=>{const f=$('#gForm');if(!validateForm(f))return;const btn=$('#gSave'),label=btn.textContent,d=Object.fromEntries(new FormData(f).entries());btn.disabled=true;btn.textContent=ni?'Uploading…':'Saving…';try{const img=ni?await storeImageValue(ni,b.img||''):(b.img||'');const obj={id:d.id||uid('g'),title:d.title,excerpt:d.excerpt,body:d.body,active:!!d.active,featured:!!d.featured,date:d.date||b.date||today(),seoTitle:(d.seoTitle||'').trim(),seoDesc:(d.seoDesc||'').trim(),art:b.art||'bush',img};if(obj.featured)DB.blogs.forEach(x=>x.featured=false);if(d.id)Object.assign(DB.blogs.find(x=>x.id===d.id),obj);else DB.blogs.unshift(obj);save();closeLayer('saved');paint();toast('Post saved');}catch(e){btn.disabled=false;btn.textContent=label;toast(e.message||'Cover upload failed',true);}};
 }
 
 /* 900 x 900 review image helper, while keeping the Worker payload limit safe. */
@@ -185,7 +372,7 @@ document.addEventListener('click',e=>{
   const ct=e.target.closest&&e.target.closest('[data-del-cat]');if(!ct)return;const c=cat(ct.dataset.delCat);if(!c)return;const used=DB.products.filter(p=>p.cat===c.id);if(!used.length)return;
   e.preventDefault();e.stopImmediatePropagation();const alternatives=DB.categories.filter(x=>x.id!==c.id);if(!alternatives.length){toast('Add another category before deleting this one, because products still use it.',true);return;}
   openModal('Delete category safely',`<p style="margin:0 0 12px;color:var(--muted)"><b>${esc(c.name)}</b> is used by ${used.length} product${used.length===1?'':'s'}. Choose where those products should move before deleting the category.</p><div class="field"><label>Move products to</label><select class="inp" id="catReassign">${alternatives.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></div>`,`<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-danger btn-sq" id="catDeleteSafe">Reassign & delete</button>`);
-  $('#catDeleteSafe').onclick=()=>{const to=$('#catReassign').value;DB.products.forEach(p=>{if(p.cat===c.id)p.cat=to;});DB.categories=DB.categories.filter(x=>x.id!==c.id);save();closeLayer();paint();toast('Products reassigned and category deleted');};
+  $('#catDeleteSafe').onclick=()=>{const to=$('#catReassign').value;DB.products.forEach(p=>{if(p.cat===c.id)p.cat=to;});DB.categories=DB.categories.filter(x=>x.id!==c.id);save();closeLayer('saved');paint();toast('Products reassigned and category deleted');};
 },true);
 
 /* ================= LOYALTY & REWARDS (admin) =================
@@ -267,7 +454,7 @@ function loyaltyAdjustModal(email,name){
     const r=await API.call('/api/admin/loyalty/adjust',{method:'POST',admin:true,body:{email:d.email,delta:+d.delta,reason:d.reason},timeout:20000});
     btn.disabled=false;btn.textContent=label;
     if(!r.ok){toast(r.error,true);return;}
-    closeLayer();
+    closeLayer('saved');
     toast(r.rewardsUnlocked?`Stamps saved — reward unlocked for ${d.email}`:`Stamps saved for ${d.email} (${r.applied>0?'+':''}${r.applied})`);
     await loadLoyalty(true);
   };
