@@ -25,7 +25,9 @@ function chatDefaultFaqs(){
     {q:'Delivery time & charges',keywords:'delivery time days shipping charge fee pincode dispatch',
      a:'We deliver across India, usually within 2 to 6 working days. Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend. Delivery is free on orders of ₹'+free+' or more; below that a ₹'+fee+' delivery fee applies.'},
     {q:'Is COD available?',keywords:'cod cash on delivery payment upi card pay',
-     a:'Yes, Cash on Delivery is available. You can also pay online with UPI or card at checkout — whichever is easier for you.'},
+     a:s.codEnabled!==false
+       ?'Yes, Cash on Delivery is available. You can also pay online with UPI or card at checkout — whichever is easier for you.'
+       :'Cash on Delivery is not available right now. Please pay online with UPI or card at checkout.'},
     {q:'Damaged plant / replacement',keywords:'damaged broken return replacement refund guarantee unhealthy dead',
      a:'Every plant carries our 7-Day Healthy Plant Guarantee. If your plant arrives damaged or unhealthy, tell us within 7 days of delivery with photos of the plant and box, and we will send a replacement or refund you within 5 to 7 working days of approval.'},
     {q:'Plant care help',keywords:'care water watering sunlight light yellow leaves dying soil',

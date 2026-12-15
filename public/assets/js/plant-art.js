@@ -141,10 +141,18 @@ function pic(item,cls='',priority='auto'){
   const fb=artURI(k).replace(/'/g,'%27');
   const s=src(item&&item.img);
   const eager=priority==='eager'||(item&&item.img==='img:hero');
-  const perf=`loading="${eager?'eager':'lazy'}" decoding="async"${eager?' fetchpriority="high"':''}`;
-  if(s) return `<img class="${cls}" src="${esc(s)}" alt="${esc(item.name||'')}" ${perf} onerror="this.onerror=null;this.src='${fb}'">`;
+  /* Category rings are small and sit right under the hero: load them eagerly
+     (but not ahead of the hero) so they are never blank on first paint. */
+  const perf=`loading="${eager?'eager':'lazy'}" decoding="async" width="400" height="400"${priority==='eager'&&!(item&&item.img==='img:hero')?' fetchpriority="low"':eager?' fetchpriority="high"':''}`;
+  if(s) return `<img class="${cls}" src="${esc(s)}" alt="${esc(item.name||'')}" ${perf} data-fb="${esc(fb)}">`;
   return `<img class="${cls}" src="${fb}" alt="${esc((item&&item.name)||'')}" ${perf}>`;
 }
+/* Broken-photo fallback without an inline onerror handler, so the CSP needs
+   no 'unsafe-inline' for scripts. Capture phase: img error does not bubble. */
+if(typeof document!=='undefined')document.addEventListener('error',e=>{
+  const t=e.target;
+  if(t&&t.tagName==='IMG'&&t.dataset&&t.dataset.fb){ const fb=t.dataset.fb; delete t.dataset.fb; t.src=fb; }
+},true);
 /* room / lifestyle scene art */
 function sceneArt(label,tone){
   const t=tone||['#2F5F49','#8FB69B'];

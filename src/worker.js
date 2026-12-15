@@ -477,7 +477,10 @@ function isSeedSecretCoupon(c) {
 async function getStore(env) {
   const s = (await env.DATA.get("store", "json")) || null;
   if (s && Array.isArray(s.coupons)) s.coupons = s.coupons.filter((c) => !isSeedSecretCoupon(c));
-  return s;
+  /* Scrub on every read, not just on display: order pricing, coupon minimums
+     and contact details must use the corrected values even before the owner
+     next publishes from Admin (which then persists the corrections). */
+  return s ? scrubStoreData(s) : s;
 }
 
 async function saveStore(env, store, origin = "") {
@@ -581,8 +584,15 @@ async function deleteUnreferencedOldMedia(env, oldStore, newStore) {
 /* ---------- security helpers ---------- */
 const CSP = [
   "default-src 'self'",
-  // Inline GA4/Meta snippets + inline onerror fallbacks need 'unsafe-inline'; gateway SDKs need eval in some browsers.
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://connect.facebook.net https://cdn.jsdelivr.net https://challenges.cloudflare.com https://checkout.razorpay.com https://sdk.cashfree.com",
+  // No inline scripts anywhere (analytics + image fallback + invoice print
+  // are external files), so script-src carries no 'unsafe-inline' and inline
+  // event handlers are refused outright. 'unsafe-eval' stays ONLY because the
+  // Razorpay/Cashfree/Turnstile SDKs evaluate code in some browsers — removing
+  // it risks breaking live payments, which cannot be re-tested from here.
+  // style-src keeps 'unsafe-inline': the app renders hundreds of style=""
+  // attributes and the payment modals inject their own <style> elements.
+  "script-src 'self' 'unsafe-eval' https://www.googletagmanager.com https://connect.facebook.net https://cdn.jsdelivr.net https://challenges.cloudflare.com https://checkout.razorpay.com https://sdk.cashfree.com",
+  "script-src-attr 'none'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://checkout.razorpay.com https://sdk.cashfree.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https:",
@@ -708,19 +718,125 @@ function scrubStoreText(s) {
     .replace(/Orders above ₹499/g, "Orders of ₹499 or more")
     .replace(/Free Pan-India Delivery on Orders Above (\{freeShipAbove\}|₹[\d,]+)/g, "Free Pan-India Delivery on Orders of $1 or More");
 }
-function scrubStoreStrings(value) {
-  if (typeof value === "string") return scrubStoreText(value);
-  if (Array.isArray(value)) return value.map(scrubStoreStrings);
+/* Dummy contact details from very old seed data must never be served to a
+   customer. The storefront scrubs again before first paint; this keeps the
+   published store itself clean (footer, contact page, invoice, emails). */
+const REAL_CONTACT = { phone: "+91 97189 85034", email: "support@greenocean.co.in", address: "Balihari, Dhanbad, Jharkhand 828116" };
+const isDummyPhone = (v) => { const d = String(v || "").replace(/[^0-9]/g, ""); return d.endsWith("9876543210") || d.endsWith("1234567890"); };
+const isDummyEmail = (v) => /^(care@greenocean\.in|.*@example\.(com|in|org))$/i.test(String(v || "").trim());
+const isDummyAddress = (v) => { const t = String(v || "").trim(); return !t || /^green ocean,?\s*india$/i.test(t) || /826004/.test(t); };
+/* Every written form of the dummy numbers: bare, 0-prefixed, 91/+91/0091/
+   (+91)/(0)-prefixed, grouped 5+5 with space/hyphen/dot — the whole form is
+   replaced, never leaving a stray 0 or 91 behind. A longer digit run that
+   merely contains the dummy digits is a different number and stays untouched
+   (the (^|[^\d+]) guard plus (?!\d)). Link forms (wa.me/, tel:, ?phone=)
+   get the digits-only real number so the link keeps working — including
+   ?phone=91-98765-43210, where a separator follows the country code.
+   A dummy email at a sentence's end ("Write to care@greenocean.in.") is
+   still scrubbed: a trailing dot only blocks when a letter/digit follows
+   it (a longer real domain like care@greenocean.in.evil.com stays whole).
+   A dummy PIN right after the dummy address is swallowed with it, so the
+   real address never shows its PIN twice. */
+const DUMMY_PHONE_CORE = "(?:98765[\\s.-]?43210|12345[\\s.-]?67890)";
+const DUMMY_PHONE_PREFIX = "(?:\\(\\+91\\)[\\s.-]?|(?:\\+|00)?91[\\s.-]?|\\(0\\)[\\s.-]?|0[\\s.-]?)?";
+function scrubDummyText(s) {
+  if (typeof s !== "string" || /^data:/i.test(s)) return s; /* photo data URLs are never text */
+  return s
+    .replace(new RegExp("(wa\\.me\\/)" + DUMMY_PHONE_PREFIX + DUMMY_PHONE_CORE + "(?!\\d)", "gi"), "$1919718985034")
+    .replace(new RegExp("([?&]phone=)(?:\\((?:%2B|\\+)91\\)[\\s.-]?|(?:%2B|\\+|00)?91[\\s.-]?|\\(0\\)[\\s.-]?|0[\\s.-]?)?" + DUMMY_PHONE_CORE + "(?!\\d)", "gi"), "$1919718985034")
+    .replace(new RegExp("(tel:)" + DUMMY_PHONE_PREFIX + DUMMY_PHONE_CORE + "(?!\\d)", "gi"), "$1+919718985034")
+    .replace(new RegExp("(^|[^\\d+])" + DUMMY_PHONE_PREFIX + DUMMY_PHONE_CORE + "(?!\\d)", "g"), "$1" + REAL_CONTACT.phone)
+    .replace(/(^|[^A-Za-z0-9._%+-])care@greenocean\.in(?![A-Za-z0-9-]|\.[A-Za-z0-9])/gi, "$1" + REAL_CONTACT.email)
+    .replace(/(^|[^A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@example\.(?:com|in|org)(?![A-Za-z0-9-]|\.[A-Za-z0-9])/gi, "$1" + REAL_CONTACT.email)
+    .replace(/(^|[^A-Za-z])green\s+ocean\s*,\s*india(?![A-Za-z])(?:\s*[-,·•|–—]?\s*(?:pin\s*[-:]?\s*)?826004(?!\d))?/gi, "$1" + REAL_CONTACT.address)
+    .replace(/(^|[^A-Za-z])green\s+ocean\s+india(?![A-Za-z])(?:\s*[-,·•|–—]?\s*(?:pin\s*[-:]?\s*)?826004(?!\d))?/gi, "$1" + REAL_CONTACT.address)
+    .replace(/(^|\D)826004(?!\d)/g, "$1828116");
+}
+/* The scrub runs over every string of the published store — banner, blog,
+   product, category, page title/body, settings content (ribbon, footer,
+   chat, home slides) — not just settings contact + page body. Structural/
+   secret values are never rewritten: ids, slugs, coupon codes, credentials,
+   GST, image/media values (a base64 photo can contain the dummy digits by
+   chance), dates, and the admin-only hidden-customer list. */
+const SCRUB_SKIP_KEYS = new Set(["id", "slug", "code", "sku", "cat", "key", "icon", "art", "type", "status",
+  "adminPass", "adminEmail", "pass", "password", "token", "secret", "apiKey", "gst",
+  "img", "photo", "av", "image", "logo", "hero", "media", "date", "createdAt", "updatedAt", "_key", "hiddenCustomers"]);
+function scrubStoreStrings(value, key = "") {
+  if (typeof value === "string")
+    return (SCRUB_SKIP_KEYS.has(key) || /^data:/i.test(value)) ? value : scrubDummyText(scrubStoreText(value));
+  if (Array.isArray(value)) return value.map((x) => scrubStoreStrings(x, key));
   if (value && typeof value === "object") {
     const out = {};
-    for (const [k, v] of Object.entries(value)) out[k] = scrubStoreStrings(v);
+    /* A skipped subtree (media, hiddenCustomers) is copied as-is: children
+       inherit the skip key so their strings are never rewritten. */
+    for (const [k, v] of Object.entries(value))
+      out[k] = scrubStoreStrings(v, SCRUB_SKIP_KEYS.has(key) ? key : k);
     return out;
   }
   return value;
 }
+const FAQ_PAYMENT_Q = "How can I pay? Is Cash on Delivery available? — Yes, Cash on Delivery (COD) is available — pay when your order arrives. You can also pay online with UPI, debit/credit card or netbanking at checkout.";
+const FAQ_DELIVERY_Q = "How long does delivery take, and what does it cost? — Delivery usually takes 2–6 working days. Orders of ₹499 or more are delivered free; below that a flat ₹59 delivery charge applies. Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.";
+/* FAQ answers follow the live settings: the free-delivery threshold/charge
+   and whether COD is on. Only the exact generated sentences are kept in
+   step — an answer the owner wrote themselves is never rewritten. */
+function faqSettings(store) {
+  const s = (store && store.settings) || {}, free = Number(s.freeShipAbove), fee = Number(s.shipFee);
+  return { cod: s.codEnabled !== false,
+    free: Number.isFinite(free) && free >= 0 ? free : 499,
+    fee: Number.isFinite(fee) && fee >= 0 ? fee : 59 };
+}
+function faqPaymentQ(store) {
+  return faqSettings(store).cod ? FAQ_PAYMENT_Q
+    : "How can I pay? Is Cash on Delivery available? — Cash on Delivery (COD) is not available right now. Please pay online with UPI, debit/credit card or netbanking at checkout.";
+}
+function faqDeliverySentence(store) {
+  const f = faqSettings(store);
+  return (f.free <= 0 || f.fee <= 0) ? "Delivery is free on every order."
+    : "Orders of ₹" + f.free.toLocaleString("en-IN") + " or more are delivered free; below that a flat ₹" + f.fee.toLocaleString("en-IN") + " delivery charge applies.";
+}
+function faqDeliveryQ(store) {
+  return "How long does delivery take, and what does it cost? — Delivery usually takes 2–6 working days. "
+    + faqDeliverySentence(store)
+    + " Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.";
+}
+function faqHasDeliveryAnswer(body) {
+  return /how long[^?\n]*(delivery|shipping)/i.test(body)
+    || /(delivery|shipping)[^.\n]{0,80}(working days|charge|cost|free|₹)/i.test(body)
+    || /₹[\d,]+[^.\n]{0,60}(delivery|shipping)/i.test(body);
+}
+function scrubFaqPage(store, p) {
+  if (!p || p.slug !== "faq" || typeof p.body !== "string") return;
+  const f = faqSettings(store);
+  if (f.cod) p.body = p.body.replace(/Cash on Delivery \(COD\) is not available right now\./g,
+    "Yes, Cash on Delivery (COD) is available — pay when your order arrives.");
+  else p.body = p.body.replace(/Yes, Cash on Delivery \(COD\) is available — pay when your order arrives\./g,
+    "Cash on Delivery (COD) is not available right now.");
+  p.body = p.body
+    .replace(/Orders of ₹[\d,]+ or more are delivered free; below that a flat ₹[\d,]+ delivery charge applies\./g, faqDeliverySentence(store))
+    .replace(/Delivery is free on every order\./g, faqDeliverySentence(store));
+  /* Payment and delivery answers are added on their own missing-ness: an
+     old FAQ that mentions COD but never answers delivery time/cost gets
+     only the delivery answer, and vice versa. */
+  const add = [];
+  if (!/cash on delivery|\bCOD\b/i.test(p.body)) add.push(faqPaymentQ(store));
+  if (!faqHasDeliveryAnswer(p.body)) add.push(faqDeliveryQ(store));
+  if (add.length) p.body = (p.body.trim() ? p.body.trim() + "\n\n" : "") + add.join("\n\n");
+}
 function scrubStoreData(store) {
   if (!store || typeof store !== "object") return store;
   const out = scrubStoreStrings(store);
+  if (out.settings) {
+    if (isDummyPhone(out.settings.phone)) out.settings.phone = REAL_CONTACT.phone;
+    if (isDummyEmail(out.settings.email)) out.settings.email = REAL_CONTACT.email;
+    if (isDummyAddress(out.settings.address)) out.settings.address = REAL_CONTACT.address;
+  }
+  /* FAQ: older published data may miss the payment and/or delivery answer —
+     add whichever is missing once; it stays editable from Admin → Pages. */
+  if (Array.isArray(out.pages)) for (const p of out.pages) scrubFaqPage(out, p);
+  /* Seed-row corrections, exact old seed values only. */
+  if (Array.isArray(out.coupons)) for (const k of out.coupons)
+    if (k && k.id === "k3" && String(k.code || "").toUpperCase() === "FREESHIP" && [299, 499].includes(Number(k.min))) k.min = 0;
   if (Array.isArray(out.coupons)) out.coupons = out.coupons.filter((c) => !isSeedSecretCoupon(c));
   if (Array.isArray(out.reviews)) out.reviews = out.reviews.filter((r) => r && !DEMO_REVIEW_IDS.has(String(r.id)));
   const published = (Array.isArray(out.reviews) ? out.reviews : []).filter((r) => r && r.status === "Published");
@@ -729,6 +845,7 @@ function scrubStoreData(store) {
     if (p.badge && /%|OFF/i.test(p.badge))
       p.badge = Number(p.mrp) > Number(p.price) ? Math.round((1 - Number(p.price) / Number(p.mrp)) * 100) + "% OFF" : "";
     if (p.name === "Areca Palm" && p.img === "img:cat_gardening") p.img = "img:content2";
+    if (p.id === "p2" && p.name === "Money Plant" && Number(p.price) === 20 && Number(p.mrp) === 599) p.price = 299;
     const revs = published.filter((r) => r.product === p.name);
     p.reviews = revs.length;
     p.rating = revs.length ? Math.round((revs.reduce((a, r) => a + Number(r.rating || 0), 0) / revs.length) * 10) / 10 : 0;
@@ -830,6 +947,9 @@ async function hmacBytes(secret, msg) {
 }
 const hmacHex = async (secret, msg) => [...await hmacBytes(secret, msg)].map((b) => b.toString(16).padStart(2, "0")).join("");
 const hmacB64 = async (secret, msg) => btoa(String.fromCharCode(...await hmacBytes(secret, msg)));
+/* All Indian states + union territories (same list as the checkout form). */
+const INDIAN_STATES = ["Andaman and Nicobar Islands","Andhra Pradesh","Arunachal Pradesh","Assam","Bihar","Chandigarh","Chhattisgarh","Dadra and Nagar Haveli and Daman and Diu","Delhi","Goa","Gujarat","Haryana","Himachal Pradesh","Jammu and Kashmir","Jharkhand","Karnataka","Kerala","Ladakh","Lakshadweep","Madhya Pradesh","Maharashtra","Manipur","Meghalaya","Mizoram","Nagaland","Odisha","Puducherry","Punjab","Rajasthan","Sikkim","Tamil Nadu","Telangana","Tripura","Uttar Pradesh","Uttarakhand","West Bengal"];
+const cleanState = (v) => { const t = String(v || "").trim(); return INDIAN_STATES.includes(t) ? t : ""; };
 /* Checkout draft saved when a gateway order is created, so a payment webhook can
    still create the order if the customer's browser closes after paying. */
 function checkoutDraft(d) {
@@ -837,7 +957,7 @@ function checkoutDraft(d) {
       !RULES.text(d.address, 10, 300) || !RULES.pin(d.pin) || !RULES.text(d.city, 2, 60) ||
       !Array.isArray(d.items) || !d.items.length || d.items.length > 50) return null;
   return { name: String(d.name).trim(), phone: String(d.phone).replace(/[^0-9]/g, ""), email: String(d.email).trim().toLowerCase(),
-    address: String(d.address).trim(), city: String(d.city).trim(), pin: String(d.pin).trim(),
+    address: String(d.address).trim(), city: String(d.city).trim(), state: cleanState(d.state), pin: String(d.pin).trim(),
     note: String(d.note || "").slice(0, 200), coupon: String(d.coupon || ""), via: d.via === "WhatsApp" ? "WhatsApp" : "Website",
     items: d.items.map((i) => ({ id: String(i.id), qty: Math.max(1, Math.min(99, parseInt(i.qty, 10) || 1)) })) };
 }
@@ -1569,6 +1689,10 @@ async function api(req, env, url, ctx, internal = false) {
     let d; try { d = await readJSON(req); } catch { return bad("Could not read the request."); }
     const store = (await getStore(env)) || {};
     if (!paymentEnabled(store, "Razorpay")) return bad("Online payment is not available right now. Please choose another payment method.", 409);
+    /* State is required before any money moves: refuse to even create the
+       gateway order without it. (After payment, /api/orders recovery still
+       never loses a paid order over a missing state — see there.) */
+    if (!cleanState(d.state)) return bad("Please select your state.");
     const pricing = await computeCartPricing(d, store, env);
     if (pricing.error) return bad(pricing.error);
     const loyaltyEmail = await loyaltyGateForPayment(req, env, d, store);
@@ -1591,6 +1715,8 @@ async function api(req, env, url, ctx, internal = false) {
     let d; try { d = await readJSON(req); } catch { return bad("Could not read the request."); }
     const store = (await getStore(env)) || {};
     if (!paymentEnabled(store, "Cashfree")) return bad("Online payment is not available right now. Please choose another payment method.", 409);
+    /* Same pre-payment state gate as Razorpay above. */
+    if (!cleanState(d.state)) return bad("Please select your state.");
     const pricing = await computeCartPricing(d, store, env);
     if (pricing.error) return bad(pricing.error);
     const loyaltyEmail = await loyaltyGateForPayment(req, env, d, store);
@@ -1617,6 +1743,11 @@ async function api(req, env, url, ctx, internal = false) {
     const errs = [];
     if (!RULES.name(d.name)) errs.push("name"); if (!RULES.phone(d.phone)) errs.push("phone"); if (!RULES.email(d.email)) errs.push("email");
     if (!RULES.text(d.address, 10, 300)) errs.push("address"); if (!RULES.pin(d.pin)) errs.push("pin"); if (!RULES.text(d.city, 2, 60)) errs.push("city");
+    /* State is required at checkout. It is enforced here for direct COD
+       orders (no money has moved yet). For paid orders and webhook recovery
+       a missing/invalid state must never lose a paid order, so it is stored
+       only when it is a real state name. */
+    if (!internal && d.pay === "COD" && !cleanState(d.state)) errs.push("state");
     if (!Array.isArray(d.items) || !d.items.length || d.items.length > 50) errs.push("items");
     if (errs.length) return bad("Please check: " + errs.join(", "));
     // Only real, verifiable payment routes exist. A bare "UPI"/"Card" label from
@@ -1736,7 +1867,8 @@ async function api(req, env, url, ctx, internal = false) {
     const accountRegistered = !!(verifiedUser && verifiedUser.email === orderEmail);
     if (accountRegistered) await rememberRegisteredAccount(env, verifiedUser);
     const order = { id, name: String(d.name).trim(), phone: String(d.phone).replace(/[^0-9]/g, ""), email: orderEmail,
-      address: `${String(d.address).trim()}, ${String(d.city).trim()} ${String(d.pin).trim()}`, items, subtotal: sub, discount: off, delivery: ship,
+      address: `${String(d.address).trim()}, ${String(d.city).trim()}${cleanState(d.state) ? ", " + cleanState(d.state) : ""} ${String(d.pin).trim()}`,
+      state: cleanState(d.state), items, subtotal: sub, discount: off, delivery: ship,
       total, coupon, pay: d.pay, codConfirmation, note: String(d.note || "").slice(0, 200),
       via: d.via === "WhatsApp" ? "WhatsApp" : "Website", status: "Processing", fulfillmentStatus: "Unfulfilled", courier: "", awb: "", trackingUrl: "", adminNote: overpaid ? `Customer paid ${inr(paymentInfo.amountPaid)} but the order total is ${inr(computedTotal)} — refund the difference.` : (codConfirmation === "pending" ? "COD — confirm with customer before dispatch." : ""),
       payment: paymentInfo || undefined,
@@ -2603,7 +2735,7 @@ async function serveSitemap(env,url){
 }
 async function serveInvoice(req,env,url,orderId){
   if(await limited(env,req,"invoice",20,600))return bad("Too many invoice requests. Please try again in a few minutes.",429);
-  const store=(await getStore(env))||{}, s=store.settings||{};
+  const store=scrubStoreData((await getStore(env))||{}), s=store.settings||{};
   const email=String(url.searchParams.get("email")||"").trim().toLowerCase();
   const phone=String(url.searchParams.get("phone")||"").replace(/[^0-9]/g,"").slice(-4);
   if(!RULES.email(email)||phone.length!==4)return bad("Open the invoice link from your order email or your Orders page.",400);
@@ -2629,13 +2761,14 @@ th{color:#6B7A72;font-weight:600;font-size:9px;text-transform:uppercase}
 .foot{font-size:9px;margin-top:14px}
 @media print{.print-btn{display:none}body{padding:0}.sheet{width:105mm;height:148.5mm;padding:8mm;box-sizing:border-box;page-break-after:always}}
 </style></head><body><div class="sheet">
-<button class="print-btn" onclick="window.print()">Print / Save as PDF</button>
+<button class="print-btn" id="invoicePrint">Print / Save as PDF</button>
+<script src="/assets/js/invoice-print.js?v=1"></script>
 <h1>${esc(s.store||"Green Ocean")}</h1>
 <div class="muted">${esc(s.address||"")}${s.gst?` · GSTIN: ${esc(s.gst)}`:""}</div>
 <div class="muted">${esc(s.email||"")} · ${esc(s.phone||"")}</div>
 <div class="row">
   <div><b>Tax Invoice</b><br><span class="muted">Order: ${esc(o.id)}</span><br><span class="muted">Date: ${esc(o.date||"")}</span></div>
-  <div><b>Billed to</b><br>${esc(o.name)}<br>${esc(o.address)}<br>${esc(o.phone)} · ${esc(o.email)}</div>
+  <div><b>Billed to</b><br>${esc(o.name)}<br>${esc(o.address)}${o.state ? `<br>State: ${esc(o.state)}` : ""}<br>${esc(o.phone)} · ${esc(o.email)}</div>
 </div>
 <table><thead><tr><th>Item</th><th style="text-align:center">Qty</th><th style="text-align:right">Price</th><th style="text-align:right">Amount</th></tr></thead>
 <tbody>${itemRows}</tbody></table>

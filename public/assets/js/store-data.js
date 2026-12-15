@@ -54,7 +54,7 @@ const SEED=()=>({
   {id:'b3',title:'Gift a Plant, Gift a Habit',sub:'COMBOS FROM ₹899',cta:'Shop Combos',link:'#/shop?cat=c6',art:'combo',img:'img:prod_aloe',active:false}],
  coupons:[
   {id:'k1',code:'GREEN10',type:'percent',value:10,min:499,active:true,firstOrderOnly:false,homePromo:true},
-  {id:'k3',code:'FREESHIP',type:'ship',value:0,min:299,active:true,firstOrderOnly:true,homePromo:false}],
+  {id:'k3',code:'FREESHIP',type:'ship',value:0,min:0,active:true,firstOrderOnly:true,homePromo:false}],
  blogs:[
   {id:'g1',title:'5 plants that survive a dark flat',excerpt:'North-facing window? These five still grow.',date:'2026-09-02',active:true,art:'zz',img:'img:prod_zz',
    body:'Low light does not mean no light. Snake plant, ZZ, pothos, lucky bamboo and peace lily all manage on the light that bounces off a wall. Water less in low light — the soil dries slower and roots rot faster than leaves dry.'},
@@ -67,7 +67,7 @@ const SEED=()=>({
   {id:'pg1',title:'Our Story',slug:'story',active:true,body:'Green Ocean started in 2019 as a half-acre nursery in Balihari, Dhanbad. We grew tired of watching plants arrive at people\'s homes half dead, so we started packing and shipping them ourselves.\n\nEvery plant is grown on our own farm, hardened for two weeks before it ships, and travels in a box designed so the soil never spills onto the leaves. If a plant reaches you unhappy, we replace it within seven days, no photographs of receipts required.'},
   {id:'pg2',title:'Shipping Policy',slug:'shipping',active:true,body:'We ship across India within 2–6 working days. Orders of ₹499 or more ship free; below that a flat ₹59 applies.\n\nPlants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.'},
   {id:'pg3',title:'Returns & Refunds',slug:'returns',active:true,body:'Seven-day healthy plant guarantee. If a plant arrives damaged, write to support@greenocean.co.in within seven days and we will send a replacement or refund the amount to the original payment method within five working days.'},
-  {id:'pg4',title:'FAQ',slug:'faq',active:true,body:'Do you deliver to my pincode? — We ship to every serviceable pincode in India.\n\nWill the pot be included? — Yes, every plant ships in the pot shown on the product page.\n\nCan I gift-wrap an order? — Add a note at checkout and we will wrap it free.'},
+  {id:'pg4',title:'FAQ',slug:'faq',active:true,body:'Do you deliver to my pincode? — We ship to every serviceable pincode in India.\n\nHow can I pay? Is Cash on Delivery available? — Yes, Cash on Delivery (COD) is available — pay when your order arrives. You can also pay online with UPI, debit/credit card or netbanking at checkout.\n\nHow long does delivery take, and what does it cost? — Delivery usually takes 2–6 working days. Orders of ₹499 or more are delivered free; below that a flat ₹59 delivery charge applies. Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.\n\nWill the pot be included? — Yes, every plant ships in the pot shown on the product page.\n\nCan I gift-wrap an order? — Add a note at checkout and we will wrap it free.'},
   {id:'pg6',title:'Privacy Policy',slug:'privacy',active:true,body:PRIVACY_TEXT},
   {id:'pg7',title:'Terms & Conditions',slug:'terms',active:true,body:TERMS_TEXT},
   {id:'pg5',title:'Contact',slug:'contact',active:true,body:'Nursery: Balihari, Dhanbad, Jharkhand 828116\nPhone: +91 97189 85034\nEmail: support@greenocean.co.in\n\nWe answer calls between 9am and 7pm, all days except Sunday.'}],
@@ -101,8 +101,123 @@ function isSeedSecretCoupon(k){
   if(code==='WELCOME')return String(k.id)==='k4'&&k.type==='percent'&&Number(k.value)===15&&Number(k.min)===399&&!k.active&&!k.homePromo;
   return false;
 }
+/* Dummy contact details from very old seed data must NEVER reach a customer,
+   not even for the first paint before the published store loads. Anything
+   that looks like the old placeholder is replaced with the real details
+   before rendering (load() and applyStore() both run this scrub first). */
+const REAL_CONTACT={phone:'+91 97189 85034',email:'support@greenocean.co.in',address:'Balihari, Dhanbad, Jharkhand 828116'};
+function isDummyPhone(v){ const d=String(v||'').replace(/[^0-9]/g,''); return d.endsWith('9876543210')||d.endsWith('1234567890'); }
+function isDummyEmail(v){ return /^(care@greenocean\.in|.*@example\.(com|in|org))$/i.test(String(v||'').trim()); }
+function isDummyAddress(v){ const t=String(v||'').trim(); return !t||/^green ocean,?\s*india$/i.test(t)||/826004/.test(t); }
+/* Every written form of the dummy numbers: bare, 0-prefixed, 91/+91/0091/
+   (+91)/(0)-prefixed, grouped 5+5 with space/hyphen/dot — the whole form is
+   replaced, never leaving a stray 0 or 91 behind. A longer digit run that
+   merely contains the dummy digits is a different number and stays untouched
+   (the (^|[^\d+]) guard plus (?!\d)). Link forms (wa.me/, tel:, ?phone=)
+   get the digits-only real number so the link keeps working — including
+   ?phone=91-98765-43210, where a separator follows the country code.
+   A dummy email at a sentence's end ("Write to care@greenocean.in.") is
+   still scrubbed: a trailing dot only blocks when a letter/digit follows
+   it (a longer real domain like care@greenocean.in.evil.com stays whole).
+   A dummy PIN right after the dummy address is swallowed with it, so the
+   real address never shows its PIN twice. */
+const DUMMY_PHONE_CORE='(?:98765[\\s.-]?43210|12345[\\s.-]?67890)';
+const DUMMY_PHONE_PREFIX='(?:\\(\\+91\\)[\\s.-]?|(?:\\+|00)?91[\\s.-]?|\\(0\\)[\\s.-]?|0[\\s.-]?)?';
+function scrubDummyText(s){
+  if(typeof s!=='string'||/^data:/i.test(s))return s; /* photo data URLs are never text */
+  return s
+    .replace(new RegExp('(wa\\.me\\/)'+DUMMY_PHONE_PREFIX+DUMMY_PHONE_CORE+'(?!\\d)','gi'),'$1919718985034')
+    .replace(new RegExp('([?&]phone=)(?:\\((?:%2B|\\+)91\\)[\\s.-]?|(?:%2B|\\+|00)?91[\\s.-]?|\\(0\\)[\\s.-]?|0[\\s.-]?)?'+DUMMY_PHONE_CORE+'(?!\\d)','gi'),'$1919718985034')
+    .replace(new RegExp('(tel:)'+DUMMY_PHONE_PREFIX+DUMMY_PHONE_CORE+'(?!\\d)','gi'),'$1+919718985034')
+    .replace(new RegExp('(^|[^\\d+])'+DUMMY_PHONE_PREFIX+DUMMY_PHONE_CORE+'(?!\\d)','g'),'$1'+REAL_CONTACT.phone)
+    .replace(/(^|[^A-Za-z0-9._%+-])care@greenocean\.in(?![A-Za-z0-9-]|\.[A-Za-z0-9])/gi,'$1'+REAL_CONTACT.email)
+    .replace(/(^|[^A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@example\.(?:com|in|org)(?![A-Za-z0-9-]|\.[A-Za-z0-9])/gi,'$1'+REAL_CONTACT.email)
+    .replace(/(^|[^A-Za-z])green\s+ocean\s*,\s*india(?![A-Za-z])(?:\s*[-,·•|–—]?\s*(?:pin\s*[-:]?\s*)?826004(?!\d))?/gi,'$1'+REAL_CONTACT.address)
+    .replace(/(^|[^A-Za-z])green\s+ocean\s+india(?![A-Za-z])(?:\s*[-,·•|–—]?\s*(?:pin\s*[-:]?\s*)?826004(?!\d))?/gi,'$1'+REAL_CONTACT.address)
+    .replace(/(^|\D)826004(?!\d)/g,'$1828116');
+}
+/* The dummy scrub runs over every string of the published store — banner,
+   blog, product, category, page title/body, settings content (ribbon,
+   footer, chat, home slides) — not just settings contact + page body.
+   Structural/secret values are never rewritten: ids, slugs, coupon codes,
+   credentials, GST, image/media values (a base64 photo can contain the
+   dummy digits by chance) and dates. Personal records (orders, customers,
+   subscribers, hidden customers, session) are not store content and are
+   never touched either — only the store sections below are walked. */
+const SCRUB_SKIP_KEYS=new Set(['id','slug','code','sku','cat','key','icon','art','type','status',
+  'adminPass','adminEmail','pass','password','token','secret','apiKey','gst',
+  'img','photo','av','image','logo','hero','media','date','createdAt','updatedAt','_key','hiddenCustomers']);
+function scrubDummyDeep(v,key){
+  if(SCRUB_SKIP_KEYS.has(key))return v;
+  if(typeof v==='string')return scrubDummyText(v);
+  if(Array.isArray(v)){v.forEach((x,i)=>{v[i]=scrubDummyDeep(x,key);});return v;}
+  if(v&&typeof v==='object')Object.keys(v).forEach(k=>{v[k]=scrubDummyDeep(v[k],k);});
+  return v;
+}
+const FAQ_PAYMENT_Q='How can I pay? Is Cash on Delivery available? — Yes, Cash on Delivery (COD) is available — pay when your order arrives. You can also pay online with UPI, debit/credit card or netbanking at checkout.';
+const FAQ_DELIVERY_Q='How long does delivery take, and what does it cost? — Delivery usually takes 2–6 working days. Orders of ₹499 or more are delivered free; below that a flat ₹59 delivery charge applies. Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.';
+/* FAQ answers follow the live settings: the free-delivery threshold/charge
+   and whether COD is on. Only the exact generated sentences are kept in
+   step — an answer the owner wrote themselves is never rewritten. */
+function faqSettings(db){
+  const s=(db&&db.settings)||{},free=Number(s.freeShipAbove),fee=Number(s.shipFee);
+  return {cod:s.codEnabled!==false,
+    free:Number.isFinite(free)&&free>=0?free:499,
+    fee:Number.isFinite(fee)&&fee>=0?fee:59};
+}
+function faqPaymentQ(db){
+  return faqSettings(db).cod?FAQ_PAYMENT_Q
+    :'How can I pay? Is Cash on Delivery available? — Cash on Delivery (COD) is not available right now. Please pay online with UPI, debit/credit card or netbanking at checkout.';
+}
+function faqDeliverySentence(db){
+  const f=faqSettings(db);
+  return (f.free<=0||f.fee<=0)?'Delivery is free on every order.'
+    :'Orders of ₹'+f.free.toLocaleString('en-IN')+' or more are delivered free; below that a flat ₹'+f.fee.toLocaleString('en-IN')+' delivery charge applies.';
+}
+function faqDeliveryQ(db){
+  return 'How long does delivery take, and what does it cost? — Delivery usually takes 2–6 working days. '
+    +faqDeliverySentence(db)
+    +' Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.';
+}
+function faqHasDeliveryAnswer(body){
+  return /how long[^?\n]*(delivery|shipping)/i.test(body)
+    ||/(delivery|shipping)[^.\n]{0,80}(working days|charge|cost|free|₹)/i.test(body)
+    ||/₹[\d,]+[^.\n]{0,60}(delivery|shipping)/i.test(body);
+}
+function scrubFaqPage(db,p){
+  if(!p||p.slug!=='faq'||typeof p.body!=='string')return;
+  const f=faqSettings(db);
+  if(f.cod)p.body=p.body.replace(/Cash on Delivery \(COD\) is not available right now\./g,
+    'Yes, Cash on Delivery (COD) is available — pay when your order arrives.');
+  else p.body=p.body.replace(/Yes, Cash on Delivery \(COD\) is available — pay when your order arrives\./g,
+    'Cash on Delivery (COD) is not available right now.');
+  p.body=p.body
+    .replace(/Orders of ₹[\d,]+ or more are delivered free; below that a flat ₹[\d,]+ delivery charge applies\./g,faqDeliverySentence(db))
+    .replace(/Delivery is free on every order\./g,faqDeliverySentence(db));
+  /* Payment and delivery answers are added on their own missing-ness: an
+     old FAQ that mentions COD but never answers delivery time/cost gets
+     only the delivery answer, and vice versa. */
+  const add=[];
+  if(!/cash on delivery|\bCOD\b/i.test(p.body))add.push(faqPaymentQ(db));
+  if(!faqHasDeliveryAnswer(p.body))add.push(faqDeliveryQ(db));
+  if(add.length)p.body=(p.body.trim()?p.body.trim()+'\n\n':'')+add.join('\n\n');
+}
 function scrubStoreData(db){
   if(!db||typeof db!=='object')return db;
+  ['settings','products','categories','banners','coupons','blogs','pages','reviews']
+    .forEach(k=>{ if(db[k])scrubDummyDeep(db[k],k); });
+  if(db.settings){
+    if(isDummyPhone(db.settings.phone))db.settings.phone=REAL_CONTACT.phone;
+    if(isDummyEmail(db.settings.email))db.settings.email=REAL_CONTACT.email;
+    if(isDummyAddress(db.settings.address))db.settings.address=REAL_CONTACT.address;
+  }
+  /* FAQ: older published data may miss the payment and/or delivery answer —
+     add whichever is missing once; it stays editable from Admin → Pages. */
+  (db.pages||[]).forEach(p=>scrubFaqPage(db,p));
+  /* Seed-row price/minimum corrections (exact old seed values only — a price
+     or minimum the owner set to anything else is never touched). */
+  (db.products||[]).forEach(p=>{ if(p&&p.id==='p2'&&p.name==='Money Plant'&&Number(p.price)===20&&Number(p.mrp)===599)p.price=299; });
+  (db.coupons||[]).forEach(k=>{ if(k&&k.id==='k3'&&String(k.code||'').toUpperCase()==='FREESHIP'&&[299,499].includes(Number(k.min)))k.min=0; });
   if(Array.isArray(db.coupons))db.coupons=db.coupons.filter(k=>!isSeedSecretCoupon(k));
   ['categories','products','pages','blogs','banners'].forEach(k=>{
     (db[k]||[]).forEach(x=>{ if(!x)return;
@@ -154,16 +269,16 @@ function load(){
   try{ if(DB.session&&DB.sessionTemp&&!sessionStorage.getItem('go_sess')){ DB.session=null; } }catch(e){}
   const fresh=SEED().settings;
   Object.keys(fresh).forEach(k=>{ if(DB.settings[k]===undefined)DB.settings[k]=fresh[k]; });
-  if(DB.settings.phone==='+91 98765 43210')DB.settings.phone=fresh.phone;
-  if(/826004/.test(DB.settings.address))DB.settings.address=fresh.address;
-  if(DB.settings.email==='care@greenocean.in')DB.settings.email=fresh.email;
+  if(isDummyPhone(DB.settings.phone))DB.settings.phone=fresh.phone;
+  if(isDummyAddress(DB.settings.address))DB.settings.address=fresh.address;
+  if(isDummyEmail(DB.settings.email))DB.settings.email=fresh.email;
   if(DB.settings.adminEmail==='admin@greenocean.in')DB.settings.adminEmail=fresh.adminEmail;
   if(DB.settings.gst===('20ABCDE'+'1234F1Z5'))DB.settings.gst='';
   if(!DB.settings.media||typeof DB.settings.media!=='object')DB.settings.media={};
   if(!Array.isArray(DB.settings.homeSlides)||DB.settings.homeSlides.length!==4)DB.settings.homeSlides=fresh.homeSlides.map(x=>({...x}));
   if(typeof normalizeAdminContent==='function')normalizeAdminContent(DB);
   SEED().pages.forEach(p=>{ if(!DB.pages.some(x=>x.slug===p.slug))DB.pages.push(p); });
-  DB.pages.forEach(p=>{ if(p.body)p.body=p.body.replace(/826004/g,'828116').replace(/\+91 98765 43210/g,fresh.phone).replace(/care@greenocean\.in/g,fresh.email); });
+  DB.pages.forEach(p=>{ if(p.body)p.body=scrubDummyText(p.body); });
   if(!DB.subscribers)DB.subscribers=[];
   if(!Array.isArray(DB.coupons))DB.coupons=[];
   DB.coupons.forEach(k=>{

@@ -86,17 +86,21 @@ function header(active){
 }
 function footer(){
   const s=DB.settings,c=siteContent(),f=c.footer||SITE_CONTENT_DEFAULTS.footer;
+  /* Never show a dummy/placeholder contact, even for one paint: if the real
+     details have not loaded (or were cleared in Admin), the link is hidden. */
+  const phoneOk=s.phone&&!isDummyPhone(s.phone), emailOk=s.email&&!isDummyEmail(s.email),
+        addrOk=s.address&&!isDummyAddress(s.address);
   return `<footer class="ft"><div class="wrap">
    <div class="ft-in">
     <div><div class="logo"><img src="${src('img:logo')}" alt="${esc(s.store)}" style="height:42px;width:auto;display:block;object-fit:contain"></div>
-      <p style="font-size:12.5px;opacity:.8;max-width:30ch;margin:8px 0 0">${esc(s.tag)}. Grown at our nursery in ${esc(s.address)}.</p>
+      <p style="font-size:12.5px;opacity:.8;max-width:30ch;margin:8px 0 0">${esc(s.tag)}.${addrOk?` Grown at our nursery in ${esc(s.address)}.`:' Grown at our own nursery.'}</p>
       <div class="soc">${s.instagram?`<a href="${esc(safeLink(s.instagram))}" target="_blank" rel="noopener" aria-label="Green Ocean on Instagram">${ic('instagram',16)}</a>`:''}${s.facebook?`<a href="${esc(safeLink(s.facebook))}" target="_blank" rel="noopener" aria-label="Green Ocean on Facebook">${ic('facebook',16)}</a>`:''}${s.youtube?`<a href="${esc(safeLink(s.youtube))}" target="_blank" rel="noopener" aria-label="Green Ocean on YouTube">${ic('youtube',16)}</a>`:''}</div></div>
     <div><h4>Shop</h4>${DB.categories.filter(x=>x.active!==false).map(c=>`<a href="#/shop?cat=${c.id}">${esc(c.name)}</a>`).join('')}</div>
     <div><h4>Company</h4>${(f.company||[]).map(x=>`<a href="${esc(x[1])}">${esc(x[0])}</a>`).join('')}</div>
     <div><h4>Support</h4>${(f.support||[]).map(x=>`<a href="${esc(x[1])}">${esc(x[0])}</a>`).join('')}</div>
-    <div><h4>Talk to us</h4><a href="mailto:${esc(s.email)}">${esc(s.email)}</a><a href="tel:${esc(s.phone.replace(/[^0-9+]/g,''))}">${esc(s.phone)}</a><a href="https://wa.me/${esc(s.phone.replace(/[^0-9]/g,''))}" target="_blank" rel="noopener">WhatsApp us</a><div style="margin-top:10px"><a class="admin-link" href="#/csboss" aria-label="Settings">${ic('gear',15)}</a></div></div>
+    <div><h4>Talk to us</h4>${emailOk?`<a href="mailto:${esc(s.email)}">${esc(s.email)}</a>`:''}${phoneOk?`<a href="tel:${esc(s.phone.replace(/[^0-9+]/g,''))}">${esc(s.phone)}</a><a href="https://wa.me/${esc(waNumber())}" target="_blank" rel="noopener">WhatsApp us</a>`:''}</div>
    </div>
-   <div class="ft-bot"><span>${esc(contentText(f.copyright||'© 2026 {store}. All rights reserved.'))}</span><span><a href="#/page/privacy" style="display:inline">Privacy Policy</a> · <a href="#/page/terms" style="display:inline">Terms & Conditions</a> · <a href="#/page/shipping" style="display:inline">Shipping Policy</a> · <a href="#/sitemap" style="display:inline">Site Map</a></span></div>
+   <div class="ft-bot"><span>${esc(contentText(f.copyright||'© 2026 {store}. All rights reserved.'))}</span><span><a href="#/page/privacy" style="display:inline">Privacy Policy</a> · <a href="#/page/terms" style="display:inline">Terms & Conditions</a> · <a href="#/page/shipping" style="display:inline">Shipping Policy</a> · <a href="#/sitemap" style="display:inline">Site Map</a> · <a class="admin-link" href="#/csboss" aria-label="Store settings" title="Store settings" style="display:inline-flex;vertical-align:-4px">${ic('gear',13)}</a></span></div>
   </div></footer>`;
 }
 function card(p){
@@ -141,7 +145,7 @@ function viewHome(){
 
   <section class="sec"><div class="wrap">
     <div class="sec-head"><h2>${esc(hc.categoryTitle)}</h2><a class="link-more" href="#/shop">${esc(hc.categoryMore)} ${ic('arrow',14)}</a></div>
-    <div class="cats">${DB.categories.filter(c=>c.active!==false).map(c=>`<a class="cat" href="#/shop?cat=${c.id}"><span class="ring">${pic(c)}</span><b>${esc(c.name)}</b></a>`).join('')}</div>
+    <div class="cats">${DB.categories.filter(c=>c.active!==false).map(c=>`<a class="cat" href="#/shop?cat=${c.id}"><span class="ring">${pic(c,'','eager')}</span><b>${esc(c.name)}</b></a>`).join('')}</div>
   </div></section>
 
   <section class="sec" style="padding-top:6px"><div class="wrap">
@@ -341,6 +345,8 @@ function viewProduct(id){
       <div class="price" style="font-size:20px"><b style="font-size:26px">${money(p.price)}</b>${p.mrp>p.price?`<s>${money(p.mrp)}</s><span class="pill green">${discount(p)}% off</span>`:''}</div>
       <p style="font-size:11.5px;color:var(--muted);margin:4px 0 0">Inclusive of all taxes${p.price>=DB.settings.freeShipAbove?' · Free delivery':''}</p>
       <p style="margin:14px 0 0;max-width:52ch">${esc(p.desc)}</p>
+      ${(()=>{const specs=[['Pot size',p.potSize],['Plant height',p.plantHeight],["What's in the box",p.inBox]].filter(x=>String(x[1]||'').trim());
+        return specs.length?`<dl class="pdp-specs">${specs.map(x=>`<div><dt>${esc(x[0])}</dt><dd>${esc(String(x[1]).trim())}</dd></div>`).join('')}</dl>`:'';})()}
       <div class="chips">
         <span class="chip">${ic('sun',14)} ${esc(p.care.light)}</span>
         <span class="chip">${ic('drop',14)} ${esc(p.care.water)}</span>
@@ -394,9 +400,17 @@ function cartLines(){
           <button class="btn btn-sm" style="color:var(--red);padding:4px 6px" data-rm="${p.id}">Remove</button></div></div>
       <b style="font-size:14px">${money(p.price*l.qty)}</b></div>`;}).join('');
 }
+function freeShipNoteHTML(sub){
+  const goal=Number(DB.settings.freeShipAbove||0);
+  if(!(goal>0)||sub<=0)return '';
+  if(sub>=goal)return `<p class="freeship-note done">${ic('truck',14)} You have FREE delivery on this order.</p>`;
+  const pct=Math.max(4,Math.min(100,Math.round(sub/goal*100)));
+  return `<div class="freeship-note"><p>${ic('truck',14)} Add <b>${money(goal-sub)}</b> more for FREE delivery</p><span class="freeship-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${sub}" aria-label="Progress to free delivery"><i style="width:${pct}%"></i></span></div>`;
+}
 function openCart(){
   const sub=cartSubtotal(), ship=sub>=DB.settings.freeShipAbove||sub===0?0:DB.settings.shipFee;
   openDrawer('Your Basket',cartLines(),DB.cart.length?`
+    ${freeShipNoteHTML(sub)}
     <div class="sumrow"><span>Subtotal</span><b>${money(sub)}</b></div>
     <div class="sumrow"><span>Delivery</span><b>${ship?money(ship):'Free'}</b></div>
     <div class="sumrow total"><span>Total</span><span>${money(sub+ship)}</span></div>
@@ -411,7 +425,7 @@ function viewCart(){
       ${DB.cart.length?`<aside class="panel filters"><h3 style="font-family:var(--serif);margin:0 0 10px;font-size:18px">Order summary</h3>
         <div class="sumrow"><span>Subtotal</span><b>${money(sub)}</b></div>
         <div class="sumrow"><span>Delivery</span><b>${ship?money(ship):'Free'}</b></div>
-        ${ship?`<p style="font-size:12px;color:var(--muted);margin:4px 0">Add ${money(DB.settings.freeShipAbove-sub)} more for free delivery.</p>`:''}
+        ${freeShipNoteHTML(sub)}
         <div class="sumrow total"><span>Total</span><span>${money(sub+ship)}</span></div>
         <a class="btn btn-primary btn-sq btn-block" href="#/checkout" style="margin-top:12px">Checkout ${ic('arrow',15)}</a></aside>`:'<div></div>'}
     </div></div>`+footer();
@@ -476,7 +490,8 @@ function viewCheckout(){
           <div class="row2">${authField('Full name','name','text','name',u.name)}${authField('Mobile number','phone','tel','phone',u.phone,'')}</div>
           ${authField('Email','email','email','email',u.email,'')}
           <div class="field"><label>Full address</label><textarea class="inp" name="address" data-v="address" data-label="Address" placeholder="House number, street, area, landmark">${esc(u.address||'')}</textarea></div>
-          <div class="row2">${authField('City','city','text','city',u.city)}${authField('Pincode','pin','tel','pin',u.pin,'')}</div>
+          <div class="row2">${authField('City','city','text','city',u.city)}${stateField(u.state)}</div>
+          <div class="row2">${authField('Pincode','pin','tel','pin',u.pin,'')}<div></div></div>
           <div id="pinMsg" class="pin-msg" role="status">${u.pin?pinEstimateHTML(u.pin):''}</div>
           <div class="checkout-actions"><button type="button" class="btn btn-line btn-sq" data-act="checkoutBack" data-step="1">${ic('back',14)} Basket</button><button type="button" class="btn btn-primary btn-sq" data-act="checkoutNext" data-step="3">Continue to summary ${ic('arrow',14)}</button></div>
         </div>
@@ -540,7 +555,7 @@ function viewCheckout(){
     </form>
   </div></main>`+footer();
 }
-function waNumber(){ const n=(DB.settings.phone||'').replace(/[^0-9]/g,''); return n.length===10?'91'+n:n; }
+function waNumber(){ if(isDummyPhone(DB.settings.phone))return ''; const n=(DB.settings.phone||'').replace(/[^0-9]/g,''); const ten=n.length===12&&n.startsWith('91')?n.slice(2):n; return /^[6-9][0-9]{9}$/.test(ten)?'91'+ten:''; }
 /* Floating WhatsApp button on every customer page. */
 function waFloatHTML(){
   if(typeof chatCfg==='function'&&chatCfg().enabled)return '';
@@ -577,7 +592,7 @@ function placeOrder(f,server){
   items.forEach(i=>{const p=prod(i.id); if(p)p.stock=Math.max(0,p.stock-i.qty);});
   const id=server&&server.id?server.id:String(DB.counter++);
   if(server&&server.total!=null){ off=server.discount||0; ship=server.delivery||0; }
-  DB.orders.unshift({id,name:d.name,phone:d.phone,email:d.email,address:d.address+', '+d.city+' '+d.pin,
+  DB.orders.unshift({id,name:d.name,phone:d.phone,email:d.email,state:d.state||'',address:d.address+', '+d.city+(d.state?', '+d.state:'')+' '+d.pin,
     mailed:!!(server&&server.customerMailed),
     accountCreated:!!(server&&server.accountCreated),accountLinked:!!(server&&server.accountLinked),
     items,total:server&&server.total!=null?server.total:sub-off+ship,pay:d.pay||'COD',status:'Processing',date:today(),note:d.note||'',coupon:c?c.code:'',
@@ -586,12 +601,12 @@ function placeOrder(f,server){
   if(cust){cust.orders++;cust.spent+=sub-off+ship;}
   else DB.customers.unshift({id:uid('u'),name:d.name,email:d.email,phone:d.phone,city:d.city,orders:1,spent:sub-off+ship,joined:today()});
   if(DB.session&&DB.session.id){
-    Object.assign(DB.session,{phone:d.phone,address:d.address,city:d.city,pin:d.pin});
+    Object.assign(DB.session,{phone:d.phone,address:d.address,city:d.city,state:d.state||'',pin:d.pin});
     SB.updateProfile({phone:d.phone,address:d.address,city:d.city,pin:d.pin});
   } else {
     /* Guest order: remember details on this device for tracking/prefill,
        but never fake a signed-in session. */
-    DB.guest={name:d.name,email:d.email,phone:d.phone,address:d.address,city:d.city,pin:d.pin};
+    DB.guest={name:d.name,email:d.email,phone:d.phone,address:d.address,city:d.city,state:d.state||'',pin:d.pin};
   }
   gaEvent('purchase',{transaction_id:id,currency:'INR',value:server&&server.total!=null?server.total:sub-off+ship,shipping:ship,
     items:items.map(i=>({item_id:i.id,item_name:i.name,price:i.price,quantity:i.qty}))});
@@ -1148,7 +1163,7 @@ function viewStoryPage(p){
     </section>
 
     <div class="story-section-head"><div><div class="story-section-label">Explore Green Ocean</div><h2>Find a green match for your space.</h2><p>Start with the collections customers use most, then explore the full nursery catalogue.</p></div><a href="#/shop">View all products →</a></div>
-    <section class="story-categories-v2">${cats.map((c,i)=>`<a class="story-category-v2" href="#/shop?cat=${encodeURIComponent(c.id)}"><img src="${src('img:'+catImgs[i])}" alt="${esc(c.name)} from Green Ocean"><span><b>${esc(c.name)}</b><small>${esc(c.desc||'Explore this Green Ocean collection')}</small></span></a>`).join('')}</section>
+    <section class="story-categories-v2">${cats.map((c,i)=>`<a class="story-category-v2" href="#/shop?cat=${encodeURIComponent(c.id)}"><img src="${src('img:'+catImgs[i])}" alt="${esc(c.name)} from Green Ocean" data-fb="${esc(artURI(c.art||'bush').replace(/'/g,'%27'))}" loading="lazy" decoding="async" width="400" height="300"><span><b>${esc(c.name)}</b><small>${esc(c.desc||'Explore this Green Ocean collection')}</small></span></a>`).join('')}</section>
 
     <section class="story-founder-note"><blockquote>“A greener home can begin with one plant you understand, enjoy and keep growing.”<small>Green Ocean · Balihari, Dhanbad, Jharkhand</small></blockquote><span class="story-founder-mark">${ic('leaf',30)}</span></section>
 

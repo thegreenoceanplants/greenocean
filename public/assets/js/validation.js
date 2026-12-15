@@ -1,4 +1,15 @@
 /* ================= VALIDATION ================= */
+/* All Indian states + union territories, for the checkout State field.
+   The Worker keeps the same list and re-checks the value server-side. */
+const INDIAN_STATES=['Andaman and Nicobar Islands','Andhra Pradesh','Arunachal Pradesh','Assam','Bihar','Chandigarh','Chhattisgarh','Dadra and Nagar Haveli and Daman and Diu','Delhi','Goa','Gujarat','Haryana','Himachal Pradesh','Jammu and Kashmir','Jharkhand','Karnataka','Kerala','Ladakh','Lakshadweep','Madhya Pradesh','Maharashtra','Manipur','Meghalaya','Mizoram','Nagaland','Odisha','Puducherry','Punjab','Rajasthan','Sikkim','Tamil Nadu','Telangana','Tripura','Uttar Pradesh','Uttarakhand','West Bengal'];
+function stateField(val){
+  const cur=String(val||'').trim();
+  return `<div class="field"><label>State</label>
+    <select class="inp" name="state" data-v="state" data-label="State" autocomplete="address-level1">
+      <option value="">Select your state</option>
+      ${INDIAN_STATES.map(st=>`<option value="${esc(st)}" ${st===cur?'selected':''}>${esc(st)}</option>`).join('')}
+    </select></div>`;
+}
 const RULES={
   name:v=>/^[A-Za-z][A-Za-z .']{1,39}$/.test(v.trim())||'Use letters only, at least 2 characters',
   title:v=>/^[A-Za-z0-9][A-Za-z0-9 &.,'\/-]{1,59}$/.test(v.trim())||'Enter a name, 2–60 characters',
@@ -7,6 +18,7 @@ const RULES={
   pin:v=>/^[1-9][0-9]{5}$/.test(v.trim())||'Enter a valid 6-digit pincode',
   address:v=>v.trim().length>=10||'House, street and area — at least 10 characters',
   city:v=>/^[A-Za-z][A-Za-z .-]{1,39}$/.test(v.trim())||'City name in letters',
+  state:v=>INDIAN_STATES.includes(v.trim())||'Please select your state',
   pass:v=>/^(?=.*[A-Za-z])(?=.*[0-9]).{8,}$/.test(v)||'At least 8 characters with one letter and one number',
   login:v=>/^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/.test(v.trim())||/^[6-9][0-9]{9}$/.test(v.replace(/[^0-9]/g,''))||'Enter your email address or 10-digit mobile number',
   text:v=>v.trim().length>=3||'Too short — write a little more',

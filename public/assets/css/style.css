@@ -1157,3 +1157,61 @@ body.is-checkout #goChat{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
 .gochat-form button{width:42px;height:42px;border-radius:50%;border:0;background:#0F4632;color:#fff;font-size:16px;cursor:pointer;flex:none}
 .gochat-note{margin:0;padding:0 14px 10px;font-size:11px;color:#7a8a80;background:#fff;text-align:center}
 @media(max-width:700px){#goChat{right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px))}body.is-checkout #goChat{bottom:calc(96px + env(safe-area-inset-bottom,0px))}.gochat-btn{width:50px;height:50px}.gochat-panel{width:calc(100vw - 24px);max-height:calc(100dvh - 96px)}}
+
+/* ---------- Free-delivery progress (cart drawer + cart page) ---------- */
+.freeship-note{margin:0 0 10px;font-size:12.5px;color:var(--muted)}
+.freeship-note p{margin:0 0 6px}
+.freeship-note.done{color:#1F7A4D;font-weight:600}
+.freeship-bar{display:block;height:6px;border-radius:99px;background:var(--green-100,#E3EFE6);overflow:hidden}
+.freeship-bar i{display:block;height:100%;border-radius:99px;background:var(--green-700,#14532d);transition:width .3s ease}
+
+/* ---------- Product page specs (pot size / height / in the box) ---------- */
+.pdp-specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:14px 0 0}
+.pdp-specs>div{border:1px solid var(--line);border-radius:var(--r-sm,10px);padding:9px 12px;background:var(--green-50,#F2F7F3)}
+.pdp-specs dt{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.pdp-specs dd{margin:2px 0 0;font-size:13.5px;font-weight:600}
+
+/* Category circles: soft green placeholder so a still-loading photo never
+   looks like a broken blank hole. */
+.cat .ring{background:linear-gradient(145deg,var(--green-50,#EFF5F0),var(--green-100,#DCEBE0))}
+.cat .ring img{background:linear-gradient(145deg,var(--green-50,#EFF5F0),var(--green-100,#DCEBE0))}
+
+/* ---------- Admin photo crop + resize tool (image-crop.js) ----------
+   Own overlay above the admin form modal (.ov is z-index 150) so the form
+   underneath is never destroyed. Phone-first: big tap targets, no sideways
+   scroll, inputs at 16px so iOS does not zoom the page on focus. */
+.go-crop-ov{position:fixed;inset:0;z-index:210;background:rgba(10,25,18,.62);display:flex;align-items:center;justify-content:center;padding:12px}
+.go-crop-card{background:#fff;border-radius:var(--r-lg);width:100%;max-width:640px;max-height:94dvh;overflow:auto;padding:16px 18px 18px;box-shadow:var(--shadow-lg)}
+.go-crop-h{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.go-crop-h h3{margin:0;font-family:var(--serif);font-size:19px;font-weight:600}
+.go-crop-x{width:40px;height:40px;border-radius:50%;font-size:16px;color:var(--muted);flex:none}
+.go-crop-x:hover{background:var(--green-50)}
+.go-crop-help{margin:6px 0 12px;font-size:13px;color:var(--muted);line-height:1.5}
+.go-crop-stage{display:flex;justify-content:center;background:#EEF4EF;border:1px solid var(--line);border-radius:12px;padding:10px;overflow:hidden}
+.go-crop-canvas{display:block;max-width:100%;border-radius:6px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;background:#fff;box-shadow:0 0 0 1px rgba(12,58,40,.18)}
+.go-crop-canvas:active{cursor:grabbing}
+.go-crop-presets{display:flex;flex-wrap:wrap;gap:7px;margin:14px 0 4px}
+.go-crop-chip{border:1px solid var(--line);background:#fff;border-radius:var(--r-pill);padding:9px 13px;font-size:13px;font-weight:600;min-height:40px}
+.go-crop-chip span{color:var(--muted);font-weight:500;font-size:12px}
+.go-crop-chip.on{background:var(--green-800);border-color:var(--green-800);color:#fff}
+.go-crop-chip.on span{color:#CFE6D8}
+.go-crop-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.go-crop-grid label{font-size:13px;font-weight:600;display:grid;gap:5px}
+.go-crop-grid .inp{width:100%;min-height:44px}
+.go-crop-lock{grid-column:1/-1;display:flex!important;align-items:center;gap:9px;font-weight:500!important;min-height:40px}
+.go-crop-lock input{width:20px;height:20px;accent-color:var(--green-700)}
+.go-crop-row{display:flex;align-items:center;gap:9px;margin-top:10px}
+.go-crop-lab{font-size:13px;font-weight:600;width:44px;flex:none}
+.go-crop-row input[type=range]{flex:1;min-width:0;height:40px;accent-color:var(--green-700)}
+.go-crop-btn{min-width:52px;min-height:44px;font-size:15px;flex:none}
+.go-crop-info{margin:12px 0 0;font-size:12.5px;color:var(--muted)}
+.go-crop-f{display:flex;gap:9px;flex-wrap:wrap;justify-content:flex-end;margin-top:14px}
+.go-crop-f .btn{min-height:46px}
+@media(max-width:560px){
+  .go-crop-ov{padding:8px;align-items:flex-end}
+  .go-crop-card{max-height:96dvh;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px));border-radius:18px}
+  .go-crop-grid .inp{font-size:16px}
+  .go-crop-f{flex-direction:column-reverse}
+  .go-crop-f .btn{width:100%}
+  .go-crop-chip{flex:1 1 auto}
+}
