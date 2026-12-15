@@ -1128,3 +1128,32 @@ body.is-checkout .wa-float{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
 .checkout-loyalty-toggle small{display:block;margin-top:3px;font-size:12px;line-height:1.55;color:#4C6355}
 .checkout-loyalty-note{margin-top:12px;padding:12px 14px;border-radius:12px;background:#F5F9F6;border:1px solid #DFEAE2;display:flex;gap:9px;align-items:flex-start;font-size:12.5px;line-height:1.55;color:#415148}
 .checkout-loyalty-note svg{color:#247C59;flex:none;margin-top:1px}
+
+/* Help chat (original Green Ocean widget) */
+#goChat{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:130;display:flex;flex-direction:column;align-items:flex-end;gap:12px}
+body.is-checkout #goChat{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+.gochat-btn{width:54px;height:54px;border-radius:50%;border:0;background:#0F4632;color:#fff;display:grid;place-items:center;font-size:26px;line-height:1;cursor:pointer;box-shadow:0 8px 22px rgba(15,70,50,.32);transition:transform .16s ease,box-shadow .2s ease}
+.gochat-btn:hover{transform:translateY(-2px);box-shadow:0 12px 26px rgba(15,70,50,.38)}
+.gochat-panel{width:min(360px,calc(100vw - 24px));max-height:min(560px,calc(100dvh - 110px));display:flex;flex-direction:column;background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 18px 48px rgba(10,40,28,.28);border:1px solid #dce8df}
+.gochat-head{background:#0F4632;color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.gochat-head b{font-size:15px;display:block}
+.gochat-head small{font-size:11.5px;opacity:.88;display:flex;align-items:center;gap:5px;margin-top:3px}
+.gochat-dot{width:8px;height:8px;border-radius:50%;background:#c9a227;display:inline-block;flex:none}
+.gochat-dot.on{background:#35d07f}
+.gochat-x{background:transparent;border:0;color:#fff;font-size:24px;line-height:1;cursor:pointer;padding:0 2px}
+.gochat-body{flex:1;overflow-y:auto;padding:14px;background:#f4f8f5;display:flex;flex-direction:column;gap:8px}
+.gochat-row{display:flex}
+.gochat-row.me{justify-content:flex-end}
+.gochat-bubble{background:#fff;border:1px solid #e2ece4;border-radius:14px 14px 14px 4px;padding:10px 12px;font-size:13.5px;line-height:1.5;max-width:86%;color:#17352a;white-space:pre-line;word-break:break-word}
+.gochat-bubble.me{background:#0F4632;color:#fff;border-color:#0F4632;border-radius:14px 14px 4px 14px}
+.gochat-bubble a{color:#0F4632;font-weight:700}
+.gochat-wa{display:block;margin-top:9px;background:#1FA855;color:#fff!important;text-align:center;padding:9px 12px;border-radius:10px;text-decoration:none;font-size:13px}
+.gochat-chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:6px}
+.gochat-chip{border:1.5px solid #0F4632;background:#fff;color:#0F4632;border-radius:999px;padding:7px 12px;font-size:12.5px;font-weight:600;cursor:pointer}
+.gochat-chip:hover{background:#e9f3ec}
+.gochat-form{display:flex;gap:8px;padding:10px;border-top:1px solid #e2ece4;background:#fff}
+.gochat-form input{flex:1;border:1.5px solid #cfddd3;border-radius:999px;padding:10px 14px;font-size:14px;outline:none;min-width:0}
+.gochat-form input:focus{border-color:#0F4632}
+.gochat-form button{width:42px;height:42px;border-radius:50%;border:0;background:#0F4632;color:#fff;font-size:16px;cursor:pointer;flex:none}
+.gochat-note{margin:0;padding:0 14px 10px;font-size:11px;color:#7a8a80;background:#fff;text-align:center}
+@media(max-width:700px){#goChat{right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px))}body.is-checkout #goChat{bottom:calc(96px + env(safe-area-inset-bottom,0px))}.gochat-btn{width:50px;height:50px}.gochat-panel{width:calc(100vw - 24px);max-height:calc(100dvh - 96px)}}

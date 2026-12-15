@@ -9,6 +9,7 @@ const SEED=()=>({
    instagram:'https://www.instagram.com/the__green_ocean',
    facebook:'https://www.facebook.com/share/1DXzzjny6W/',
    youtube:'https://youtube.com/@thegreenocean94',
+   chat:{enabled:true,greeting:'Namaste! Welcome to Green Ocean. Ask us about plants, delivery or your order — or tap a question below.',hoursText:'Mon–Sat, 9 am – 7 pm',openHour:9,closeHour:19,faqs:[]},
    codEnabled:true,razorpayEnabled:true,cashfreeEnabled:true,metaTitle:'Green Ocean — Buy Indoor Plants Online',
    metaDesc:'Healthy nursery-fresh plants, planters and gifts delivered across India.',
    heroTitle:'Happier Spaces Greener Lives',heroSub:'Healthy plants for a better tomorrow. Handpicked from our nursery, delivered to your doorstep.',

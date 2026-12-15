@@ -363,3 +363,54 @@ document.addEventListener('click',async e=>{
     :'Refund of '+money(r.refund.amount)+' started via '+r.refund.gateway+' — customer emailed');
   orderView(id);
 },true);
+
+/* ================= HELP CHAT (admin settings) =================
+   Chat greeting, support hours and quick questions live in store
+   settings, so saving here publishes them like any other setting.
+   Customer chat messages are never stored on the server. */
+function admChat(){
+  const c=(DB.settings&&DB.settings.chat)||{};
+  const faqs=(Array.isArray(c.faqs)&&c.faqs.length)?c.faqs:(typeof chatDefaultFaqs==='function'?chatDefaultFaqs():[]);
+  const faqText=faqs.map(f=>[f.q||'',f.a||'',f.keywords||''].join(' | ')).join('\n');
+  return adminShell('chat',`<div class="panel" style="margin-bottom:14px"><div class="card-h"><h3>Help chat on the website</h3>
+    <span class="pill ${c.enabled===false?'grey':'green'}">${c.enabled===false?'Chat is OFF':'Chat is ON'}</span></div>
+    <p style="font-size:12.5px;color:var(--muted);margin:0 0 12px">Customers see a chat button on every page. It greets them, answers the quick questions below instantly, and hands over to WhatsApp when a person is needed. Chat messages are not stored anywhere.</p>
+    <form data-act="chatSettings">
+      <label style="display:flex;gap:8px;align-items:center;font-size:13.5px;margin-bottom:12px"><input type="checkbox" name="enabled" ${c.enabled===false?'':'checked'}> Show the help chat on the website (when off, the floating WhatsApp button returns)</label>
+      <div class="field"><label>Greeting message</label>
+        <textarea class="inp" name="greeting" maxlength="300" style="min-height:64px">${esc(c.greeting||'Namaste! Welcome to Green Ocean. Ask us about plants, delivery or your order — or tap a question below.')}</textarea></div>
+      <div class="row2">
+        <div class="field"><label>Support hours (shown in chat)</label>
+          <input class="inp" name="hoursText" maxlength="60" value="${esc(c.hoursText||'Mon–Sat, 9 am – 7 pm')}"></div>
+        <div class="row2">
+          <div class="field"><label>Opens at (hour, IST)</label>
+            <input class="inp" type="number" name="openHour" min="0" max="23" value="${Number.isFinite(+c.openHour)?+c.openHour:9}"></div>
+          <div class="field"><label>Closes at (hour, IST)</label>
+            <input class="inp" type="number" name="closeHour" min="0" max="23" value="${Number.isFinite(+c.closeHour)?+c.closeHour:19}"></div>
+        </div>
+      </div>
+      <div class="field"><label>Quick questions &amp; answers — one per line</label>
+        <textarea class="inp" name="faqs" style="min-height:220px;font-size:12.5px" placeholder="Question | Answer | matching words">${esc(faqText)}</textarea>
+        <small class="hint">Format per line: <b>Question | Answer | matching words</b>. The first 8 questions show as tap buttons. Matching words help the chat answer typed questions (example: track, order, status). Keep answers true to your delivery and return policy.</small></div>
+      <button class="btn btn-primary btn-sq" type="submit">Save chat settings</button>
+    </form></div>`,
+  'Help Chat','Greeting, support hours and instant answers for the website chat.');
+}
+document.addEventListener('submit',e=>{
+  const f=e.target; if(!f||f.dataset.act!=='chatSettings')return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const d=Object.fromEntries(new FormData(f).entries());
+  const faqs=String(d.faqs||'').split('\n').map(line=>{
+    const parts=line.split('|').map(x=>x.trim());
+    return parts[0]&&parts[1]?{q:parts[0].slice(0,80),a:parts[1].slice(0,600),keywords:(parts[2]||'').slice(0,200)}:null;
+  }).filter(Boolean).slice(0,20);
+  DB.settings.chat={
+    enabled:!!d.enabled,
+    greeting:String(d.greeting||'').slice(0,300),
+    hoursText:String(d.hoursText||'').slice(0,60),
+    openHour:Math.min(23,Math.max(0,+d.openHour||9)),
+    closeHour:Math.min(23,Math.max(0,+d.closeHour||19)),
+    faqs
+  };
+  save(); paint(); toast('Chat settings saved — live on the website');
+},true);

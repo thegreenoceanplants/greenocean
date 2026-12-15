@@ -1,6 +1,6 @@
 /* ================= ADMIN ================= */
 const NAV=[['dashboard','Dashboard','home'],['products','Products','box'],['categories','Categories','grid'],['orders','Orders','bag'],['returns','Returns & Refunds','back'],
- ['customers','Customers','users'],['loyalty','Loyalty & Rewards','gift'],['messages','Messages','mail'],['inventory','Inventory','stack'],['banners','Banners & Sliders','image'],['offers','Offers & Coupons','tag'],
+ ['customers','Customers','users'],['loyalty','Loyalty & Rewards','gift'],['messages','Messages','mail'],['chat','Help Chat','mail'],['inventory','Inventory','stack'],['banners','Banners & Sliders','image'],['offers','Offers & Coupons','tag'],
  ['blog','Blog / Content','doc'],['reviews','Reviews','star'],['pages','Pages','pages'],['content','Site Content','pages'],['newsletter','Newsletter','mail'],
  ['settings','Website Settings','globe'],['appearance','Appearance','brush'],['media','Media & Image Sizes','image'],['reports','Reports','chart'],['account','Settings','gear']];
 
@@ -34,7 +34,7 @@ function adminShell(page,body,title,sub,actions){
   const groups=[
     ['Overview',['dashboard','reports']],
     ['Commerce',['orders','returns','products','categories','inventory','customers']],
-    ['Customer & growth',['messages','offers','loyalty','newsletter','reviews']],
+    ['Customer & growth',['messages','chat','offers','loyalty','newsletter','reviews']],
     ['Storefront',['banners','media','content','pages','blog','appearance']],
     ['System',['settings','account']]
   ];

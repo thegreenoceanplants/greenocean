@@ -105,7 +105,7 @@ function paint(){
       const page=seg[1]||'dashboard';
       const map={dashboard:admDashboard,products:()=>admProducts(query),categories:admCategories,orders:()=>admOrders(query),returns:admReturns,
         customers:admCustomers,loyalty:admLoyalty,inventory:admInventory,banners:admBanners,offers:admOffers,blog:admBlog,reviews:admReviews,
-        pages:admPages,content:admContent,newsletter:admNewsletter,messages:admMessages,settings:admSettings,appearance:admAppearance,media:admMedia,reports:admReports,account:admAccount};
+        pages:admPages,content:admContent,newsletter:admNewsletter,messages:admMessages,chat:admChat,settings:admSettings,appearance:admAppearance,media:admMedia,reports:admReports,account:admAccount};
       html=(map[page]||admDashboard)();
     }
   } else {
@@ -129,6 +129,7 @@ function paint(){
     }
   }
   root.innerHTML=html+(seg[0]!=='csboss'&&typeof waFloatHTML==='function'?waFloatHTML():'');
+  if(typeof chatSync==='function')chatSync(seg[0]);
   document.body.classList.toggle('is-checkout',seg[0]==='checkout');
   upgradeInternalLinks(root);
   if(typeof renderTurnstileWidgets==='function')renderTurnstileWidgets();

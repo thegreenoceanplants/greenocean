@@ -543,6 +543,7 @@ function viewCheckout(){
 function waNumber(){ const n=(DB.settings.phone||'').replace(/[^0-9]/g,''); return n.length===10?'91'+n:n; }
 /* Floating WhatsApp button on every customer page. */
 function waFloatHTML(){
+  if(typeof chatCfg==='function'&&chatCfg().enabled)return '';
   const n=waNumber(); if(!n)return '';
   const text=encodeURIComponent('Hi Green Ocean, I have a question about your plants.');
   return `<a class="wa-float" href="https://wa.me/${n}?text=${text}" target="_blank" rel="noopener" aria-label="Chat with Green Ocean on WhatsApp">${ic('whatsapp',26)}</a>`;
