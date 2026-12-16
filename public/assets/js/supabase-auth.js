@@ -191,7 +191,7 @@ const SB={
               DB.customers.unshift({id:DB.session.id,name:DB.session.name,email:DB.session.email,phone:DB.session.phone,city:'',orders:0,spent:0,joined:today()});
             const nx=DB.afterLogin; DB.afterLogin=''; save();
             if(location.pathname==='/login'||location.pathname==='/signup')go(nx==='checkout'?'#/checkout':'#/account');
-            toast('Welcome'+(DB.session.name?', '+DB.session.name.split(' ')[0]:'')+'!');
+            welcomeToast(DB.session.name);
           }
         }catch(e){ console.error('Auth session update failed',e); }
       },0);
@@ -259,7 +259,8 @@ const SB={
   },
   async updateProfile(fields){
     const u=DB.session; if(!u||!sb)return {ok:false,error:'Not signed in'};
-    const {error}=await sb.from('profiles').update({...fields,updated_at:new Date().toISOString()}).eq('id',u.id);
+    const clean={}; for(const k of ['name','phone','address','city','state','pin']) if(k in fields) clean[k]=fields[k];
+    const {error}=await sb.from('profiles').update({...clean,updated_at:new Date().toISOString()}).eq('id',u.id);
     if(error)return {ok:false,error:sbError(error)};
     return {ok:true};
   },

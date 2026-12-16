@@ -25,7 +25,7 @@
 
   // NOTE: secrets are NOT written here on purpose.
   // Required: ADMIN_PASSWORD (use a long random password, 16+ characters).
-  // Optional: BREVO_API_KEY, SUPABASE_SERVICE_ROLE_KEY, TURNSTILE_SECRET_KEY,
+  // Optional: INVOICE_SECRET (invoice link token ki alag chaabi — admin password se alag lambi random value), PLANTNET_API_KEY, BREVO_API_KEY, SUPABASE_SERVICE_ROLE_KEY, TURNSTILE_SECRET_KEY,
   // RAZORPAY_KEY_ID/RAZORPAY_KEY_SECRET/RAZORPAY_WEBHOOK_SECRET,
   // CASHFREE_APP_ID/CASHFREE_SECRET_KEY/CASHFREE_WEBHOOK_SECRET.
   // Add them in Cloudflare → greenocean → Settings → Variables and Secrets → type "Secret".

@@ -67,14 +67,26 @@
     var mx = Math.max(0, (b.w * scale - outW) / 2), my = Math.max(0, (b.h * scale - outH) / 2);
     return { x: clamp(panX || 0, -mx, mx), y: clamp(panY || 0, -my, my) };
   }
-  /* Full draw plan for a state: effective scale never drops below coverage. */
+  /* Scale at which the WHOLE rotated photo fits inside the frame — the
+     first view. Pehli jhalak me plant kata nahi dikhna chahiye; admin
+     zoom badhakar frame bharta hai, tab kinare kat-te hain. */
+  function fitScale(imgW, imgH, outW, outH, deg) {
+    var b = rotatedBounds(imgW, imgH, deg);
+    return Math.min(outW / b.w, outH / b.h);
+  }
+  /* Full draw plan: zoom 1 = poora photo fit (kuch kata nahi). Zoom
+     badhne par photo frame bharta hai aur kinare kat-te hain — preview
+     aur output hamesha ek jaise. Max zoom = cover se MAX_ZOOM guna aage
+     tak, taaki frame bharne ke baad bhi aur zoom mil sake. */
   function drawPlan(st) {
+    var fit = fitScale(st.imgW, st.imgH, st.outW, st.outH, st.rotation);
     var cover = neededScale(st.imgW, st.imgH, st.outW, st.outH, st.rotation, 0, 0);
-    var zoom = clamp(Number(st.zoom) || 1, 1, MAX_ZOOM);
-    var scale = cover * zoom;
+    var maxZoom = Math.max(1, (cover / fit) * MAX_ZOOM);
+    var zoom = clamp(Number(st.zoom) || 1, 1, maxZoom);
+    var scale = fit * zoom;
     var pan = clampPan(st.imgW, st.imgH, st.outW, st.outH, st.rotation, scale, st.panX, st.panY);
-    scale = Math.max(scale, neededScale(st.imgW, st.imgH, st.outW, st.outH, st.rotation, pan.x, pan.y));
-    return { cover: cover, zoom: zoom, scale: scale, panX: pan.x, panY: pan.y, rotation: normalizeDeg(st.rotation) };
+    return { fit: fit, cover: cover, zoom: zoom, maxZoom: maxZoom, scale: scale,
+             panX: pan.x, panY: pan.y, rotation: normalizeDeg(st.rotation) };
   }
   /* Width/height editing with optional aspect lock. changed: 'w' | 'h'. */
   function resizeWithLock(w, h, changed, value, lock, ratio) {
@@ -214,8 +226,9 @@
       '<div class="go-crop-card" role="dialog" aria-modal="true" aria-label="Crop photo">' +
         '<div class="go-crop-h"><h3>' + escHtml(opts.title || 'Crop photo') + '</h3>' +
           '<button type="button" class="go-crop-x" data-crop="cancel" aria-label="Close">✕</button></div>' +
-        '<p class="go-crop-help">Drag the photo to choose the part that shows. ' +
-          'Pinch or use + / − to zoom. Nothing is uploaded until you press Save in the form.</p>' +
+        '<p class="go-crop-help">Poora plant pehle dikh raha hai — kuch kata nahi. ' +
+          'Frame bharna ho to Zoom badhao, fir photo ghaseet kar hissa chuno. ' +
+          'Form me Save dabane se pehle kuch upload nahi hota.</p>' +
         '<div class="go-crop-stage"><canvas class="go-crop-canvas"></canvas></div>' +
         '<div class="go-crop-presets" role="group" aria-label="Photo size presets">' +
           PRESETS.map(function (p) {
@@ -264,9 +277,14 @@
         b.classList.toggle('on', on);
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
+      var plan = drawPlan(st);
+      zoomIn.max = plan.maxZoom;
       info.textContent = 'Final photo size: ' + st.outW + ' × ' + st.outH + ' px · ' +
-        (st.transparent ? 'PNG (keeps transparency)' : 'WebP, compressed for fast loading') +
-        ' · Original: ' + st.imgW + ' × ' + st.imgH + ' px';
+        (st.transparent ? 'Saaf kinare wali photo' : 'Halki photo — website jaldi khulegi') +
+        ' · Original: ' + st.imgW + ' × ' + st.imgH + ' px' +
+        (plan.scale < plan.cover - 1e-9
+          ? ' · Poora plant dikh raha hai, kinare khali rahenge — frame bharna ho to Zoom badhao.'
+          : ' · Frame bhara hua hai.');
     }
     function paint() {
       /* Preview width = the stage's measured inner width, so the canvas
@@ -278,6 +296,14 @@
       if (!(availW > 0)) availW = (ov.querySelector('.go-crop-card').clientWidth || 600) - 58;
       var pv = previewSize(availW, st.outW, st.outH);
       var pw = pv.w, ph = pv.h;
+      /* Phone par preview unchai seemit — poora plant + preset chips +
+         Width/Height + "Use this photo" pehli screen par dikhein
+         (Round 13: chips sticky footer ke peeche aadhe kate the,
+         Width label pehli screen par tha hi nahi). */
+      var maxPh = (window.innerWidth || 390) <= 700
+        ? Math.min(230, Math.round((window.innerHeight || 844) * 0.27))
+        : Math.min(320, Math.round((window.innerHeight || 844) * 0.36));
+      if (ph > maxPh && ph > 0) { pw = Math.round(pw * maxPh / ph); ph = maxPh; }
       var dpr = Math.min(2, window.devicePixelRatio || 1);
       canvas.style.width = pw + 'px'; canvas.style.height = ph + 'px';
       /* If CSS still clamped the width (e.g. a scrollbar just appeared),
@@ -305,7 +331,7 @@
     function setSize(w, h, keepRatio) {
       st.outW = clampSide(w); st.outH = clampSide(h);
       if (keepRatio !== false) ratio = st.outW / st.outH;
-      st.panX = 0; st.panY = 0;
+      st.panX = 0; st.panY = 0; st.zoom = 1; /* naya size: pehle poora plant */
       paint();
     }
     function close() {
@@ -327,7 +353,11 @@
       if (done) done(out, meta);
     }
     function cancel() { close(); if (onCancel) onCancel(); }
-    function onKey(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); } }
+    /* Bahar click / Escape se photo chup-chaap nahi jayegi — pehle poochho. */
+    function confirmCancel() {
+      if (window.confirm('Photo abhi save nahi hui hai. Crop band karne par ye photo chali jayegi. Band karun?')) cancel();
+    }
+    function onKey(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); confirmCancel(); } }
     document.addEventListener('keydown', onKey, true);
     window.addEventListener('resize', paint);
 
@@ -342,13 +372,13 @@
         return;
       }
       var btn = e.target.closest('[data-crop]');
-      if (!btn) { if (e.target === ov) cancel(); return; }
+      if (!btn) { if (e.target === ov) confirmCancel(); return; }
       var act = btn.getAttribute('data-crop');
       if (act === 'cancel') cancel();
       else if (act === 'apply') finish(true);
       else if (act === 'skip') finish(false);
-      else if (act === 'zoom-in') { st.zoom = clamp(st.zoom * 1.2, 1, MAX_ZOOM); paint(); }
-      else if (act === 'zoom-out') { st.zoom = clamp(st.zoom / 1.2, 1, MAX_ZOOM); paint(); }
+      else if (act === 'zoom-in') { st.zoom = clamp(st.zoom * 1.2, 1, drawPlan(st).maxZoom); paint(); }
+      else if (act === 'zoom-out') { st.zoom = clamp(st.zoom / 1.2, 1, drawPlan(st).maxZoom); paint(); }
       else if (act === 'rot-l') { st.rotation = normalizeDeg(st.rotation - 90); paint(); }
       else if (act === 'rot-r') { st.rotation = normalizeDeg(st.rotation + 90); paint(); }
     });
@@ -367,7 +397,7 @@
       lock = lockBox.checked;
       if (lock) ratio = st.outW / st.outH;
     });
-    zoomIn.addEventListener('input', function () { st.zoom = clamp(+zoomIn.value || 1, 1, MAX_ZOOM); paint(); });
+    zoomIn.addEventListener('input', function () { st.zoom = clamp(+zoomIn.value || 1, 1, drawPlan(st).maxZoom); paint(); });
     rotIn.addEventListener('input', function () { st.rotation = normalizeDeg(+rotIn.value || 0); paint(); });
 
     /* Drag to pan + two-finger pinch to zoom (Pointer Events: mouse + touch). */
@@ -393,7 +423,7 @@
       } else if (pointers.size === 2) {
         var pts = Array.from(pointers.values());
         var d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-        if (lastPinch > 0 && d > 0) st.zoom = clamp(st.zoom * d / lastPinch, 1, MAX_ZOOM);
+        if (lastPinch > 0 && d > 0) st.zoom = clamp(st.zoom * d / lastPinch, 1, drawPlan(st).maxZoom);
         lastPinch = d;
         paint();
       }
@@ -403,13 +433,19 @@
     canvas.addEventListener('pointercancel', endPointer);
     canvas.addEventListener('wheel', function (e) {
       e.preventDefault();
-      st.zoom = clamp(st.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08), 1, MAX_ZOOM);
+      st.zoom = clamp(st.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08), 1, drawPlan(st).maxZoom);
       paint();
     }, { passive: false });
 
     paint();
+    /* Crop khulte hi poora plant pehli jhalak me dikhe: focus card ko
+       neeche ghaseet kar plant ko screen se upar na bheje. */
+    var card = ov.querySelector('.go-crop-card');
+    if (card) card.scrollTop = 0;
     var applyBtn = ov.querySelector('[data-crop="apply"]');
-    if (applyBtn) applyBtn.focus();
+    if (applyBtn) { try { applyBtn.focus({ preventScroll: true }); } catch (e) { applyBtn.focus(); } }
+    if (card) { card.scrollTop = 0;
+      if (window.requestAnimationFrame) requestAnimationFrame(function () { card.scrollTop = 0; }); }
   }
 
   /* Wire a file input to the crop tool. The input value is cleared after use
@@ -417,11 +453,28 @@
      nothing — the form keeps whatever photo it already had. */
   function cropOnChange(input, opts, done) {
     if (!input) return;
+    /* Native "No file chosen" crop ke baad jhooth bolta tha (value
+       saaf karni padti hai taaki wahi photo dobara chuni ja sake).
+       Us shabd ko chhupao, asal haal note me saaf likho. */
+    input.classList.add('crop-file');
     input.addEventListener('change', function () {
       var f = input.files && input.files[0];
       input.value = '';
       if (!f) return;
-      openImageCrop(f, opts, done, function () { notify('Photo unchanged'); });
+      openImageCrop(f, opts, function (url, meta) {
+        var note = input.parentElement && input.parentElement.querySelector('.crop-ready-note');
+        if (!note && input.parentElement) {
+          note = document.createElement('span');
+          note.className = 'crop-ready-note';
+          note.setAttribute('role', 'status');
+          input.insertAdjacentElement('afterend', note);
+        }
+        if (note) note.textContent = '✓ Photo taiyaar hai' +
+          (meta && meta.w ? ' (' + meta.w + ' × ' + meta.h + ')' : '') +
+          ' — ab Save dabao. Dusri photo chahiye to phir chuno.';
+        input.dataset.ready = '1';
+        done(url, meta);
+      }, function () { notify('Photo unchanged'); });
     });
   }
 
@@ -429,7 +482,7 @@
     PRESETS: PRESETS, MIN_SIDE: MIN_SIDE, MAX_SIDE: MAX_SIDE, MAX_ZOOM: MAX_ZOOM,
     MAX_DATAURL: MAX_DATAURL,
     clampSide: clampSide, presetById: presetById, normalizeDeg: normalizeDeg,
-    rotatedBounds: rotatedBounds, neededScale: neededScale, clampPan: clampPan,
+    rotatedBounds: rotatedBounds, neededScale: neededScale, fitScale: fitScale, clampPan: clampPan,
     drawPlan: drawPlan, resizeWithLock: resizeWithLock, freeSize: freeSize,
     outputMime: outputMime, encodeCanvas: encodeCanvas, approxKB: approxKB,
     previewSize: previewSize, stageInnerWidth: stageInnerWidth,

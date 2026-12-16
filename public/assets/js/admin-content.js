@@ -57,7 +57,7 @@ function fieldIn(label,name,value){return `<div class="field"><label>${esc(label
 function admContent(){
   const c=siteContent(),h=c.home,pc=c.plantCare,f=c.footer;
   return adminShell('content',`<form id="siteContentForm" novalidate>
-    <div class="media-guide-note"><b>Connection rule:</b> these fields are the live source used by the storefront. Saving here publishes through the existing store API, so no index.html edit is needed.</div>
+    <div class="media-guide-note"><b>Yaad rakho:</b> yahan jo likhoge wahi website par dikhega. Save karte hi live ho jayega — aur kuch karne ki zaroorat nahi.</div>
     <div class="two">
       <div>
         <div class="panel" style="margin-bottom:14px"><div class="card-h"><h3>Header & ribbon</h3></div>

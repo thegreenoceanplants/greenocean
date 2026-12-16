@@ -9,7 +9,7 @@ const SEED=()=>({
    instagram:'https://www.instagram.com/the__green_ocean',
    facebook:'https://www.facebook.com/share/1DXzzjny6W/',
    youtube:'https://youtube.com/@thegreenocean94',
-   chat:{enabled:true,greeting:'Namaste! Welcome to Green Ocean. Ask us about plants, delivery or your order — or tap a question below.',hoursText:'Mon–Sat, 9 am – 7 pm',openHour:9,closeHour:19,faqs:[]},
+   chat:{enabled:true,greeting:'Namaste! Green Ocean me swagat hai. Plant, delivery ya apne order ke baare me kuch bhi puchho — ya neeche wala koi sawaal dabao.',hoursText:'Mon–Sat, 9 am – 7 pm',openHour:9,closeHour:19,faqs:[]},
    codEnabled:true,razorpayEnabled:true,cashfreeEnabled:true,metaTitle:'Green Ocean — Buy Indoor Plants Online',
    metaDesc:'Healthy nursery-fresh plants, planters and gifts delivered across India.',
    heroTitle:'Happier Spaces Greener Lives',heroSub:'Healthy plants for a better tomorrow. Handpicked from our nursery, delivered to your doorstep.',
@@ -67,7 +67,7 @@ const SEED=()=>({
   {id:'pg1',title:'Our Story',slug:'story',active:true,body:'Green Ocean started in 2019 as a half-acre nursery in Balihari, Dhanbad. We grew tired of watching plants arrive at people\'s homes half dead, so we started packing and shipping them ourselves.\n\nEvery plant is grown on our own farm, hardened for two weeks before it ships, and travels in a box designed so the soil never spills onto the leaves. If a plant reaches you unhappy, we replace it within seven days, no photographs of receipts required.'},
   {id:'pg2',title:'Shipping Policy',slug:'shipping',active:true,body:'We ship across India within 2–6 working days. Orders of ₹499 or more ship free; below that a flat ₹59 applies.\n\nPlants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.'},
   {id:'pg3',title:'Returns & Refunds',slug:'returns',active:true,body:'Seven-day healthy plant guarantee. If a plant arrives damaged, write to support@greenocean.co.in within seven days and we will send a replacement or refund the amount to the original payment method within five working days.'},
-  {id:'pg4',title:'FAQ',slug:'faq',active:true,body:'Do you deliver to my pincode? — We ship to every serviceable pincode in India.\n\nHow can I pay? Is Cash on Delivery available? — Yes, Cash on Delivery (COD) is available — pay when your order arrives. You can also pay online with UPI, debit/credit card or netbanking at checkout.\n\nHow long does delivery take, and what does it cost? — Delivery usually takes 2–6 working days. Orders of ₹499 or more are delivered free; below that a flat ₹59 delivery charge applies. Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.\n\nWill the pot be included? — Yes, every plant ships in the pot shown on the product page.\n\nCan I gift-wrap an order? — Add a note at checkout and we will wrap it free.'},
+  {id:'pg4',title:'FAQ',slug:'faq',active:true,body:'Do you deliver to my pincode? — We ship to every serviceable pincode in India.\n\nHow can I pay? Is Cash on Delivery available? — Yes, Cash on Delivery (COD) is available — pay when your order arrives. You can also pay online with UPI, debit/credit card or netbanking at checkout.\n\nHow long does delivery take, and what does it cost? — Delivery usually takes 2–6 working days. Orders of ₹499 or more are delivered free; below that a flat ₹59 delivery charge applies. Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.\n\nLoyalty card kya hai? Stamp kaise milte hain? — Har complete order par aapko 1 loyalty stamp milta hai. 5 stamp pure hote hi agle order me ek FREE surprise gift (plant ya plant food) jud jata hai — checkout par “Add my free surprise gift” tick karna hai. Aapke stamp Account page par dikhte hain.\n\nWishlist dusre phone me dikhegi? — Sign in karke save ki wishlist aapke account me rehti hai, dusre phone par sign in karte hi wahi list dikhegi. Bina sign in ke wishlist sirf isi phone/browser me rehti hai.\n\nPassword bhool gaya to? — Sign in page par “Forgot password?” dabao, reset link email par aa jayega.\n\nWill the pot be included? — Yes, every plant ships in the pot shown on the product page.\n\nCan I gift-wrap an order? — Add a note at checkout and we will wrap it free.'},
   {id:'pg6',title:'Privacy Policy',slug:'privacy',active:true,body:PRIVACY_TEXT},
   {id:'pg7',title:'Terms & Conditions',slug:'terms',active:true,body:TERMS_TEXT},
   {id:'pg5',title:'Contact',slug:'contact',active:true,body:'Nursery: Balihari, Dhanbad, Jharkhand 828116\nPhone: +91 97189 85034\nEmail: support@greenocean.co.in\n\nWe answer calls between 9am and 7pm, all days except Sunday.'}],
@@ -292,14 +292,121 @@ function load(){
     if(hp)hp.homePromo=true;
   }
   scrubStoreData(DB);
+  /* Round 12 — admin nahi hai to band cheez local data me bhi na rahe */
+  if(!DB.admin&&typeof stripInactivePublic==='function')stripInactivePublic();
 }
 function save(){ try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){} if(typeof schedulePublish==='function')schedulePublish(); }
 function resetAll(){ try{localStorage.removeItem(KEY);}catch(e){} DB=SEED(); save(); }
 
 /* ================= helpers ================= */
-function toast(msg,err){
-  const t=document.createElement('div'); t.className='toast'+(err?' err':''); t.textContent=msg;
-  $('#toasts').appendChild(t); setTimeout(()=>{t.style.opacity='0';t.style.transition='opacity .3s';setTimeout(()=>t.remove(),320);},2100);
+/* Crop ke baad form ki thumbnail me asal nayi photo turant dikhao —
+   generic cartoon dekh kar admin ko lage photo gayab ho gayi, aisa na ho. */
+function showPhotoPreview(scopeSel,url){
+  const scope=document.querySelector(scopeSel); if(!scope||!url)return;
+  let img=scope.querySelector('img.thumb')||scope.querySelector('.ph img')||scope.querySelector('img');
+  if(!img){img=document.createElement('img');img.className='thumb';img.alt='New photo preview';
+    img.style.cssText='width:84px;height:84px;object-fit:cover;border-radius:12px;display:block;margin:0 0 8px';
+    scope.prepend(img);}
+  img.removeAttribute('data-fb'); img.onerror=null; img.src=url;
+  let note=scope.querySelector('.photo-ready-note');
+  if(!note){note=document.createElement('p');note.className='photo-ready-note hinglish-help';
+    img.insertAdjacentElement('afterend',note);}
+  note.textContent='✓ Nayi photo taiyaar hai — Save dabane par yehi photo lagegi.';
+}
+/* Round 11 — toast ke liye screen ke upar pakki jagah (strip) banti
+   hai: page/drawer/modal/crop sab utna neeche khisak jata hai, isliye
+   toast koi shabd, button ya khana dhakta hi nahi (drawer ka Delivery,
+   checkout ka Basket total/Pincode/Email, shop ka Add — sab saaf).
+   Strip ki unchai toast ke asal naap se banti hai; toast gaya to
+   jagah band. */
+function syncToastStrip(){
+  const box=$('#toasts'); if(!box||!document.body)return;
+  const t=box.querySelector('.toast');
+  if(t){
+    document.body.classList.add('has-toast');
+    document.documentElement.style.setProperty('--toast-h',(t.offsetHeight+12)+'px');
+  }else{
+    document.body.classList.remove('has-toast');
+    document.documentElement.style.setProperty('--toast-h','0px');
+  }
+}
+let TOAST_OBSERVER=null;
+function watchToastStrip(box){
+  if(TOAST_OBSERVER||typeof MutationObserver==='undefined'||!box)return;
+  TOAST_OBSERVER=new MutationObserver(()=>syncToastStrip());
+  TOAST_OBSERVER.observe(box,{childList:true});
+}
+function toast(msg,err,action,opt){
+  /* Round 11 — ek samay par kul EK toast. Naya sandesh purane ki jagah
+     leta hai; Undo wala toast ho aur naya sandesh bina action ke aaye
+     (error bhi) to sandesh usi toast me badal jata hai aur Undo button
+     bacha rehta hai — do toast chipke kabhi nahi, Undo kabhi nahi khota. */
+  const box=$('#toasts'); if(!box)return;
+  watchToastStrip(box);
+  if(err){
+    box.querySelectorAll('.toast:not(.err):not(.has-act)').forEach(t=>t.remove());
+    box.querySelectorAll('.toast.err:not(.has-act)').forEach(t=>t.remove());
+  }
+  if(opt&&opt.replace)box.querySelectorAll('.toast:not(.has-act)').forEach(t=>t.remove());
+  const hasAction=!!(action&&action.label&&typeof action.fn==='function');
+  let t=box.querySelector('.toast.has-act');
+  if(t&&!hasAction){
+    /* Undo surakshit: sirf sandesh badlo, samay dobara shuru karo */
+    clearTimeout(t._toastTimer);
+    t.className='toast has-act'+(err?' err':'')+(opt&&opt.cls?' '+opt.cls:'');
+    t.style.opacity='1';
+    const span=t.querySelector('span'); if(span)span.textContent=msg;
+  }else{
+    box.querySelectorAll('.toast').forEach(x=>{clearTimeout(x._toastTimer);x.remove();});
+    while(box&&box.children.length>=2){box.firstElementChild.remove();}
+    t=document.createElement('div'); t.className='toast'+(err?' err':'')+(action&&action.label?' has-act':'')+(opt&&opt.cls?' '+opt.cls:''); t.setAttribute('role','status');
+    const span=document.createElement('span'); span.textContent=msg; t.appendChild(span);
+    if(hasAction){
+      const b=document.createElement('button'); b.type='button'; b.className='toast-act'; b.textContent=action.label;
+      b.onclick=()=>{ t.remove(); action.fn(); }; t.appendChild(b);
+    }
+    box.appendChild(t);
+  }
+  syncToastStrip();
+  /* Lamba sandesh padhne ka samay mile — chhota toast 2.6s, lamba
+     usi hisaab se zyada (zyada se zyada 5.6s). Undo wala zyada ruke. */
+  const hold=(hasAction||t.classList.contains('has-act'))?5200:Math.min(5600,2600+Math.max(0,String(msg).length-60)*28);
+  clearTimeout(t._toastTimer);
+  t._toastTimer=setTimeout(()=>{t.style.opacity='0';t.style.transition='opacity .3s';setTimeout(()=>t.remove(),320);},hold);
+}
+/* Purana laal error toast turant saaf — naya submit ya safal login ke
+   baad purani galti screen par chipki na rahe (dashboard heading dhak
+   deti thi). Sirf error toast hat-te hain, safalta wala bana rehta hai. */
+function clearErrorToasts(){
+  const box=$('#toasts'); if(!box)return;
+  box.querySelectorAll('.toast.err').forEach(t=>t.remove());
+}
+/* Purana safal toast turant saaf — error inline (form box / laal nishan)
+   aaye tab bhi. Pehle OTP galat code par "Code sent" toast error ke
+   saath khada Google button dhakta rehta tha, kyunki error toast nahi
+   inline tha. Undo wala action toast bacha rehta hai. */
+function clearSuccessToasts(){
+  const box=$('#toasts'); if(!box)return;
+  box.querySelectorAll('.toast:not(.err):not(.has-act)').forEach(t=>t.remove());
+}
+/* Saare purane toast saaf — naya modal/drawer khulte samay. Forgot
+   password modal ke upar purana toast header par chipka rehta tha.
+   Undo (action) wala toast bacha rehta hai: basket drawer me item
+   hatane par setQty Undo banata hai, fir drawer dobara khulta hai —
+   wahi safai Undo ko turant mita deti thi, item chup-chaap gayab. */
+function clearAllToasts(){
+  const box=$('#toasts'); if(!box)return;
+  box.querySelectorAll('.toast:not(.has-act)').forEach(t=>t.remove());
+}
+/* Login par Welcome toast ek hi baar: form wala handler aur Supabase
+   SIGNED_IN event dono bolte the, do ek jaise toast aate the. */
+let WELCOME_TOAST_AT=0;
+function welcomeToast(name){
+  const now=Date.now();
+  if(now-WELCOME_TOAST_AT<6000)return;
+  WELCOME_TOAST_AT=now;
+  clearErrorToasts(); /* login safal — purana galat-password toast saaf */
+  toast('Welcome'+(name?', '+String(name).split(' ')[0]:'')+'!');
 }
 function cleanRouteTarget(target){
   target=String(target||'/').trim();
@@ -363,9 +470,12 @@ function applyFormValues(form,values){
   return n;
 }
 function draftKeyFor(form){
-  if(!form||!form.id||!DRAFT_FORMS.has(form.id))return '';
+  /* form.id is shadowed by the hidden <input name="id"> inside these forms,
+     so always read the attribute — this was why drafts never saved. */
+  const fid=(form&&form.getAttribute?form.getAttribute('id'):'')||(form&&typeof form.id==='string'?form.id:'');
+  if(!fid||!DRAFT_FORMS.has(fid))return '';
   const idEl=form.querySelector('input[name="id"]');
-  return DRAFT_PREFIX+form.id+':'+((idEl&&idEl.value)||'new');
+  return DRAFT_PREFIX+fid+':'+((idEl&&idEl.value)||'new');
 }
 function saveDraft(form){
   const key=draftKeyFor(form); if(!key)return;
@@ -380,7 +490,36 @@ function loadDraft(form){
 }
 function clearDraft(form){
   const key=draftKeyFor(form); if(!key)return;
-  try{ localStorage.removeItem(key); }catch(e){}
+  try{ localStorage.removeItem(key); localStorage.removeItem(key+':photo'); }catch(e){}
+}
+/* Draft photo: crop ki hui photo bhi draft me bache, warna refresh par
+   photo chup-chaap gayab hokar cartoon placeholder shop par chali jati
+   thi. Size seema ke saath — bahut badi photo draft me nahi rakhenge,
+   us samay saaf chetaavni milegi ki abhi save kar lo. */
+const DRAFT_PHOTO_MAX=1200000; /* chars; crop encoder cap 950k hai */
+function rememberDraftPhoto(formSel,dataUrl){
+  const form=document.querySelector(formSel); if(!form||!dataUrl)return false;
+  const key=draftKeyFor(form); if(!key)return false;
+  if(String(dataUrl).length>DRAFT_PHOTO_MAX){
+    if(typeof toast==='function')toast('Photo bahut badi hai, draft me nahi bachegi — refresh se pehle Save kar lo, warna photo dobara chunni padegi.',false,null,{cls:'warn'});
+    return false;
+  }
+  try{ localStorage.setItem(key+':photo',String(dataUrl)); return true; }
+  catch(e){
+    if(typeof toast==='function')toast('Photo draft me save nahi ho payi (browser jagah bhari hai) — refresh se pehle Save kar lo.',false,null,{cls:'warn'});
+    return false;
+  }
+}
+function draftPhotoFor(formSel){
+  const form=document.querySelector(formSel); if(!form)return '';
+  const key=draftKeyFor(form); if(!key)return '';
+  try{ return localStorage.getItem(key+':photo')||''; }catch(e){ return ''; }
+}
+/* Naya item bina photo save ho to pehle pakka confirm — placeholder
+   cartoon chup-chaap shop par kabhi na jaye. */
+function confirmNoPhoto(isNew,hasPhoto,what){
+  if(!isNew||hasPhoto)return true;
+  return typeof confirm!=='function'||confirm('Photo nahi lagi hai — shop par cartoon wali placeholder photo dikhegi.\n\n'+(what||'Ye')+' bina photo ke save karun?');
 }
 function modalForm(){ const l=document.querySelector('#layer .modal form'); return l||null; }
 function modalIsDirty(){
@@ -390,12 +529,22 @@ function modalIsDirty(){
 }
 function setupModalGuard(){
   modalGuard=null;
-  const f=modalForm(); if(!f||!f.id)return;
+  const f=modalForm(); if(!f||!(f.getAttribute('id')||typeof f.id==='string'))return;
   const draft=loadDraft(f);
   let restored=0;
   if(draft)restored=applyFormValues(f,draft.values);
-  modalGuard={formId:f.id,draftKey:draftKeyFor(f),initial:JSON.stringify(formValues(f))};
-  if(restored&&typeof toast==='function')toast('Draft restored — your typed details are back. Save to keep them.');
+  modalGuard={formId:f.getAttribute('id')||f.id,draftKey:draftKeyFor(f),initial:JSON.stringify(formValues(f))};
+  if(restored&&typeof toast==='function'){
+    const isNew=/:new$/.test(modalGuard.draftKey||'');
+    let hasPhoto=false;
+    try{hasPhoto=!!(modalGuard.draftKey&&localStorage.getItem(modalGuard.draftKey+':photo'));}catch(e){}
+    if(isNew&&!hasPhoto&&['pForm','cForm','gForm','bForm'].includes(modalGuard.formId))
+      toast('Draft wapas aaya, lekin photo nahi lagi hai — photo chuno, warna shop par cartoon placeholder dikhega.',false,null,{cls:'warn'});
+    else if(hasPhoto)
+      toast('Draft restored — typed details aur photo dono wapas aa gaye. Save to keep them.');
+    else
+      toast('Draft restored — your typed details are back. Save to keep them.');
+  }
   const onEdit=()=>{ saveDraft(f); };
   f.addEventListener('input',onEdit); f.addEventListener('change',onEdit);
 }
@@ -415,13 +564,22 @@ function requestCloseLayer(force){
   }
   return true;
 }
+/* confirmBox me mana karne (Nahi button / X / bahar tap / Escape) par
+   chalne wala kaam. Haan dabane par ye saaf ho jata hai, isliye sirf
+   mana wala raasta hi ise chalata hai. */
+let CONFIRM_ON_NO=null;
 function closeLayer(force){
   if(!requestCloseLayer(force))return false;
   $('#layer').innerHTML=''; layerStack=[]; modalGuard=null; document.body.style.overflow='';
+  document.body.classList.remove('layer-open');
+  if(CONFIRM_ON_NO){const onNo=CONFIRM_ON_NO; CONFIRM_ON_NO=null; onNo();}
   return true;
 }
 function openModal(title,bodyHTML,footHTML){
+  CONFIRM_ON_NO=null; /* purana confirm bina jawab ke badal gaya */
+  clearAllToasts(); /* naya modal = purana toast header se saaf */
   document.body.style.overflow='hidden';
+  document.body.classList.add('layer-open'); /* chat bubble modal ke upar na aaye */
   $('#layer').innerHTML=`<div class="ov" data-close="1"><div class="modal" role="dialog" aria-modal="true">
     <div class="modal-h"><h3>${esc(title)}</h3><button class="icon-btn" data-close="1" aria-label="Close">${ic('x',20)}</button></div>
     <div class="modal-b">${bodyHTML}</div>${footHTML?`<div class="modal-f">${footHTML}</div>`:''}</div></div>`;
@@ -450,6 +608,78 @@ function matchStorePlant(name,products,excludeId){
       (pwMeaningful.length>=1&&pw.every(w=>typed.includes(w)));
   });
   return cands.length===1?cands[0]:null; // ambiguous -> no guess
+}
+
+/* Built-in plant knowledge for common nursery plants, so auto-fill works
+   even when Wikipedia/internet is unreachable. General care guidance only —
+   price/stock/pot/height are NEVER filled from here, and every field stays
+   editable. Unknown plants still return 'none' (no invented information). */
+const PLANT_KB=[
+ {keys:['tradescantia','wandering jew','purple heart','turtle vine','nanouk','fluminensis'],
+  sub:'Trailing Foliage Plant',
+  desc:'Tradescantia is a fast-growing trailing plant with colourful striped leaves. It looks lovely spilling from a hanging pot or shelf edge, roots easily from cuttings, and colours up best in bright light.',
+  light:'Bright indirect light (morning sun is fine)',water:'Water when the top soil feels dry — keep lightly moist, never soggy',pet:'Keep away from pets'},
+ {keys:['string of pearls','senecio rowleyanus'],
+  sub:'Trailing Succulent',
+  desc:'String of Pearls is a trailing succulent with bead-like round leaves on long stems. Perfect for hanging pots and high shelves where the strands can cascade down.',
+  light:'Bright light with some morning sun',water:'Water sparingly, only when soil is fully dry',pet:'Keep away from pets'},
+ {keys:['echeveria','lakshmi kamal'],
+  sub:'Rosette Succulent',
+  desc:'Echeveria (Lakshmi Kamal) forms a neat rosette of thick, fleshy leaves. A slow-growing, low-maintenance succulent for sunny desks and balconies.',
+  light:'Bright direct sun (4–6 hours)',water:'Water only when soil is fully dry; avoid wetting the rosette',pet:'Pet friendly'},
+ {keys:["burro's tail",'burros tail','sedum morganianum','donkey tail'],
+  sub:'Trailing Succulent',
+  desc:"Burro's Tail is a trailing succulent with plump blue-green leaves packed along hanging stems. Handle gently — leaves drop easily but root again in soil.",
+  light:'Bright light, some direct sun',water:'Water sparingly when soil is fully dry',pet:'Pet friendly'},
+ {keys:['haworthia'],
+  sub:'Mini Succulent',
+  desc:'Haworthia is a compact rosette succulent with striped, pointed leaves. One of the easiest desk plants — slow growing and very forgiving.',
+  light:'Bright indirect light',water:'Water every 2–3 weeks, when soil is dry',pet:'Pet friendly'},
+ {keys:['baby sunrose','baby sun rose','aptenia'],
+  sub:'Trailing Flowering Plant',
+  desc:'Baby Sunrose is a trailing plant with glossy heart-shaped leaves and small pink-red flowers in sun. Great for hanging baskets and balcony edges.',
+  light:'Full sun to bright light',water:'Water when top soil is dry',pet:'Pet friendly'},
+ {keys:['copper coin','pilea','chinese money'],
+  sub:'Coin-Leaf Plant',
+  desc:'Copper Coin (Pilea) has round coin-shaped leaves on slender stems and sends out baby plants from the base. A cheerful, easy indoor plant.',
+  light:'Bright indirect light',water:'Water when top soil is dry',pet:'Pet friendly'},
+ {keys:['snake plant','sansevieria'],
+  sub:'Low Maintenance',
+  desc:'Snake Plant (Sansevieria) is one of the toughest indoor plants — upright sword-like leaves, happy in low light, and needs water only once in a while.',
+  light:'Low to bright indirect light',water:'Every 12–15 days, when soil is dry',pet:'Keep away from pets'},
+ {keys:['money plant','pothos','epipremnum'],
+  sub:'Air Purifying',
+  desc:'Money Plant (Pothos) has glossy heart-shaped leaves and trails beautifully from shelves. Grows in soil or even a bottle of water.',
+  light:'Indirect sunlight',water:'Twice a week, when top soil is dry',pet:'Mildly toxic if chewed'},
+ {keys:['peace lily','spathiphyllum'],
+  sub:'Beautiful Blooms',
+  desc:'Peace Lily has deep green leaves with elegant white flowers. It droops when thirsty, so it tells you exactly when it wants water.',
+  light:'Shade to indirect light',water:'Twice a week, keep soil lightly moist',pet:'Keep away from pets'},
+ {keys:['aloe vera','aloe'],
+  sub:'Natural Healer',
+  desc:'Aloe Vera stores soothing gel in its thick leaves. Loves sun and hates overwatering — a balcony essential.',
+  light:'Bright direct sun',water:'Every 15 days, when soil is dry',pet:'Pet safe in small doses'},
+ {keys:['zz plant','zamioculcas'],
+  sub:'Modern & Stylish',
+  desc:'ZZ Plant has waxy, architectural leaves and survives dark corners and forgotten watering. Very low maintenance.',
+  light:'Low light fine',water:'Every 15–20 days',pet:'Keep away from pets'},
+ {keys:['jade plant','crassula'],
+  sub:'Good Luck Charm',
+  desc:'Jade Plant has thick coin-shaped leaves and is said to bring prosperity. Thrives on sunlight and a little neglect.',
+  light:'Bright light',water:'Every 10 days, when soil is dry',pet:'Keep away from pets'},
+ {keys:['areca palm','areca'],
+  sub:'Air Purifying',
+  desc:'Areca Palm has feathery fronds that fill a corner and make dry air feel comfortable. A classic indoor palm.',
+  light:'Bright indirect light',water:'Twice a week, keep lightly moist',pet:'Pet friendly'},
+ {keys:['hibiscus'],
+  sub:'Bright Blooms',
+  desc:'Hibiscus gives big tropical flowers through the warm months. Give it sun and regular feeding and it keeps blooming.',
+  light:'Full sun',water:'Daily in summer, when top soil is dry',pet:'Pet friendly'},
+];
+function plantKbMatch(name){
+  const n=' '+normPlantName(name)+' ';
+  if(n.trim().length<3)return null;
+  return PLANT_KB.find(k=>k.keys.some(key=>n.includes(' '+normPlantName(key)+' ')||n.trim()===normPlantName(key)))||null;
 }
 function planPlantAutoFill(name,products,wiki,excludeId){
   const fields={},missing=[];
@@ -482,47 +712,144 @@ function planPlantAutoFill(name,products,wiki,excludeId){
     ['light','water','pet','potSize','plantHeight'].forEach(k=>{if(!fields[k])missing.push(k);});
     return {source:'wikipedia',matched:wiki.title||name,fields,missing};
   }
+  const kb=plantKbMatch(name);
+  if(kb){
+    fields.desc=kb.desc; fields.sub=kb.sub;
+    fields.light=kb.light+' (general guidance — please verify)';
+    fields.water=kb.water+' (general guidance — please verify)';
+    fields.pet=kb.pet;
+    return {source:'kb',matched:name,fields,missing:['potSize','plantHeight']};
+  }
   return {source:'none',matched:'',fields,missing:['desc','light','water','pet','potSize','plantHeight']};
 }
 function openDrawer(title,bodyHTML,footHTML,side){
   modalGuard=null;
+  CONFIRM_ON_NO=null;
+  clearAllToasts(); /* drawer bhi naya layer hai — purana toast saaf */
   document.body.style.overflow='hidden';
+  document.body.classList.add('layer-open'); /* chat bubble drawer ke button na dhake */
   $('#layer').innerHTML=`<div class="ov" data-close="1"></div><aside class="drawer${side==='left'?' left':''}">
     <div class="drawer-h"><h3>${esc(title)}</h3><button class="icon-btn" data-close="1" aria-label="Close">${ic('x',20)}</button></div>
     <div class="drawer-b">${bodyHTML}</div>${footHTML?`<div class="drawer-f">${footHTML}</div>`:''}</aside>`;
   if(typeof upgradeInternalLinks==='function')upgradeInternalLinks($('#layer'));
 }
-function confirmBox(msg,onYes){
-  openModal('Please confirm',`<p style="margin:0;font-size:14.5px">${esc(msg)}</p>`,
-    `<button class="btn btn-line btn-sq" data-close="1">Keep it</button><button class="btn btn-primary btn-sq" id="cfmYes">Yes, continue</button>`);
-  $('#cfmYes').onclick=()=>{closeLayer();onYes();};
+function confirmBox(msg,onYes,opt){
+  opt=opt||{};
+  openModal(opt.title||'Please confirm',`<p style="margin:0;font-size:14.5px;line-height:1.55">${esc(msg)}</p>`,
+    `<button class="btn btn-line btn-sq" data-close="1">${esc(opt.noLabel||'Keep it')}</button><button class="btn btn-primary btn-sq" id="cfmYes">${esc(opt.yesLabel||'Yes, continue')}</button>`);
+  CONFIRM_ON_NO=typeof opt.onNo==='function'?opt.onNo:null;
+  $('#cfmYes').onclick=()=>{CONFIRM_ON_NO=null;closeLayer();onYes();};
 }
 const prod=id=>DB.products.find(p=>p.id===id);
 const cat=id=>DB.categories.find(c=>c.id===id);
 const cartCount=()=>DB.cart.reduce((s,i)=>s+i.qty,0);
 const cartSubtotal=()=>DB.cart.reduce((s,i)=>{const p=prod(i.id);return s+(p?p.price*i.qty:0);},0);
+const ADD_GUARD={};
+/* Round 12 — band (inactive) ya hata hua product basket me purana pada
+   ho to chup-chaap nahi, saaf chetaavni sandesh ke saath hate. Naam
+   nahi bolte (band cheez public ko na dikhe), ginti bolte hain. */
+let CART_PRUNE_NOTED='';
+function pruneUnavailableCart(notify){
+  if(!DB||!Array.isArray(DB.cart)||!DB.cart.length)return 0;
+  const removed=DB.cart.filter(l=>{const p=prod(l.id);return !p||p.active===false;});
+  if(!removed.length)return 0;
+  DB.cart=DB.cart.filter(l=>{const p=prod(l.id);return p&&p.active!==false;});
+  try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){}
+  const sig=removed.map(l=>l.id).sort().join(',');
+  if(notify!==false&&CART_PRUNE_NOTED!==sig){CART_PRUNE_NOTED=sig;
+    toast('Basket se '+(removed.length===1?'ek plant':removed.length+' plant')+' hat gaya hai kyunki wo ab uplabdh nahi hai — baki basket waisa hi hai.',false,null,{cls:'warn'});}
+  return removed.length;
+}
+/* Public browser me band cheez ka data hi na rahe (admin sign-out /
+   purana local data). Admin login par poora store server se aata hai. */
+function stripInactivePublic(){
+  if(!DB)return;
+  ['products','categories','banners','blogs','pages'].forEach(k=>{
+    if(Array.isArray(DB[k]))DB[k]=DB[k].filter(x=>x&&x.active!==false);});
+  if(Array.isArray(DB.wish))DB.wish=DB.wish.filter(id=>{const p=prod(id);return p&&p.active!==false;});
+}
 function addToCart(id,qty){
-  if(typeof clearCheckoutCoupon==='function')clearCheckoutCoupon(false);
-  const p=prod(id); if(!p)return;
-  if(p.stock<1){toast('Out of stock right now',true);return;}
+  /* Double-tap / lagatar tap-tap on Add must not silently raise qty:
+     har roka gaya tap guard ko apne samay se aage badhata hai, isliye
+     jab tak tap-tap chalta rahe qty wahi rehta hai. Tap rukne ke
+     900ms baad wala asal dusra add qty badha sakta hai.
+     Reorder passes an explicit qty and is never blocked. */
+  if(!qty){
+    const now=Date.now();
+    if(ADD_GUARD[id]&&now-ADD_GUARD[id]<900){
+      ADD_GUARD[id]=now; /* roka tap guard badhaye — tap-tap qty na badhaye */
+      const p0=prod(id),l0=DB.cart.find(i=>i.id===id);
+      toast((p0?p0.name:'Item')+' basket me hai (qty '+(l0?l0.qty:1)+') — ruk kar dabao, ek aur judega',false,null,{replace:true});
+      return;
+    }
+    ADD_GUARD[id]=now;
+  }
+  const p=prod(id); if(!p||p.active===false){toast('Ye plant ab uplabdh nahi hai',false,null,{cls:'warn'});return;}
+  if(p.stock<1){toast('Ye plant abhi stock me nahi hai',true);return;}
   const line=DB.cart.find(i=>i.id===id);
   if(line)line.qty=Math.min(line.qty+(qty||1),p.stock); else DB.cart.push({id,qty:Math.min(qty||1,p.stock)});
-  save(); paint(); toast(p.name+' added to basket');
+  const nowLine=DB.cart.find(i=>i.id===id);
+  save(); paint();
+  if(typeof recheckCouponAfterCartChange==='function')recheckCouponAfterCartChange();
+  /* Ek samay par ek hi basket toast — naya purane ko badle, do
+     chipke toast header na dhakein. */
+  toast(p.name+' added to basket (qty '+(nowLine?nowLine.qty:1)+')',false,null,{replace:true});
   gaEvent('add_to_cart',{currency:'INR',value:p.price*(qty||1),items:[{item_id:p.id,item_name:p.name,price:p.price,quantity:qty||1}]});
   metaEvent('AddToCart',{content_ids:[p.id],content_type:'product',content_name:p.name,currency:'INR',value:p.price*(qty||1)});
 }
 function setQty(id,q){
-  if(typeof clearCheckoutCoupon==='function')clearCheckoutCoupon(false);
   const line=DB.cart.find(i=>i.id===id); if(!line)return;
-  const p=prod(id); line.qty=Math.max(0,Math.min(q,p?p.stock:99));
-  if(line.qty===0)DB.cart=DB.cart.filter(i=>i.id!==id);
+  const p=prod(id), prevQty=line.qty, idx=DB.cart.indexOf(line);
+  line.qty=Math.max(0,Math.min(q,p?p.stock:99));
+  if(line.qty===0){
+    DB.cart=DB.cart.filter(i=>i.id!==id);
+    save(); paint();
+    if(typeof recheckCouponAfterCartChange==='function')recheckCouponAfterCartChange();
+    toast((p?p.name:'Item')+' removed from basket',false,{label:'Undo',fn:()=>{
+      if(!DB.cart.some(i=>i.id===id))DB.cart.splice(Math.min(idx,DB.cart.length),0,{id,qty:prevQty});
+      save(); paint(); if(document.querySelector('.drawer')&&typeof openCart==='function')openCart();
+      toast((p?p.name:'Item')+' is back in your basket');
+    }});
+    return;
+  }
   save(); paint();
+  if(typeof recheckCouponAfterCartChange==='function')recheckCouponAfterCartChange();
+}
+/* Round 14 — wishlist remove/undo ke baad bache item screen par dikhein.
+   Neeche scroll karke remove karne par page chhota ho jata tha aur
+   screen footer par gir jati thi. Sirf tab scroll adjust karo jab
+   koi bacha card screen par dikh hi na raha ho — 6-item wala sahi
+   haal (card dikh raha hai) bilkul na hile. */
+function ensureWishCardVisible(){
+  if(!(location.pathname.startsWith('/wishlist')||location.hash.startsWith('#/wishlist')))return;
+  const cards=[...document.querySelectorAll('.card')];
+  if(!cards.length)return;
+  const anyVisible=cards.some(e=>{const r=e.getBoundingClientRect();
+    return r.bottom>140&&r.top<innerHeight-40;});
+  if(anyVisible)return;
+  const h=document.querySelector('.sec-head');
+  const target=h||cards[0];
+  const y=target.getBoundingClientRect().top+window.scrollY-128;
+  window.scrollTo({top:Math.max(0,y),behavior:'instant'});
 }
 function toggleWish(id){
-  if(DB.wish.includes(id)){DB.wish=DB.wish.filter(w=>w!==id);toast('Removed from wishlist');}
+  const p=prod(id);
+  if((!p||p.active===false)&&!DB.wish.includes(id)){toast('Ye plant ab uplabdh nahi hai',false,null,{cls:'warn'});return;}
+  if(DB.wish.includes(id)){
+    const wishIdx=DB.wish.indexOf(id);
+    DB.wish=DB.wish.filter(w=>w!==id);
+    toast((p?p.name:'Item')+' removed from wishlist',false,{label:'Undo',fn:()=>{
+      /* Undo par wahi jagah wapas — pehla item dusre number par nahi */
+      if(!DB.wish.includes(id))DB.wish.splice(Math.min(wishIdx,DB.wish.length),0,id);
+      if(DB.session&&DB.session.id&&!DB.wishMergePending){DB.wishOwner=DB.session.id;DB.wishDirty=true;}
+      save(); paint(); if(typeof WISH!=='undefined')WISH.push();
+      requestAnimationFrame(ensureWishCardVisible);
+    }});
+  }
   else{
     if(DB.wish.length>=200){toast('Your wishlist is full (200 items)',true);return;}
-    DB.wish.push(id);toast('Saved to wishlist');
+    DB.wish.push(id);
+    toast(DB.session?'Saved to wishlist':'Saved on this phone — sign in to see your wishlist on other phones too');
   }
   /* Signed in: the account list on the server is updated right away (see
      WISH in supabase-auth.js). Offline/server down: wishDirty stays set and
@@ -530,6 +857,7 @@ function toggleWish(id){
   if(DB.session&&DB.session.id&&!DB.wishMergePending){DB.wishOwner=DB.session.id;DB.wishDirty=true;}
   save(); paint();
   if(typeof WISH!=='undefined')WISH.push();
+  requestAnimationFrame(ensureWishCardVisible);
 }
 function stars(r){ const full=Math.round(r); let s=''; for(let i=0;i<5;i++)s+=`<i>${i<full?'★':'☆'}</i>`; return s; }
 function discount(p){ return p.mrp>p.price?Math.round((1-p.price/p.mrp)*100):0; }

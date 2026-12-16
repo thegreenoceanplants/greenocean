@@ -9,49 +9,46 @@
   <style>
     *{box-sizing:border-box}
     html,body{margin:0;width:100%;min-height:100%;background:#f6fbf7}
-    body{min-height:100vh;overflow:hidden;font-family:Arial,Helvetica,sans-serif}
-    .screen{
-      display:block;
-      width:100vw;
-      height:100vh;
-      position:relative;
-      overflow:hidden;
-      background:#f6fbf7;
-      cursor:pointer;
-    }
-    .screen img{
-      position:absolute;
-      inset:0;
-      width:100%;
-      height:100%;
-      object-fit:cover;
-      object-position:center center;
-      display:block;
-      user-select:none;
-      -webkit-user-drag:none;
-    }
-    .sr-only{
-      position:absolute!important;
-      width:1px!important;
-      height:1px!important;
-      padding:0!important;
-      margin:-1px!important;
-      overflow:hidden!important;
-      clip:rect(0,0,0,0)!important;
-      white-space:nowrap!important;
-      border:0!important;
-    }
-    @media (max-aspect-ratio: 1/1){
-      body{overflow:auto}
-      .screen{height:auto;min-height:100vh;cursor:pointer}
-      .screen img{position:relative;width:100%;height:auto;min-height:100vh;object-fit:cover;object-position:center center}
-    }
+    body{min-height:100dvh;font-family:Arial,Helvetica,sans-serif;display:flex;flex-direction:column;
+      padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px))}
+    /* Santulit page: upar logo, beech me panel (tasveer + sandesh), neeche
+       saaf button. Pehle tasveer akele beech me chhoti thi aur upar-neeche
+       bahut khali jagah thi. Tasveer poori dikhe, kata kuch nahi —
+       object-fit:contain hi rahega, kinare katne wala cover nahi. */
+    .brand{text-align:center;padding:4px 0 14px}
+    .brand img{height:44px;width:auto;display:inline-block}
+    .art{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+      min-height:0;padding:24px 12px;border-radius:24px;border:1px solid #dce8df;
+      background:linear-gradient(180deg,#eef6f0 0%,#ffffff 55%,#eef6f0 100%)}
+    .art img{width:min(100%,1100px);max-height:52dvh;height:auto;object-fit:contain;display:block}
+    .art p{margin:0;max-width:34ch;text-align:center;color:#42564B;font-size:15px;line-height:1.6}
+    .cta{padding:18px 0 2px;text-align:center}
+    .cta>a{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:52px;
+      width:min(100%,340px);padding:14px 30px;border-radius:999px;background:#0F4632;color:#fff;font-weight:700;
+      font-size:16px;text-decoration:none;box-shadow:0 8px 22px rgba(15,70,50,.25)}
+    .cta>a:active{transform:translateY(1px)}
+    .quick{padding-top:10px;text-align:center;font-size:14px;color:#5E6D64}
+    /* Round 19 — dono quick link kam se kam 44px unche tap-jagah
+       (pehle 36px the: Shop plants 92x36, Track your order 122x36) */
+    .quick a{color:#15563D;font-weight:700;text-decoration:none;padding:10px 10px;
+      display:inline-flex;align-items:center;justify-content:center;
+      min-height:44px;min-width:44px}
+    .sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;
+      margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;
+      white-space:nowrap!important;border:0!important}
   </style>
 </head>
 <body>
-  <a class="screen" href="/" aria-label="Go to Green Ocean homepage">
+  <div class="brand"><img src="/assets/img/logo.png" alt="Green Ocean"></div>
+  <div class="art">
+    <h1 style="margin:0;font-family:Georgia,serif;font-size:27px;font-weight:600;color:#0F4632;text-align:center">Oops! Raasta bhatak gaye?</h1>
     <img src="/assets/img/404-page.png" alt="Green Ocean 404 Page Not Found">
-    <span class="sr-only">404 Page Not Found. Return to the Green Ocean homepage.</span>
-  </a>
+    <p>Ye page nahi mila — shayad link purana hai. Ghar se phir shuru karo, plants wahi milenge.</p>
+  </div>
+  <div class="cta">
+    <a href="/">← Back to home</a>
+    <div class="quick"><a href="/shop">Shop plants</a> · <a href="/track">Track your order</a></div>
+  </div>
+  <span class="sr-only">404 Page Not Found. Return to the Green Ocean homepage.</span>
 </body>
 </html>

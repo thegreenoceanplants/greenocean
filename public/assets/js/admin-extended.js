@@ -77,10 +77,10 @@ function pageForm(id){
   const p=id==='new'?{id:'',title:'',slug:'',body:'',active:true,seoTitle:'',seoDesc:'',meta:null}:DB.pages.find(x=>x.id===id); if(!p)return;
   const special=!!SPECIAL_PAGE_DEFAULTS[p.slug],m=special?specialPageMeta(p):null;
   openModal(id==='new'?'Add page':'Edit page',`<form id="pgForm" novalidate>
-    <div class="field"><label>Title</label><input class="inp" name="title" data-v="text" data-label="Title" value="${esc(p.title)}"></div>
+    <div class="field"><label>Title <span class="req" aria-hidden="true">*</span></label><input class="inp" name="title" data-v="text" data-label="Title" value="${esc(p.title)}"></div>
     <div class="field"><label>Address</label><input class="inp" name="slug" data-v="slug" data-label="Address" value="${esc(p.slug)}" placeholder="about" ${special?'readonly':''}>${special?'<small class="hint">Built-in designed page address is locked so existing links do not break.</small>':''}</div>
-    <div class="field"><label>Content</label><textarea class="inp" name="body" data-v="msg" data-label="Content" style="min-height:150px">${esc(p.body||'')}</textarea>${special?'<small class="hint">This remains part of the designed page and is not discarded.</small>':''}</div>
-    <div class="row2">${spField('SEO title (optional)','seoTitle',p.seoTitle||'')}${spField('SEO description (optional)','seoDesc',p.seoDesc||'')}</div>
+    <div class="field"><label>Content <span class="req" aria-hidden="true">*</span></label><textarea class="inp" name="body" data-v="msg" data-label="Content" style="min-height:150px">${esc(p.body||'')}</textarea>${special?'<small class="hint">This remains part of the designed page and is not discarded.</small>':''}</div>
+    <div class="row2">${spField('Google par dikhne wala title (optional)','seoTitle',p.seoTitle||'')}${spField('Google par dikhne wali jaankari (optional)','seoDesc',p.seoDesc||'')}</div>
     ${specialPageFields(p.slug,m)}
     <label style="display:flex;gap:8px;align-items:center;font-size:13.5px"><input type="checkbox" name="active" ${p.active?'checked':''}> Live on website</label>
     <input type="hidden" name="id" value="${esc(p.id)}"></form>`,
@@ -100,28 +100,28 @@ function pageForm(id){
 /* Storefront overrides use the exact existing class names/layout, only content source changes. */
 function viewStoryPage(p){
   setGreenOceanPageSEO('story'); ensureGreenOceanSchema(); const m=specialPageMeta(p),paras=(p.body||'').split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean),cats=DB.categories.filter(c=>c&&c.name&&c.active!==false).slice(0,3),catImgs=['cat_indoor','cat_flowering','cat_planters'];
-  return header('story')+`<main class="story-premium"><div class="story-shell"><section class="story-hero-v2"><div class="story-hero-copy"><span class="story-kicker">${ic('leaf',13)} ${esc(m.kicker)}</span><h1>${esc(m.title)}</h1><p>${esc(m.sub)}</p><div class="story-hero-actions"><a class="btn btn-primary" href="${esc(m.primaryLink)}">${esc(m.primaryText)} ${ic('arrow',13)}</a><a class="btn btn-line" href="${esc(m.secondaryLink)}">${esc(m.secondaryText)}</a></div><div class="story-hero-facts">${m.facts.map(x=>`<span>${ic(x[0]||'leaf',13)} ${esc(x[1])}</span>`).join('')}</div></div><div class="story-hero-media"><img src="${src('img:hero')}" alt="Green Ocean nursery plants in Dhanbad"><div class="story-hero-note"><span class="ico">${ic('leaf',19)}</span><span><b>${esc(m.noteTitle)}</b><small>${esc(m.noteText)}</small></span></div></div></section>
+  return header('story')+`<main class="story-premium"><div class="story-shell">${backBar('Back to home','#/')}<section class="story-hero-v2"><div class="story-hero-copy"><span class="story-kicker">${ic('leaf',13)} ${esc(m.kicker)}</span><h1>${esc(m.title)}</h1><p>${esc(m.sub)}</p><div class="story-hero-actions"><a class="btn btn-primary" href="${esc(safeLink(m.primaryLink))}">${esc(m.primaryText)} ${ic('arrow',13)}</a><a class="btn btn-line" href="${esc(safeLink(m.secondaryLink))}">${esc(m.secondaryText)}</a></div><div class="story-hero-facts">${m.facts.map(x=>`<span>${ic(x[0]||'leaf',13)} ${esc(x[1])}</span>`).join('')}</div></div><div class="story-hero-media"><img src="${src('img:hero')}" alt="Green Ocean nursery plants in Dhanbad"><div class="story-hero-note"><span class="ico">${ic('leaf',19)}</span><span><b>${esc(m.noteTitle)}</b><small>${esc(m.noteText)}</small></span></div></div></section>
   <section class="story-trust-v2" aria-label="Green Ocean highlights">${m.trust.map(x=>`<div class="story-trust-item"><span class="ti">${ic(x[0]||'leaf',17)}</span><span><b>${esc(x[1])}</b><small>${esc(x[2]||'')}</small></span></div>`).join('')}</section>
   <section class="story-intro-v2"><article class="story-content-card"><div class="story-section-label">${esc(m.introLabel)}</div><h2>${esc(m.introTitle)}</h2><p>${esc(paras[0]||'Green Ocean began with a simple idea: make healthy plants easier to discover and buy with confidence.')}</p>${paras[1]?`<p>${esc(paras[1])}</p>`:''}<p>${esc(m.introExtra)}</p></article><div class="story-image-stack" aria-label="Green Ocean plant collection"><div class="story-image-tile big"><img src="${src('img:hero')}" alt="Healthy indoor plants from Green Ocean"><span>Healthy greens for homes, workspaces and gifting.</span></div><div class="story-image-tile"><img src="${src('img:content1')}" alt="Green Ocean plants and gardening"><span>Plant shopping with useful care context.</span></div><div class="story-image-tile"><img src="${src('img:content4')}" alt="Plant care and nursery experience"><span>Support that continues after delivery.</span></div></div></section>
   <div class="story-section-head"><div><div class="story-section-label">${esc(m.journeyLabel)}</div><h2>${esc(m.journeyTitle)}</h2><p>${esc(m.journeySub)}</p></div></div><section class="story-steps-v2">${m.steps.map((x,i)=>`<article class="story-step-v2" data-step="${String(i+1).padStart(2,'0')}"><span class="si">${ic(x[0]||'leaf',17)}</span><b>${esc(x[1])}</b><p>${esc(x[2]||'')}</p></article>`).join('')}</section>
   <div class="story-section-head"><div><div class="story-section-label">${esc(m.valuesLabel)}</div><h2>${esc(m.valuesTitle)}</h2></div></div><section class="story-values-v2">${m.values.map(x=>`<article class="story-value-v2"><span class="vi">${ic(x[0]||'leaf',18)}</span><b>${esc(x[1])}</b><p>${esc(x[2]||'')}</p></article>`).join('')}</section>
   <div class="story-section-head"><div><div class="story-section-label">${esc(m.exploreLabel)}</div><h2>${esc(m.exploreTitle)}</h2><p>${esc(m.exploreSub)}</p></div><a href="#/shop">${esc(m.exploreLinkText)}</a></div><section class="story-categories-v2">${cats.map((c,i)=>`<a class="story-category-v2" href="#/shop?cat=${encodeURIComponent(c.id)}"><img src="${src('img:'+catImgs[i])}" alt="${esc(c.name)} from Green Ocean" data-fb="${esc(artURI(c.art||'bush').replace(/'/g,'%27'))}"><span><b>${esc(c.name)}</b><small>${esc(c.desc||'Explore this Green Ocean collection')}</small></span></a>`).join('')}</section>
-  <section class="story-founder-note"><blockquote>“${esc(m.quote)}”<small>${esc(m.quoteBy)}</small></blockquote><span class="story-founder-mark">${ic('leaf',30)}</span></section><section class="story-bottom-v2"><div><h3>${esc(m.bottomTitle)}</h3><p>${esc(m.bottomSub)}</p></div><div class="story-bottom-actions"><a class="btn btn-primary" href="${esc(m.bottomPrimaryLink)}">${esc(m.bottomPrimaryText)}</a><a class="btn btn-line" href="${esc(m.bottomSecondaryLink)}">${esc(m.bottomSecondaryText)}</a></div></section></div></main>`+footer();
+  <section class="story-founder-note"><blockquote>“${esc(m.quote)}”<small>${esc(m.quoteBy)}</small></blockquote><span class="story-founder-mark">${ic('leaf',30)}</span></section><section class="story-bottom-v2"><div><h3>${esc(m.bottomTitle)}</h3><p>${esc(m.bottomSub)}</p></div><div class="story-bottom-actions"><a class="btn btn-primary" href="${esc(safeLink(m.bottomPrimaryLink))}">${esc(m.bottomPrimaryText)}</a><a class="btn btn-line" href="${esc(safeLink(m.bottomSecondaryLink))}">${esc(m.bottomSecondaryText)}</a></div></section></div></main>`+footer();
 }
 function viewReturnsPage(p){
   setGreenOceanPageSEO('returns');ensureGreenOceanSchema();const m=specialPageMeta(p),guarantee=(p.body||'If a plant or eligible product reaches you damaged or unhealthy, contact support within 7 days of delivery.').trim();
-  return header('returns')+`<main class="brand-page"><div class="brand-wrap"><section class="brand-hero returns"><div class="brand-hero-inner"><span class="brand-kicker">${ic('shield',14)} ${esc(m.kicker)}</span><h1>${esc(m.title)}</h1><p>${esc(m.sub)}</p><div class="brand-badges">${m.badges.map(x=>`<span>${ic(x[0]||'shield',14)} ${esc(x[1])}</span>`).join('')}</div></div></section><div class="brand-grid"><div class="brand-main">
+  return header('returns')+`<main class="brand-page"><div class="brand-wrap">${backBar('Back to home','#/')}<section class="brand-hero returns"><div class="brand-hero-inner"><span class="brand-kicker">${ic('shield',14)} ${esc(m.kicker)}</span><h1>${esc(m.title)}</h1><p>${esc(m.sub)}</p><div class="brand-badges">${m.badges.map(x=>`<span>${ic(x[0]||'shield',14)} ${esc(x[1])}</span>`).join('')}</div></div></section><div class="brand-grid"><div class="brand-main">
   <section class="brand-card"><div class="brand-icon-title"><span class="bi">${ic('shield',19)}</span><div><h2>${esc(m.guaranteeTitle)}</h2></div></div><p>${esc(guarantee)}</p></section>
   <section class="brand-card"><h2>${esc(m.processTitle)}</h2>${m.steps.map(x=>`<div class="return-rule"><span class="ri">${ic(x[0]||'doc',18)}</span><div><b>${esc(x[1])}</b><p>${esc(x[2]||'')}</p></div></div>`).join('')}</section>
   <div class="brand-features">${m.features.map(x=>`<article class="brand-feature"><span class="bi">${ic(x[0]||'leaf',18)}</span><b>${esc(x[1])}</b><p>${esc(x[2]||'')}</p></article>`).join('')}</div>
-  <section class="brand-card"><div class="brand-icon-title"><span class="bi">${ic('mail',19)}</span><div><h2>${esc(m.beforeTitle)}</h2></div></div><p>${esc(m.beforeText)}</p><p>${esc(m.beforeNote)}</p></section><div class="brand-cta"><div><h3>${esc(m.ctaTitle)}</h3><p>${esc(m.ctaSub)}</p></div><a class="btn btn-primary btn-sq" href="${esc(m.ctaLink)}">${ic('mail',15)} ${esc(m.ctaText)}</a></div></div><aside class="brand-side">${brandSideNav('returns')}<div class="brand-side-card"><h3>Related policies</h3><a class="brand-side-link" href="#/page/shipping"><span class="bi">${ic('truck',15)}</span><span>Shipping Policy</span><span class="arr">›</span></a><a class="brand-side-link" href="#/page/terms"><span class="bi">${ic('doc',15)}</span><span>Terms & Conditions</span><span class="arr">›</span></a><a class="brand-side-link" href="#/page/faq"><span class="bi">${ic('doc',15)}</span><span>FAQ</span><span class="arr">›</span></a></div>${seoDiscoveryCard()}</aside></div></div></main>`+footer();
+  <section class="brand-card"><div class="brand-icon-title"><span class="bi">${ic('mail',19)}</span><div><h2>${esc(m.beforeTitle)}</h2></div></div><p>${esc(m.beforeText)}</p><p>${esc(m.beforeNote)}</p></section><div class="brand-cta"><div><h3>${esc(m.ctaTitle)}</h3><p>${esc(m.ctaSub)}</p></div><a class="btn btn-primary btn-sq" href="${esc(safeLink(m.ctaLink))}">${ic('mail',15)} ${esc(m.ctaText)}</a></div></div><aside class="brand-side">${brandSideNav('returns')}<div class="brand-side-card"><h3>Related policies</h3><a class="brand-side-link" href="#/page/shipping"><span class="bi">${ic('truck',15)}</span><span>Shipping Policy</span><span class="arr">›</span></a><a class="brand-side-link" href="#/page/terms"><span class="bi">${ic('doc',15)}</span><span>Terms & Conditions</span><span class="arr">›</span></a><a class="brand-side-link" href="#/page/faq"><span class="bi">${ic('doc',15)}</span><span>FAQ</span><span class="arr">›</span></a></div>${seoDiscoveryCard()}</aside></div></div></main>`+footer();
 }
 function viewContactPage(p){
   setGreenOceanPageSEO('contact');ensureGreenOceanSchema();const m=specialPageMeta(p),phone=DB.settings.phone||'+91 97189 85034',email=DB.settings.email||'support@greenocean.co.in',address=DB.settings.address||'Balihari, Dhanbad, Jharkhand 828116';
-  return header('contact')+`<main class="brand-page"><div class="brand-wrap"><section class="brand-hero contact"><div class="brand-hero-inner"><span class="brand-kicker">${ic('mail',14)} ${esc(m.kicker)}</span><h1>${esc(m.title)}</h1><p>${esc(m.sub)}</p><div class="brand-badges"><span>${ic('home',14)} ${esc(m.locationBadge)}</span><span>${ic('phone',14)} ${esc(m.hours)}</span><span>${ic('mail',14)} ${esc(email)}</span></div></div></section><div class="brand-grid"><div class="brand-main">
+  return header('contact')+`<main class="brand-page"><div class="brand-wrap">${backBar('Back to home','#/')}<section class="brand-hero contact"><div class="brand-hero-inner"><span class="brand-kicker">${ic('mail',14)} ${esc(m.kicker)}</span><h1>${esc(m.title)}</h1><p>${esc(m.sub)}</p><div class="brand-badges"><span>${ic('home',14)} ${esc(m.locationBadge)}</span><span>${ic('phone',14)} ${esc(m.hours)}</span><span>${ic('mail',14)} ${esc(email)}</span></div></div></section><div class="brand-grid"><div class="brand-main">
   <div class="contact-cards"><article class="contact-card"><span class="ci">${ic('phone',19)}</span><div><b>${esc(m.callTitle)}</b><a href="tel:${esc(phone.replace(/[^0-9+]/g,''))}">${esc(phone)}</a><p>${esc(m.callNote)}</p></div></article><article class="contact-card"><span class="ci">${ic('mail',19)}</span><div><b>${esc(m.emailTitle)}</b><a href="mailto:${esc(email)}">${esc(email)}</a><p>${esc(m.emailNote)}</p></div></article><article class="contact-card"><span class="ci">${ic('phone',19)}</span><div><b>${esc(m.whatsappTitle)}</b><a href="https://wa.me/${esc(waNumber())}" target="_blank" rel="noopener">${esc(m.whatsappText)}</a><p>${esc(m.whatsappNote)}</p></div></article><article class="contact-card"><span class="ci">${ic('home',19)}</span><div><b>${esc(m.nurseryTitle)}</b><p>${esc(address)}</p><p>${esc(m.nurseryNote)}</p></div></article></div>
-  <section class="brand-card contact-form-card"><div class="contact-form-head"><span class="ci">${ic('mail',19)}</span><div><h2>${esc(m.formTitle)}</h2><p>${esc(m.formSub)}</p></div></div><form data-act="contactForm" novalidate><div class="row2">${authField('Your name','name','text','name','')}${authField('Email','email','email','email','','')}</div>${authField('Mobile number','phone','tel','phone','','')}<div class="field"><label>Message</label><textarea class="inp" name="msg" data-v="msg" data-label="Message" placeholder="${esc(m.formPlaceholder)}"></textarea></div><input type="text" name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true"><div style="display:flex;gap:8px;flex-wrap:wrap">${API.on?`<button class="btn btn-primary btn-sq btn-lg" data-via="api">${ic('mail',15)} Send message</button>`:`<button class="btn btn-primary btn-sq" data-via="wa">${ic('phone',15)} Send on WhatsApp</button><button class="btn btn-line btn-sq" data-via="mail">${ic('mail',15)} Send by email</button>`}</div></form><p class="brand-note">${esc(m.securityNote)}</p></section>
-  <section class="brand-card"><div class="brand-icon-title"><span class="bi">${ic('leaf',19)}</span><div><h2>${esc(m.helpTitle)}</h2></div></div><div class="brand-features">${m.help.map(x=>`<article class="brand-feature"><span class="bi">${ic(x[0]||'leaf',18)}</span><b>${esc(x[1])}</b><p>${esc(x[2]||'')}</p></article>`).join('')}</div></section><div class="brand-cta"><div><h3>${esc(m.ctaTitle)}</h3><p>${esc(m.ctaSub)}</p></div><a class="btn btn-primary btn-sq" href="${esc(m.ctaLink)}">${ic('bag',15)} ${esc(m.ctaText)}</a></div></div><aside class="brand-side">${brandSideNav('contact')}<div class="brand-side-card"><h3>${esc(m.asideTitle)}</h3><p>${esc(m.asideText)}</p><a class="brand-side-link" href="#/orders"><span class="bi">${ic('bag',15)}</span><span>View Your Orders</span><span class="arr">›</span></a><a class="brand-side-link" href="#/page/faq"><span class="bi">${ic('doc',15)}</span><span>Read FAQ</span><span class="arr">›</span></a></div>${seoDiscoveryCard()}</aside></div></div></main>`+footer();
+  <section class="brand-card contact-form-card"><div class="contact-form-head"><span class="ci">${ic('mail',19)}</span><div><h2>${esc(m.formTitle)}</h2><p>${esc(m.formSub)}</p></div></div><form data-act="contactForm" novalidate><div class="row2">${authField('Your name','name','text','name','')}${authField('Email','email','email','email','','')}</div>${authField('Mobile number','phone','tel','phone','','')}<div class="field"><label>Message <span class="req" aria-hidden="true">*</span></label><textarea class="inp" name="msg" data-v="msg" data-label="Message" maxlength="3000" placeholder="${esc(m.formPlaceholder)}"></textarea></div><input type="text" name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true"><div style="display:flex;gap:8px;flex-wrap:wrap">${API.on?`<button class="btn btn-primary btn-sq btn-lg" data-via="api">${ic('mail',15)} Send message</button>`:`<button class="btn btn-primary btn-sq" data-via="wa">${ic('phone',15)} Send on WhatsApp</button><button class="btn btn-line btn-sq" data-via="mail">${ic('mail',15)} Send by email</button>`}</div></form><p class="brand-note">${esc(m.securityNote)}</p></section>
+  <section class="brand-card"><div class="brand-icon-title"><span class="bi">${ic('leaf',19)}</span><div><h2>${esc(m.helpTitle)}</h2></div></div><div class="brand-features">${m.help.map(x=>`<article class="brand-feature"><span class="bi">${ic(x[0]||'leaf',18)}</span><b>${esc(x[1])}</b><p>${esc(x[2]||'')}</p></article>`).join('')}</div></section><div class="brand-cta"><div><h3>${esc(m.ctaTitle)}</h3><p>${esc(m.ctaSub)}</p></div><a class="btn btn-primary btn-sq" href="${esc(safeLink(m.ctaLink))}">${ic('bag',15)} ${esc(m.ctaText)}</a></div></div><aside class="brand-side">${brandSideNav('contact')}<div class="brand-side-card"><h3>${esc(m.asideTitle)}</h3><p>${esc(m.asideText)}</p><a class="brand-side-link" href="#/orders"><span class="bi">${ic('bag',15)}</span><span>View Your Orders</span><span class="arr">›</span></a><a class="brand-side-link" href="#/page/faq"><span class="bi">${ic('doc',15)}</span><span>Read FAQ</span><span class="arr">›</span></a></div>${seoDiscoveryCard()}</aside></div></div></main>`+footer();
 }
 
 
@@ -132,8 +132,9 @@ function viewContactPage(p){
    are never auto-filled. Photo-based recognition is not available; the
    plant name drives this. */
 async function wikiPlantSummary(name){
-  const get=async url=>{const r=await fetch(url,{headers:{'Accept':'application/json'}});
-    if(!r.ok)throw new Error('wiki '+r.status);return r.json();};
+  const get=async url=>{const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),6000);
+    try{const r=await fetch(url,{headers:{'Accept':'application/json'},signal:ctl.signal});
+    if(!r.ok)throw new Error('wiki '+r.status);return await r.json();}finally{clearTimeout(t);}};
   try{
     const d=await get('https://en.wikipedia.org/api/rest_v1/page/summary/'+
       encodeURIComponent(name.replace(/\b\w/g,c=>c.toUpperCase())));
@@ -194,6 +195,8 @@ function wirePlantAutoFill(p){
       const manual=plan.missing.map(k=>LABELS[k]||k);
       note.textContent=(plan.source==='store'
           ?'Store ke "'+plan.matched+'" se bhar diya: '
+          :plan.source==='kb'
+          ?'Plant jaankari se bhar diya (aam dekhbhal — ek baar check kar lena): '
           :'Wikipedia ("'+plan.matched+'") se bhar diya: ')
         +(filled.length?filled.join(', '):'kuch naya nahi')
         +(kept.length?'. Aapki likhi cheez nahi badli: '+kept.join(', '):'')
@@ -221,17 +224,54 @@ function wirePlantAutoFill(p){
    to andaz nahi — manual likhne ko bola jata hai. Manual naam wala raasta
    pehle jaisa chalta rehta hai. */
 let tesseractLoading=null;
+/* OCR library paths — default CDN; window.GO_OCR_PATHS se self-host bhi ho
+   sakta hai (local test isi se asal library chala kar parakhta hai). */
+function ocrPaths(){
+  const d={script:'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js',
+    workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/worker.min.js',
+    corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@5',
+    langPath:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng/4.0.0_best_int'};
+  return Object.assign(d,(typeof window!=='undefined'&&window.GO_OCR_PATHS)||{});
+}
 function loadTesseract(){
   if(window.Tesseract)return Promise.resolve(window.Tesseract);
   if(tesseractLoading)return tesseractLoading;
   tesseractLoading=new Promise((resolve,reject)=>{
     const sc=document.createElement('script');
-    sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    sc.src=ocrPaths().script;
     sc.onload=()=>window.Tesseract?resolve(window.Tesseract):reject(new Error('ocr load'));
     sc.onerror=()=>{tesseractLoading=null;reject(new Error('ocr load'));};
     document.head.appendChild(sc);
   });
   return tesseractLoading;
+}
+function ocrNameStrip(file){
+  return new Promise((resolve,reject)=>{
+    const img=new Image(),url=URL.createObjectURL(file);
+    img.onload=()=>{ URL.revokeObjectURL(url);
+      try{
+        const sy=Math.floor(img.height*0.72), sh=img.height-sy;
+        const scale=Math.min(2.5,1600/img.width);
+        const cv=document.createElement('canvas');
+        cv.width=Math.round(img.width*scale); cv.height=Math.round(sh*scale);
+        const cx=cv.getContext('2d');
+        cx.fillStyle='#fff'; cx.fillRect(0,0,cv.width,cv.height);
+        cx.filter='grayscale(1) contrast(1.25)';
+        cx.drawImage(img,0,sy,img.width,sh,0,0,cv.width,cv.height);
+        cv.toBlob(b=>b?resolve(b):reject(new Error('strip')),'image/png');
+      }catch(e){reject(e);}
+    };
+    img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('img'));};
+    img.src=url;
+  });
+}
+/* Round 8 — photo chunte hi crop tool aur naam-confirm ek saath aa
+   jate the. Kram pakka: pehle crop, fir naam confirm. Confirm tabhi
+   khule jab crop overlay band ho chuka ho. */
+async function waitForCropClosed(note){
+  if(!document.querySelector('.go-crop-ov'))return;
+  if(note)note.textContent='Photo mil gayi — pehle crop kar lo, fir naam confirm karenge.';
+  while(document.querySelector('.go-crop-ov'))await new Promise(r=>setTimeout(r,300));
 }
 function wirePhotoNameOcr(runAutoFill){
   const form=$('#pForm'),fileEl=$('#pFile'),note=$('#pAutoNote');
@@ -241,18 +281,36 @@ function wirePhotoNameOcr(runAutoFill){
     const file=fileEl.files&&fileEl.files[0];
     if(!file||!/^image\//.test(file.type))return;
     if(note)note.textContent='Photo par likha naam padh raha hu…';
+    let T;
     try{
-      const T=await loadTesseract();
-      const r=await T.recognize(file,'eng',{
-        workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/worker.min.js',
-        corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@5',
-        langPath:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng/4.0.0_best_int'});
-      const text=(r&&r.data&&r.data.text)||'';
-      const found=extractPlantNameFromOcr(text);
+      T=await loadTesseract();
+    }catch(e){
+      /* Naam padhne wala hissa hi load nahi hua — "naam nahi mila" kehna
+         gumrah karega, photo padhi hi nahi gayi. */
+      await identifyFromPhoto(file,'Naam padhne wala hissa load nahi hua, isliye photo par likha naam padha nahi ja saka.');
+      return;
+    }
+    try{
+      const paths=ocrPaths();
+      const opts={workerPath:paths.workerPath,corePath:paths.corePath,langPath:paths.langPath};
+      /* Naam aam taur par photo ke neeche bade aksharon me hota hai. Poori
+         photo par OCR use chhota kar deta hai, isliye pehle neeche wala
+         hissa kaat kar bada + saaf karke padho, fir poori photo. */
+      let found='';
+      const strip=await ocrNameStrip(file).catch(()=>null);
+      if(strip){
+        const r1=await T.recognize(strip,'eng',opts);
+        found=extractPlantNameFromOcr((r1&&r1.data&&r1.data.text)||'');
+      }
+      if(!found){
+        const r=await T.recognize(file,'eng',opts);
+        found=extractPlantNameFromOcr((r&&r.data&&r.data.text)||'');
+      }
       if(!found){
         await identifyFromPhoto(file);
         return;
       }
+      await waitForCropClosed(note);
       if(!document.contains(form))return;
       const yes=confirm('Photo se naam mila: '+found+'\n\nSahi hai? OK dabane par ye naam bhar jayega aur description/care auto-fill ho jayega.');
       if(!yes){
@@ -263,13 +321,13 @@ function wirePhotoNameOcr(runAutoFill){
       if(typeof saveDraft==='function')saveDraft(form);
       if(runAutoFill)runAutoFill(true);
     }catch(e){
-      await identifyFromPhoto(file);
+      await identifyFromPhoto(file,'Photo par likha naam padha nahi ja saka.');
     }
   });
   /* OCR se naam na mile to photo se pehchan (Pl@ntNet, server secret se).
      Sujhaav pakki-dar ke saath admin ko dikhta hai; haan par hi naam lagta
      hai. Service band ho (key na ho) to imaandaar sandesh, manual raasta. */
-  async function identifyFromPhoto(file){
+  async function identifyFromPhoto(file,ocrNote){
     if(note)note.textContent='Photo se plant pehchan raha hu…';
     try{
       const dataUrl=await new Promise((resolve,reject)=>{
@@ -285,17 +343,18 @@ function wirePhotoNameOcr(runAutoFill){
       });
       const r=await API.call('/api/admin/identify-plant',{method:'POST',admin:true,body:{image:dataUrl},timeout:30000});
       if(!r.ok){
-        if(note)note.textContent=r.disabled
-          ?'Photo par naam nahi mila aur photo-pehchan abhi on nahi hai — plant ka naam haath se likho, fir description/care apne aap bhar jayega.'
-          :'Photo se pehchan nahi ho payi — plant ka naam haath se likho, fir description/care apne aap bhar jayega.';
+        if(note)note.textContent=(ocrNote?ocrNote+' ':'')+(r.disabled
+          ?'Photo-pehchan bhi abhi on nahi hai — plant ka naam haath se likho, fir description/care apne aap bhar jayega.'
+          :'Photo se pehchan bhi nahi ho payi — plant ka naam haath se likho, fir description/care apne aap bhar jayega.');
         return;
       }
       const top=topIdentifySuggestion(r.suggestions);
       if(!top){
-        if(note)note.textContent='Photo se plant pehchana nahi gaya — naam haath se likho, fir description/care apne aap bhar jayega.';
+        if(note)note.textContent=(ocrNote?ocrNote+' ':'')+'Photo se plant pehchana nahi gaya — naam haath se likho, fir description/care apne aap bhar jayega.';
         return;
       }
       const warn=top.lowConfidence?'\n\nDhyaan do: pakki-dar kam hai, ye galat bhi ho sakta hai — haath se pakka karke hi haan karo.':'';
+      await waitForCropClosed(note);
       if(!document.contains(form))return;
       const yes=confirm('Photo se lagta hai ye hai: '+top.name+' ('+top.pct+'% pakka)'+warn+'\n\nSahi hai? OK dabane par ye naam bhar jayega aur description/care auto-fill ho jayega.');
       if(!yes){
@@ -306,7 +365,7 @@ function wirePhotoNameOcr(runAutoFill){
       if(typeof saveDraft==='function')saveDraft(form);
       if(runAutoFill)runAutoFill(true);
     }catch(e){
-      if(note)note.textContent='Photo se pehchan nahi ho payi — naam haath se likho, auto-fill usse bhi chalega.';
+      if(note)note.textContent=(ocrNote?ocrNote+' ':'')+'Photo se pehchan nahi ho payi — naam haath se likho, auto-fill usse bhi chalega.';
     }
   }
 }
@@ -314,25 +373,25 @@ function wirePhotoNameOcr(runAutoFill){
 /* Exact image dimensions shown in Admin are now also used during upload. */
 function productForm(id){
   const p=id==='new'?{id:'',name:'',sub:'',cat:DB.categories[0].id,price:'',mrp:'',stock:10,art:'bush',img:'',desc:'',active:true,featured:false,order:DB.products.length+1,sku:'',seoTitle:'',seoDesc:'',rating:0,reviews:0,badge:'',care:{light:'Bright indirect',water:'Weekly',pet:'Keep away from pets'}}:prod(id);if(!p)return;
-  openModal(id==='new'?'Add new product':'Edit product',`<form id="pForm" novalidate><div class="field"><label>Product name</label><input class="inp" name="name" data-v="title" data-label="Product name" value="${esc(p.name)}"><div style="display:flex;gap:8px;align-items:center;margin-top:7px;flex-wrap:wrap"><button type="button" class="btn btn-line btn-sq btn-sm" id="pAutoFill">Auto fill details</button><small id="pAutoNote" style="color:var(--muted)">Naam likho — description aur care apne aap bhar jayega. Keemat/stock aapko bharna hai.</small></div></div><div class="row2"><div class="field"><label>Short line</label><input class="inp" name="sub" value="${esc(p.sub||'')}" placeholder="Air purifying"></div><div class="field"><label>Category</label><select class="inp" name="cat">${DB.categories.map(c=>`<option value="${c.id}" ${p.cat===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div></div>
-  <div class="row2"><div class="field"><label>Selling price (₹)</label><input class="inp" type="number" name="price" data-v="price" data-label="Price" min="1" value="${p.price}"></div><div class="field"><label>MRP (₹)</label><input class="inp" type="number" name="mrp" min="0" value="${p.mrp||''}"></div></div><div class="row2"><div class="field"><label>Stock</label><input class="inp" type="number" name="stock" data-v="num" data-label="Stock" min="0" value="${p.stock}"></div><div class="field"><label>Badge</label><input class="inp" name="badge" value="${esc(p.badge||'')}" placeholder="Bestseller / New"></div></div>
-  <div class="row2"><div class="field"><label>SKU</label><input class="inp" name="sku" value="${esc(p.sku||'')}" placeholder="GO-PLANT-001"></div><div class="field"><label>Display order</label><input class="inp" type="number" min="1" name="order" value="${p.order||DB.products.indexOf(p)+1}"></div></div><div class="field"><label>Description</label><textarea class="inp" name="desc" data-v="text" data-label="Description">${esc(p.desc||'')}</textarea></div>
+  openModal(id==='new'?'Add new product':'Edit product',`<form id="pForm" novalidate><div class="field"><label>Product name <span class="req" aria-hidden="true">*</span></label><input class="inp" name="name" data-v="title" data-label="Product name" value="${esc(p.name)}"><div style="display:flex;gap:8px;align-items:center;margin-top:7px;flex-wrap:wrap"><button type="button" class="btn btn-line btn-sq btn-sm" id="pAutoFill">Auto fill details</button><small id="pAutoNote" style="color:var(--muted)">Naam likho — description aur care apne aap bhar jayega. Keemat/stock aapko bharna hai.</small></div></div><div class="row2"><div class="field"><label>Short line</label><input class="inp" name="sub" value="${esc(p.sub||'')}" placeholder="Air purifying"></div><div class="field"><label>Category</label><select class="inp" name="cat">${DB.categories.map(c=>`<option value="${c.id}" ${p.cat===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div></div>
+  <div class="row2"><div class="field"><label>Selling price (₹) <span class="req" aria-hidden="true">*</span></label><input class="inp" type="number" name="price" data-v="price" data-label="Price" min="1" value="${p.price}"></div><div class="field"><label>MRP (₹)</label><input class="inp" type="number" name="mrp" min="0" value="${p.mrp||''}"></div></div><div class="row2"><div class="field"><label>Stock <span class="req" aria-hidden="true">*</span></label><input class="inp" type="number" name="stock" data-v="num" data-label="Stock" min="0" value="${p.stock}"></div><div class="field"><label>Badge</label><input class="inp" name="badge" value="${esc(p.badge||'')}" placeholder="Bestseller / New"></div></div>
+  <div class="row2"><div class="field"><label>Apna code number (optional)</label><input class="inp" name="sku" value="${esc(p.sku||'')}" placeholder="GO-PLANT-001"></div><div class="field"><label>Display order</label><input class="inp" type="number" min="1" name="order" value="${p.order||DB.products.indexOf(p)+1}"></div></div><div class="field"><label>Description <span class="req" aria-hidden="true">*</span></label><textarea class="inp" name="desc" data-v="text" data-label="Description">${esc(p.desc||'')}</textarea></div>
   <div class="row2"><div class="field"><label>Light</label><input class="inp" name="light" value="${esc(p.care.light)}"></div><div class="field"><label>Water</label><input class="inp" name="water" value="${esc(p.care.water)}"></div></div><div class="field"><label>Pet note</label><input class="inp" name="pet" value="${esc(p.care.pet)}"></div>
   <div class="row2"><div class="field"><label>Pot size (optional)</label><input class="inp" name="potSize" value="${esc(p.potSize||'')}" placeholder="e.g. 4 inch nursery pot"></div><div class="field"><label>Plant height (optional)</label><input class="inp" name="plantHeight" value="${esc(p.plantHeight||'')}" placeholder="e.g. 12–18 inches with pot"></div></div><div class="field"><label>What's in the box (optional)</label><input class="inp" name="inBox" value="${esc(p.inBox||'')}" placeholder="e.g. 1 plant in pot, care card"></div>
-  <div class="row2"><div class="field"><label>SEO title (optional)</label><input class="inp" name="seoTitle" value="${esc(p.seoTitle||'')}"></div><div class="field"><label>SEO description (optional)</label><input class="inp" name="seoDesc" value="${esc(p.seoDesc||'')}"></div></div>
+  <div class="row2"><div class="field"><label>Google par dikhne wala title (optional)</label><input class="inp" name="seoTitle" value="${esc(p.seoTitle||'')}"></div><div class="field"><label>Google par dikhne wali jaankari (optional)</label><input class="inp" name="seoDesc" value="${esc(p.seoDesc||'')}"></div></div>
   <div class="field"><label>Photo</label><div style="display:flex;gap:10px;align-items:center">${pic(p,'thumb')}<input class="inp" type="file" accept="image/*" id="pFile"></div><small class="img-size-hint">Choose a photo and the crop tool opens — drag, zoom and turn it. Product size is <b>1200 × 1200 px</b> (1:1 square); you can change the size inside the tool.</small></div>
   <label style="display:flex;gap:8px;align-items:center;font-size:13.5px"><input type="checkbox" name="active" ${p.active?'checked':''}> Show on website</label><label style="display:flex;gap:8px;align-items:center;font-size:13.5px;margin-top:7px"><input type="checkbox" name="featured" ${p.featured?'checked':''}> Feature in homepage bestselling section</label><input type="hidden" name="id" value="${esc(p.id)}"></form>`, `<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="pSave">${id==='new'?'Add product':'Save changes'}</button>`);
-  let newImg=null;wirePhotoNameOcr(wirePlantAutoFill(p));cropOnChange($('#pFile'),{title:'Crop product photo',presetId:'product'},u=>{newImg=u;toast('Photo ready — press save');});$('#pSave').onclick=async()=>{const f=$('#pForm');if(!validateForm(f))return;const btn=$('#pSave'),label=btn.textContent,d=Object.fromEntries(new FormData(f).entries());btn.disabled=true;btn.textContent=newImg?'Uploading…':'Saving…';try{const img=newImg?await storeImageValue(newImg,p.img||''):(p.img||'');const obj={id:d.id||uid('p'),name:d.name,sub:d.sub,cat:d.cat,price:+d.price,mrp:+d.mrp||+d.price,stock:+d.stock,badge:d.badge,desc:d.desc,active:!!d.active,featured:!!d.featured,order:+d.order||999,sku:(d.sku||'').trim(),seoTitle:(d.seoTitle||'').trim(),seoDesc:(d.seoDesc||'').trim(),potSize:(d.potSize||'').trim(),plantHeight:(d.plantHeight||'').trim(),inBox:(d.inBox||'').trim(),art:p.art||'bush',img,rating:p.rating||0,reviews:p.reviews||0,care:{light:d.light,water:d.water,pet:d.pet}};if(d.id)Object.assign(prod(d.id),obj);else DB.products.unshift(obj);save();closeLayer('saved');paint();toast(d.id?'Product updated':'Product added');}catch(e){btn.disabled=false;btn.textContent=label;toast(e.message||'Photo upload failed',true);}};
+  let newImg=draftPhotoFor('#pForm')||null;if(newImg)showPhotoPreview('#pForm',newImg);wirePhotoNameOcr(wirePlantAutoFill(p));cropOnChange($('#pFile'),{title:'Crop product photo',presetId:'product'},u=>{newImg=u;rememberDraftPhoto('#pForm',u);showPhotoPreview('#pForm',u);toast('Photo ready — press save');});$('#pSave').onclick=async()=>{const f=$('#pForm');if(!validateForm(f))return;if(!confirmNoPhoto(id==='new',!!(newImg||p.img),'Product'))return;const btn=$('#pSave'),label=btn.textContent,d=Object.fromEntries(new FormData(f).entries());btn.disabled=true;btn.textContent=newImg?'Uploading…':'Saving…';try{const img=newImg?await storeImageValue(newImg,p.img||''):(p.img||'');const obj={id:d.id||uid('p'),name:d.name,sub:d.sub,cat:d.cat,price:+d.price,mrp:+d.mrp||+d.price,stock:+d.stock,badge:d.badge,desc:d.desc,active:!!d.active,featured:!!d.featured,order:+d.order||999,sku:(d.sku||'').trim(),seoTitle:(d.seoTitle||'').trim(),seoDesc:(d.seoDesc||'').trim(),potSize:(d.potSize||'').trim(),plantHeight:(d.plantHeight||'').trim(),inBox:(d.inBox||'').trim(),art:p.art||'bush',img,rating:p.rating||0,reviews:p.reviews||0,care:{light:d.light,water:d.water,pet:d.pet}};if(d.id)Object.assign(prod(d.id),obj);else DB.products.unshift(obj);save();closeLayer('saved');paint();toast(d.id?'Product updated':'Product added');}catch(e){btn.disabled=false;btn.textContent=label;toast(e.message||'Photo upload failed',true);}};
 }
 function catForm(id){
   const c=id==='new'?{id:'',name:'',slug:'',desc:'',art:'bush',img:'',active:true,order:DB.categories.length+1,seoTitle:'',seoDesc:''}:cat(id);if(!c)return;
-  openModal(id==='new'?'Add category':'Edit category',`<form id="cForm" novalidate><div class="field"><label>Name</label><input class="inp" name="name" data-v="title" data-label="Category name" value="${esc(c.name)}"></div><div class="field"><label>Short description</label><input class="inp" name="desc" value="${esc(c.desc||'')}"></div><div class="row2"><div class="field"><label>Display order</label><input class="inp" type="number" min="1" name="order" value="${c.order||DB.categories.indexOf(c)+1}"></div><label style="display:flex;gap:8px;align-items:center;font-size:13.5px;padding-top:28px"><input type="checkbox" name="active" ${c.active!==false?'checked':''}> Visible on storefront</label></div><div class="row2"><div class="field"><label>SEO title (optional)</label><input class="inp" name="seoTitle" value="${esc(c.seoTitle||'')}"></div><div class="field"><label>SEO description (optional)</label><input class="inp" name="seoDesc" value="${esc(c.seoDesc||'')}"></div></div><div class="field"><label>Photo</label><div style="display:flex;gap:10px;align-items:center">${pic(c,'thumb')}<input class="inp" type="file" accept="image/*" id="cFile"></div><small class="img-size-hint">Choose a photo and the crop tool opens — drag, zoom and turn it. Category size is <b>1000 × 1000 px</b> (1:1 square); you can change the size inside the tool.</small></div><input type="hidden" name="id" value="${esc(c.id)}"></form>`, `<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="cSave">Save</button>`);
-  let ni=null;cropOnChange($('#cFile'),{title:'Crop category photo',presetId:'category'},u=>{ni=u;toast('Photo ready — press save');});$('#cSave').onclick=async()=>{const f=$('#cForm');if(!validateForm(f))return;const btn=$('#cSave'),label=btn.textContent,d=Object.fromEntries(new FormData(f).entries());btn.disabled=true;btn.textContent=ni?'Uploading…':'Saving…';try{const img=ni?await storeImageValue(ni,c.img||''):(c.img||'');const obj={id:d.id||uid('c'),name:d.name,desc:d.desc,slug:d.name.toLowerCase().replace(/\W+/g,'-'),active:!!d.active,order:+d.order||99,seoTitle:(d.seoTitle||'').trim(),seoDesc:(d.seoDesc||'').trim(),art:c.art||'bush',img};if(d.id)Object.assign(cat(d.id),obj);else DB.categories.push(obj);DB.categories.sort((a,b)=>(a.order||99)-(b.order||99));save();closeLayer('saved');paint();toast('Category saved');}catch(e){btn.disabled=false;btn.textContent=label;toast(e.message||'Photo upload failed',true);}};
+  openModal(id==='new'?'Add category':'Edit category',`<form id="cForm" novalidate><div class="field"><label>Name <span class="req" aria-hidden="true">*</span></label><input class="inp" name="name" data-v="title" data-label="Category name" value="${esc(c.name)}"></div><div class="field"><label>Short description</label><input class="inp" name="desc" value="${esc(c.desc||'')}"></div><div class="row2"><div class="field"><label>Display order</label><input class="inp" type="number" min="1" name="order" value="${c.order||DB.categories.indexOf(c)+1}"></div><label style="display:flex;gap:8px;align-items:center;font-size:13.5px;padding-top:28px"><input type="checkbox" name="active" ${c.active!==false?'checked':''}> Visible on storefront</label></div><div class="row2"><div class="field"><label>Google par dikhne wala title (optional)</label><input class="inp" name="seoTitle" value="${esc(c.seoTitle||'')}"></div><div class="field"><label>Google par dikhne wali jaankari (optional)</label><input class="inp" name="seoDesc" value="${esc(c.seoDesc||'')}"></div></div><div class="field"><label>Photo</label><div style="display:flex;gap:10px;align-items:center">${pic(c,'thumb')}<input class="inp" type="file" accept="image/*" id="cFile"></div><small class="img-size-hint">Choose a photo and the crop tool opens — drag, zoom and turn it. Category size is <b>1000 × 1000 px</b> (1:1 square); you can change the size inside the tool.</small></div><input type="hidden" name="id" value="${esc(c.id)}"></form>`, `<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="cSave">Save</button>`);
+  let ni=draftPhotoFor('#cForm')||null;if(ni)showPhotoPreview('#cForm',ni);cropOnChange($('#cFile'),{title:'Crop category photo',presetId:'category'},u=>{ni=u;rememberDraftPhoto('#cForm',u);showPhotoPreview('#cForm',u);toast('Photo ready — press save');});$('#cSave').onclick=async()=>{const f=$('#cForm');if(!validateForm(f))return;if(!confirmNoPhoto(id==='new',!!(ni||c.img),'Category'))return;const btn=$('#cSave'),label=btn.textContent,d=Object.fromEntries(new FormData(f).entries());btn.disabled=true;btn.textContent=ni?'Uploading…':'Saving…';try{const img=ni?await storeImageValue(ni,c.img||''):(c.img||'');const obj={id:d.id||uid('c'),name:d.name,desc:d.desc,slug:d.name.toLowerCase().replace(/\W+/g,'-'),active:!!d.active,order:+d.order||99,seoTitle:(d.seoTitle||'').trim(),seoDesc:(d.seoDesc||'').trim(),art:c.art||'bush',img};if(d.id)Object.assign(cat(d.id),obj);else DB.categories.push(obj);DB.categories.sort((a,b)=>(a.order||99)-(b.order||99));save();closeLayer('saved');paint();toast('Category saved');}catch(e){btn.disabled=false;btn.textContent=label;toast(e.message||'Photo upload failed',true);}};
 }
 function blogForm(id){
   const b=id==='new'?{id:'',title:'',excerpt:'',body:'',date:today(),active:true,featured:false,art:'bush',img:'',seoTitle:'',seoDesc:''}:DB.blogs.find(x=>x.id===id);if(!b)return;
-  openModal(id==='new'?'New post':'Edit post',`<form id="gForm" novalidate><div class="field"><label>Title</label><input class="inp" name="title" data-v="text" data-label="Title" value="${esc(b.title)}"></div><div class="field"><label>One-line summary</label><input class="inp" name="excerpt" value="${esc(b.excerpt)}"></div><div class="row2"><div class="field"><label>Publish date</label><input class="inp" type="date" name="date" value="${esc(b.date||today())}"></div><div class="field"><label>SEO title (optional)</label><input class="inp" name="seoTitle" value="${esc(b.seoTitle||'')}"></div></div><div class="field"><label>SEO description (optional)</label><input class="inp" name="seoDesc" value="${esc(b.seoDesc||'')}"></div><div class="field"><label>Body</label><textarea class="inp" name="body" data-v="msg" data-label="Body" style="min-height:140px">${esc(b.body)}</textarea></div><div class="field"><label>Cover photo</label><div style="display:flex;gap:10px;align-items:center">${pic(b,'thumb')}<input class="inp" type="file" accept="image/*" id="gFile"></div><small class="img-size-hint">Choose a photo and the crop tool opens — drag, zoom and turn it. Blog cover size is <b>1200 × 800 px</b> (3:2 landscape); you can change the size inside the tool.</small></div><label style="display:flex;gap:8px;align-items:center;font-size:13.5px"><input type="checkbox" name="active" ${b.active?'checked':''}> Published</label><label style="display:flex;gap:8px;align-items:center;font-size:13.5px;margin-top:7px"><input type="checkbox" name="featured" ${b.featured?'checked':''}> Featured guide on Plant Care page</label><input type="hidden" name="id" value="${esc(b.id)}"></form>`, `<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="gSave">Save post</button>`);
-  let ni=null;cropOnChange($('#gFile'),{title:'Crop blog cover photo',presetId:'blog'},u=>{ni=u;toast('Photo ready — press save');});$('#gSave').onclick=async()=>{const f=$('#gForm');if(!validateForm(f))return;const btn=$('#gSave'),label=btn.textContent,d=Object.fromEntries(new FormData(f).entries());btn.disabled=true;btn.textContent=ni?'Uploading…':'Saving…';try{const img=ni?await storeImageValue(ni,b.img||''):(b.img||'');const obj={id:d.id||uid('g'),title:d.title,excerpt:d.excerpt,body:d.body,active:!!d.active,featured:!!d.featured,date:d.date||b.date||today(),seoTitle:(d.seoTitle||'').trim(),seoDesc:(d.seoDesc||'').trim(),art:b.art||'bush',img};if(obj.featured)DB.blogs.forEach(x=>x.featured=false);if(d.id)Object.assign(DB.blogs.find(x=>x.id===d.id),obj);else DB.blogs.unshift(obj);save();closeLayer('saved');paint();toast('Post saved');}catch(e){btn.disabled=false;btn.textContent=label;toast(e.message||'Cover upload failed',true);}};
+  openModal(id==='new'?'New post':'Edit post',`<form id="gForm" novalidate><div class="field"><label>Title <span class="req" aria-hidden="true">*</span></label><input class="inp" name="title" data-v="text" data-label="Title" value="${esc(b.title)}"></div><div class="field"><label>One-line summary</label><input class="inp" name="excerpt" value="${esc(b.excerpt)}"></div><div class="row2"><div class="field"><label>Publish date</label><input class="inp" type="date" name="date" value="${esc(b.date||today())}"></div><div class="field"><label>Google par dikhne wala title (optional)</label><input class="inp" name="seoTitle" value="${esc(b.seoTitle||'')}"></div></div><div class="field"><label>Google par dikhne wali jaankari (optional)</label><input class="inp" name="seoDesc" value="${esc(b.seoDesc||'')}"></div><div class="field"><label>Body <span class="req" aria-hidden="true">*</span></label><textarea class="inp" name="body" data-v="msg" data-label="Body" style="min-height:140px">${esc(b.body)}</textarea></div><div class="field"><label>Cover photo</label><div style="display:flex;gap:10px;align-items:center">${pic(b,'thumb')}<input class="inp" type="file" accept="image/*" id="gFile"></div><small class="img-size-hint">Choose a photo and the crop tool opens — drag, zoom and turn it. Blog cover size is <b>1200 × 800 px</b> (3:2 landscape); you can change the size inside the tool.</small></div><label style="display:flex;gap:8px;align-items:center;font-size:13.5px"><input type="checkbox" name="active" ${b.active?'checked':''}> Published</label><label style="display:flex;gap:8px;align-items:center;font-size:13.5px;margin-top:7px"><input type="checkbox" name="featured" ${b.featured?'checked':''}> Featured guide on Plant Care page</label><input type="hidden" name="id" value="${esc(b.id)}"></form>`, `<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="gSave">Save post</button>`);
+  let ni=draftPhotoFor('#gForm')||null;if(ni)showPhotoPreview('#gForm',ni);cropOnChange($('#gFile'),{title:'Crop blog cover photo',presetId:'blog'},u=>{ni=u;rememberDraftPhoto('#gForm',u);showPhotoPreview('#gForm',u);toast('Photo ready — press save');});$('#gSave').onclick=async()=>{const f=$('#gForm');if(!validateForm(f))return;if(!confirmNoPhoto(id==='new',!!(ni||b.img),'Blog post'))return;const btn=$('#gSave'),label=btn.textContent,d=Object.fromEntries(new FormData(f).entries());btn.disabled=true;btn.textContent=ni?'Uploading…':'Saving…';try{const img=ni?await storeImageValue(ni,b.img||''):(b.img||'');const obj={id:d.id||uid('g'),title:d.title,excerpt:d.excerpt,body:d.body,active:!!d.active,featured:!!d.featured,date:d.date||b.date||today(),seoTitle:(d.seoTitle||'').trim(),seoDesc:(d.seoDesc||'').trim(),art:b.art||'bush',img};if(obj.featured)DB.blogs.forEach(x=>x.featured=false);if(d.id)Object.assign(DB.blogs.find(x=>x.id===d.id),obj);else DB.blogs.unshift(obj);save();closeLayer('saved');paint();toast('Post saved');}catch(e){btn.disabled=false;btn.textContent=label;toast(e.message||'Cover upload failed',true);}};
 }
 
 /* 900 x 900 review image helper, while keeping the Worker payload limit safe. */
@@ -348,22 +407,62 @@ function mergeAuthCustomers(){
   DB.customers.sort((a,b)=>(b.spent||0)-(a.spent||0));
 }
 const _baseLoadInbox=loadInbox;
-loadInbox=async function(force){await _baseLoadInbox(force);if(!API.on||!API.key||!DB.admin)return;const now=Date.now();if(force||now-API.authAt>60000){API.authAt=now;try{const r=await API.call('/api/admin/auth-users',{admin:true,timeout:20000});if(r.ok){API.authUsers=r.users||[];API.authAdminAvailable=true;API.authAdminNote='';mergeAuthCustomers();}else{API.authAdminAvailable=false;API.authAdminNote=r.error||'Supabase Auth admin access is not configured.';}}catch(e){API.authAdminAvailable=false;API.authAdminNote='Could not load Supabase Auth users.';}}if(API.authUsers&&API.authUsers.length)mergeAuthCustomers();if(force||now-API.newsAt>30000){API.newsAt=now;try{const n=await API.call('/api/admin/newsletter',{admin:true,timeout:15000});if(n.ok){API.newsletterDraft=n.draft||{subject:'',body:''};API.newsletterCampaigns=n.campaigns||[];}}catch(e){}}save();if(appPath().startsWith('/csboss/customers')||appPath().startsWith('/csboss/newsletter'))softRepaint();if(appPath().startsWith('/csboss/loyalty'))loadLoyalty(false);};
+/* Round 8 — Customers/Newsletter par lagataar repaint loop band.
+   Pehle wrapper bina shart softRepaint() karta tha; har paint() phir
+   loadInbox(false) bulata tha aur base ki 12s throttle wrapper ko
+   nahi rokti thi — gol loop, 1000+ DOM badlav/second, phone garam.
+   Ab repaint SIRF tab jab asal me auth/newsletter data fetch hua ho
+   (paint se aaya dusra loadInbox kuch fetch nahi karta, isliye loop
+   wahi ruk jata hai). Saath me in-flight guard: ek samay par ek hi
+   loadInbox; beech me aaya force wala refresh baad me ek baar chalega. */
+let _inboxBusy=false,_inboxAgain=false;
+loadInbox=async function(force){
+  if(_inboxBusy){if(force)_inboxAgain=true;return;}
+  _inboxBusy=true;
+  try{
+    await _baseLoadInbox(force);
+    if(!API.on||!API.key||!DB.admin)return;
+    const now=Date.now();let fetched=false;
+    if(force||now-API.authAt>60000){fetched=true;API.authAt=now;
+      try{const r=await API.call('/api/admin/auth-users',{admin:true,timeout:20000});
+        if(r.ok){API.authUsers=r.users||[];API.authAdminAvailable=true;API.authAdminNote='';mergeAuthCustomers();}
+        else{API.authAdminAvailable=false;API.authAdminNote=r.error||'Customer login sambhalne wala hissa abhi on nahi hai.';}
+      }catch(e){API.authAdminAvailable=false;API.authAdminNote='Customer login ki list abhi load nahi ho payi — thodi der me dobara try karo.';}}
+    if(API.authUsers&&API.authUsers.length)mergeAuthCustomers();
+    if(force||now-API.newsAt>30000){fetched=true;API.newsAt=now;
+      try{const n=await API.call('/api/admin/newsletter',{admin:true,timeout:15000});
+        if(n.ok){API.newsletterDraft=n.draft||{subject:'',body:''};API.newsletterCampaigns=n.campaigns||[];}}catch(e){}}
+    save();
+    if(fetched&&(appPath().startsWith('/csboss/customers')||appPath().startsWith('/csboss/newsletter')))softRepaint();
+    if(appPath().startsWith('/csboss/loyalty'))loadLoyalty(false);
+  }finally{
+    _inboxBusy=false;
+    if(_inboxAgain){_inboxAgain=false;loadInbox(true);}
+  }
+};
 
-function admCustomers(){
-  const visible=DB.customers||[],registered=visible.filter(c=>c.registered||(DB.registeredEmails||[]).includes((c.email||'').toLowerCase())).length,blocked=visible.filter(c=>c.blocked).length,repeat=visible.filter(c=>(+c.orders||0)>1).length,spend=visible.reduce((n,c)=>n+(+c.spent||0),0);
-  return adminShell('customers',`${API.authAdminAvailable===false?`<div class="media-guide-note"><b>Supabase Auth management is not active:</b> ${esc(API.authAdminNote||'Add SUPABASE_SERVICE_ROLE_KEY as a Cloudflare Worker secret.')} Order-derived customers still work normally.</div>`:''}<div class="customer-summary"><div class="admin-mini-stat"><span class="msi">${ic('users',16)}</span><span><small>Customers</small><b>${visible.length}</b></span></div><div class="admin-mini-stat"><span class="msi">${ic('check',16)}</span><span><small>Registered</small><b>${registered}</b></span></div><div class="admin-mini-stat"><span class="msi">${ic('lock',16)}</span><span><small>Blocked</small><b>${blocked}</b></span></div><div class="admin-mini-stat"><span class="msi">${ic('wallet',16)}</span><span><small>Customer value</small><b>${money(spend)}</b></span></div></div><div class="panel"><div class="scroll-x"><table class="tbl"><thead><tr><th>Customer</th><th>Contact</th><th>City</th><th>Account</th><th>Orders</th><th>Spent</th><th>Joined</th><th>Actions</th></tr></thead><tbody>${visible.map(c=>{const initials=(c.name||c.email||'C').split(/\s+/).map(x=>x[0]).join('').slice(0,2).toUpperCase(),reg=!!c.registered||(DB.registeredEmails||[]).includes((c.email||'').toLowerCase());return `<tr><td><div class="customer-name"><span class="customer-avatar">${esc(initials)}</span><span><b>${esc(c.name||'Customer')}</b><small>${(+c.orders||0)>1?'Returning customer':(reg?'Registered customer':'Customer')}</small></span></div></td><td>${esc(c.email)}<br><small style="color:var(--muted)">${esc(c.phone||'')}</small></td><td>${esc(c.city)||'—'}</td><td>${reg?`<span class="pill ${c.blocked?'red':'green'}">${c.blocked?'Blocked':'Registered'}</span>`:'<span class="pill grey">Guest</span>'}</td><td>${c.orders||0}</td><td><b>${money(c.spent||0)}</b></td><td>${esc(c.joined||'—')}</td><td><div class="customer-actions"><button class="btn btn-sm btn-line btn-sq" data-view-cust="${esc(c.id)}">View</button>${c.accountId&&API.authAdminAvailable?`<button class="btn btn-sm btn-line btn-sq" data-auth-action="reset-password" data-user-id="${esc(c.accountId)}" data-email="${esc(c.email)}">Reset password</button><button class="btn btn-sm ${c.blocked?'btn-soft':'btn-line'} btn-sq" data-auth-action="${c.blocked?'unblock':'block'}" data-user-id="${esc(c.accountId)}" data-email="${esc(c.email)}">${c.blocked?'Unblock':'Block'}</button><button class="btn btn-sm btn-danger btn-sq" data-auth-action="delete" data-user-id="${esc(c.accountId)}" data-email="${esc(c.email)}">Delete login</button>`:''}<button class="btn btn-sm btn-line customer-delete" data-del-cust="${esc(c.id)}" aria-label="Remove customer">${ic('trash',14)}</button></div></td></tr>`}).join('')||'<tr><td colspan="8"><div class="empty">No customers yet.</div></td></tr>'}</tbody></table></div><p style="margin:12px 0 0;color:var(--adm-muted);font-size:10.5px">“Reset password” emails a new random password only to the customer — it is never shown in Admin. “Delete login” deletes only the Supabase sign-in account after confirmation. Historical orders remain. “Remove” hides the customer from this Admin list without deleting orders.</p></div>`, 'Customers',`${visible.length} customers · ${registered} registered · ${repeat} returning`);
+function admCustomers(q){
+  const term=(new URLSearchParams(q||'').get('q')||'').trim();
+  const allCust=DB.customers||[];let visible=allCust;
+  if(term){const t=term.toLowerCase();const digits=term.replace(/[^0-9]/g,'');
+    visible=visible.filter(c=>String(c.name||'').toLowerCase().includes(t)
+      ||String(c.email||'').toLowerCase().includes(t)
+      ||String(c.city||'').toLowerCase().includes(t)
+      ||String(c.state||'').toLowerCase().includes(t)
+      ||(digits.length>=3&&String(c.phone||'').replace(/[^0-9]/g,'').includes(digits)));}
+  const registered=allCust.filter(c=>c.registered||(DB.registeredEmails||[]).includes((c.email||'').toLowerCase())).length,blocked=allCust.filter(c=>c.blocked).length,repeat=allCust.filter(c=>(+c.orders||0)>1).length,spend=allCust.reduce((n,c)=>n+(+c.spent||0),0);
+  return adminShell('customers',`${API.authAdminAvailable===false?`<div class="media-guide-note"><b>Customer login sambhalne wala hissa abhi on nahi hai.</b> Order se bane customer yahan aam taur par dikhte rahenge, koi kaam ruka nahi hai. Login wala hissa website banane wale ke haath me hai — use bata do, wo on kar dega.</div>`:''}<div class="customer-summary"><div class="admin-mini-stat"><span class="msi">${ic('users',16)}</span><span><small>Customers</small><b>${allCust.length}</b></span></div><div class="admin-mini-stat"><span class="msi">${ic('check',16)}</span><span><small>Registered</small><b>${registered}</b></span></div><div class="admin-mini-stat"><span class="msi">${ic('lock',16)}</span><span><small>Blocked</small><b>${blocked}</b></span></div><div class="admin-mini-stat"><span class="msi">${ic('wallet',16)}</span><span><small>Customer value</small><b>${money(spend)}</b></span></div></div><div class="panel"><div class="scroll-x"><table class="tbl"><thead><tr><th>Customer</th><th>Contact</th><th>City</th><th>Account</th><th>Orders</th><th>Spent</th><th>Joined</th><th>Actions</th></tr></thead><tbody>${visible.map(c=>{const initials=(c.name||c.email||'C').split(/\s+/).map(x=>x[0]).join('').slice(0,2).toUpperCase(),reg=!!c.registered||(DB.registeredEmails||[]).includes((c.email||'').toLowerCase());return `<tr><td><div class="customer-name"><span class="customer-avatar">${esc(initials)}</span><span><b>${esc(c.name||'Customer')}</b><small>${(+c.orders||0)>1?'Returning customer':(reg?'Registered customer':'Customer')}</small></span></div></td><td>${esc(c.email)}<br><small style="color:var(--muted)">${esc(c.phone||'')}</small></td><td>${esc(c.city)||(c.state?esc(c.state)+' <small style="color:var(--muted)">(state)</small>':'—')}</td><td>${reg?`<span class="pill ${c.blocked?'red':'green'}">${c.blocked?'Blocked':'Registered'}</span>`:'<span class="pill grey">Guest</span>'}</td><td>${c.orders||0}</td><td><b>${money(c.spent||0)}</b></td><td>${esc(c.joined||'—')}</td><td><div class="customer-actions"><button class="btn btn-sm btn-line btn-sq" data-view-cust="${esc(c.id)}">View</button>${c.accountId&&API.authAdminAvailable?`<button class="btn btn-sm btn-line btn-sq" data-auth-action="reset-password" data-user-id="${esc(c.accountId)}" data-email="${esc(c.email)}">Reset password</button><button class="btn btn-sm ${c.blocked?'btn-soft':'btn-line'} btn-sq" data-auth-action="${c.blocked?'unblock':'block'}" data-user-id="${esc(c.accountId)}" data-email="${esc(c.email)}">${c.blocked?'Unblock':'Block'}</button><button class="btn btn-sm btn-danger btn-sq" data-auth-action="delete" data-user-id="${esc(c.accountId)}" data-email="${esc(c.email)}">Delete login</button>`:''}<button class="btn btn-sm btn-line customer-delete adm-icon-btn" data-del-cust="${esc(c.id)}" aria-label="Remove customer">${ic('trash',14)}</button></div></td></tr>`}).join('')||`<tr><td colspan="8"><div class="empty">${term?'Is search par koi customer nahi mila.<br>Naam, email, phone ya sheher check karo, ya upar search saaf karke saare customer dekho.':'No customers yet.<br>Pehla order aane par customer yahan dikhega.'}</div></td></tr>`}</tbody></table></div><p style="margin:12px 0 0;color:var(--adm-muted);font-size:10.5px">“Reset password” emails a new random password only to the customer — it is never shown in Admin. “Delete login” sirf customer ka login account hatata hai (pehle pakka puchha jata hai). Historical orders remain. “Remove” hides the customer from this Admin list without deleting orders.</p></div>`, 'Customers',`${allCust.length} customers${term?' · search par '+visible.length+' mile':''} · ${registered} registered · ${repeat} returning`);
 }
 
 function admNewsletter(){
   const d=API.newsletterDraft||{subject:'',body:''},hist=API.newsletterCampaigns||[];
-  return adminShell('newsletter',`<div class="two"><div class="panel"><div class="card-h"><h3>Subscribers</h3><span class="pill green">${DB.subscribers.length}</span></div><div class="scroll-x"><table class="tbl"><thead><tr><th>Email</th><th>Joined</th><th></th></tr></thead><tbody>${DB.subscribers.map(s=>`<tr><td>${esc(s.email)}</td><td>${esc(s.date)}</td><td><button class="btn btn-sm btn-danger btn-sq" data-del-sub="${s.id}">${ic('trash',13)}</button></td></tr>`).join('')||'<tr><td colspan="3"><div class="empty">No one has subscribed yet.</div></td></tr>'}</tbody></table></div><button class="btn btn-line btn-sq btn-block" data-act="exportSubs" style="margin-top:10px">Export emails</button></div><div class="panel"><div class="card-h"><h3>Write a campaign</h3><span class="pill ${API.on?'green':'grey'}">${API.on?'Backend connected':'Preview'}</span></div><form data-act="campaign"><div class="field"><label>Subject</label><input class="inp" name="subject" required value="${esc(d.subject||'')}" placeholder="New arrivals this week"></div><div class="field"><label>Message</label><textarea class="inp" name="body" required style="min-height:170px" placeholder="Write something short and useful.">${esc(d.body||'')}</textarea></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-line btn-sq" type="submit" name="mode" value="draft">Save draft</button><button class="btn btn-primary btn-sq" type="submit" name="mode" value="send" ${!API.on||!DB.subscribers.length?'disabled':''}>Send to ${DB.subscribers.length} subscriber${DB.subscribers.length===1?'':'s'}</button></div></form><p style="font-size:11.5px;color:var(--muted);margin-top:10px">Campaign sending uses the existing server-side BREVO_API_KEY. The key is never exposed in browser code.</p></div></div><div class="panel" style="margin-top:14px"><div class="card-h"><h3>Recent campaigns</h3></div>${hist.length?hist.map(x=>`<div class="orow"><span style="flex:1"><b>${esc(x.subject)}</b><small style="display:block;color:var(--muted)">${esc(x.createdAt||'')}</small></span><span class="pill ${x.status==='Sent'?'green':x.status==='Failed'?'red':'amber'}">${esc(x.status||'Queued')}</span><small>${x.sent||0}/${x.recipients||0} sent</small></div>`).join(''):'<div class="empty">No campaigns sent yet.</div>'}</div>`, 'Newsletter','Subscribers, drafts and email campaigns from one place.');
+  return adminShell('newsletter',`<div class="two"><div class="panel"><div class="card-h"><h3>Subscribers</h3><span class="pill green">${DB.subscribers.length}</span></div><div class="scroll-x"><table class="tbl"><thead><tr><th>Email</th><th>Joined</th><th></th></tr></thead><tbody>${DB.subscribers.map(s=>`<tr><td>${esc(s.email)}</td><td>${esc(s.date)}</td><td><button class="btn btn-sm btn-danger btn-sq adm-icon-btn" data-del-sub="${s.id}" aria-label="Remove subscriber ${esc(s.email)}">${ic('trash',13)}</button></td></tr>`).join('')||'<tr><td colspan="3"><div class="empty">No one has subscribed yet.<br>Website se koi subscribe karega to uska email yahan dikhega.</div></td></tr>'}</tbody></table></div><button class="btn btn-line btn-sq btn-block" data-act="exportSubs" style="margin-top:10px">Email list download karo (Excel file)</button></div><div class="panel"><div class="card-h"><h3>Write a campaign</h3><span class="pill ${API.on?'green':'grey'}">${API.on?'Website se juda hai':'Preview'}</span></div><form data-act="campaign"><div class="field"><label>Subject <span class="req" aria-hidden="true">*</span></label><input class="inp" name="subject" required value="${esc(d.subject||'')}" placeholder="New arrivals this week"></div><div class="field"><label>Message <span class="req" aria-hidden="true">*</span></label><textarea class="inp" name="body" required style="min-height:170px" placeholder="Write something short and useful.">${esc(d.body||'')}</textarea></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-line btn-sq" type="submit" name="mode" value="draft">Save draft</button><button class="btn btn-primary btn-sq" type="submit" name="mode" value="send" ${!API.on||!DB.subscribers.length?'disabled':''}>Send to ${DB.subscribers.length} subscriber${DB.subscribers.length===1?'':'s'}</button></div></form><p style="font-size:11.5px;color:var(--muted);margin-top:10px">Campaign email surakshit tareeke se jata hai — aapko kuch set nahi karna hai.</p></div></div><div class="panel" style="margin-top:14px"><div class="card-h"><h3>Recent campaigns</h3></div>${hist.length?hist.map(x=>`<div class="orow"><span style="flex:1"><b>${esc(x.subject)}</b><small style="display:block;color:var(--muted)">${esc(x.createdAt||'')}</small></span><span class="pill ${x.status==='Sent'?'green':x.status==='Failed'?'red':'amber'}">${esc(x.status||'Queued')}</span><small>${x.sent||0}/${x.recipients||0} sent</small></div>`).join(''):'<div class="empty">No campaigns sent yet.<br>Pehla newsletter bhejne par uska haal yahan dikhega.</div>'}</div>`, 'Newsletter','Subscribers, drafts and email campaigns from one place.');
 }
 
 /* Capture only our newly connected actions before the legacy generic handlers. */
 document.addEventListener('submit',async e=>{const f=e.target;if(!f||f.dataset.act!=='campaign')return;e.preventDefault();e.stopImmediatePropagation();if(!validateForm(f))return;const d=Object.fromEntries(new FormData(f).entries()),mode=(e.submitter&&e.submitter.value)||'draft';if(!API.on){toast('Open the live store dashboard to save or send campaigns.',true);return;}if(mode==='send'){if(!DB.subscribers.length){toast('There are no subscribers to send to.',true);return;}if(!confirm(`Send this campaign to ${DB.subscribers.length} subscriber${DB.subscribers.length===1?'':'s'}?`))return;const r=await API.call('/api/admin/newsletter/send',{method:'POST',admin:true,body:{subject:d.subject,body:d.body},timeout:20000});if(!r.ok){toast(r.error,true);return;}API.newsletterDraft={subject:'',body:''};toast('Campaign queued for sending');await loadInbox(true);return;}const r=await API.call('/api/admin/newsletter/draft',{method:'PUT',admin:true,body:{subject:d.subject,body:d.body}});if(!r.ok){toast(r.error,true);return;}API.newsletterDraft={subject:d.subject,body:d.body};toast('Campaign draft saved');},true);
 
-document.addEventListener('click',async e=>{const t=e.target.closest&&e.target.closest('[data-auth-action]');if(!t)return;e.preventDefault();e.stopImmediatePropagation();const action=t.dataset.authAction,id=t.dataset.userId,email=t.dataset.email||'this customer';if(!id)return;const msg=action==='delete'?`Delete the Supabase sign-in account for ${email}? Historical orders will be kept.`:action==='reset-password'?`Reset the password for ${email}? A new random password will be emailed only to the customer — it will not be shown here.`:`${action==='block'?'Block':'Unblock'} sign-in for ${email}?`;if(!confirm(msg))return;t.disabled=true;const r=await API.call('/api/admin/customers/'+action,{method:'POST',admin:true,body:{id,email},timeout:20000});t.disabled=false;if(!r.ok){toast(r.error,true);return;}toast(action==='delete'?'Login account deleted':action==='block'?'Customer sign-in blocked':action==='reset-password'?`Password reset email sent to ${email}`:'Customer sign-in restored');API.authAt=0;await loadInbox(true);},true);
+document.addEventListener('click',async e=>{const t=e.target.closest&&e.target.closest('[data-auth-action]');if(!t)return;e.preventDefault();e.stopImmediatePropagation();const action=t.dataset.authAction,id=t.dataset.userId,email=t.dataset.email||'this customer';if(!id)return;const msg=action==='delete'?`${email} ka login account hata dein? Purane order bane rahenge.`:action==='reset-password'?`Reset the password for ${email}? A new random password will be emailed only to the customer — it will not be shown here.`:`${action==='block'?'Block':'Unblock'} sign-in for ${email}?`;if(!confirm(msg))return;t.disabled=true;const r=await API.call('/api/admin/customers/'+action,{method:'POST',admin:true,body:{id,email},timeout:20000});t.disabled=false;if(!r.ok){toast(r.error,true);return;}toast(action==='delete'?'Login account deleted':action==='block'?'Customer sign-in blocked':action==='reset-password'?`Password reset email sent to ${email}`:'Customer sign-in restored');API.authAt=0;await loadInbox(true);},true);
 
 /* Guard core connections: built-in designed pages cannot be deleted accidentally, and categories in use must be reassigned first. */
 document.addEventListener('click',e=>{
@@ -398,20 +497,20 @@ function loyaltyRewardPill(r){
 }
 function admLoyalty(){
   const L=API.loyalty;
-  if(!API.on)return adminShell('loyalty',`<div class="panel empty">${ic('gift',28)}<h3>Loyalty works on the live website</h3><p>Stamps and rewards are kept on the server, so open the live admin panel to manage them.</p></div>`,'Loyalty & Rewards','Stamps, surprise-gift reward and customer cards.');
+  if(!API.on)return adminShell('loyalty',`<div class="panel empty">${ic('gift',28)}<h3>Loyalty works on the live website</h3><p>Stamp aur inaam live website par rehte hain, isliye unhe sambhalne ke liye live admin kholo.</p></div>`,'Loyalty & Rewards','Stamps, surprise-gift reward and customer cards.');
   if(!L)return adminShell('loyalty',`<div class="panel empty">${ic('gift',28)}<h3>${API.loyaltyErr?esc(API.loyaltyErr):'Loading loyalty…'}</h3><p>One moment please.</p></div>`,'Loyalty & Rewards','Stamps, surprise-gift reward and customer cards.');
   const st=L.settings||{stampsPerReward:5,rewardProductId:''}, rp=L.rewardProduct, t=L.totals||{};
-  const productOptions=`<option value="">— Not set yet (rewards cannot be claimed) —</option>`+(DB.products||[]).map(p=>
+  const productOptions=`<option value="">— Not set yet —</option>`+(DB.products||[]).map(p=>
     `<option value="${esc(p.id)}" ${String(st.rewardProductId)===String(p.id)?'selected':''}>${esc(p.name)} · ${money(p.price)} · stock ${+p.stock||0}${p.active===false?' · hidden from shop':''}</option>`).join('');
   const settingsPanel=`<div class="panel" style="margin-bottom:14px"><div class="card-h"><h3>Reward settings</h3>
     ${rp?`<span class="pill green">Gift: ${esc(rp.name)} · stock ${rp.stock}</span>`:'<span class="pill amber">Gift item not set</span>'}</div>
     <form data-act="loyaltySettings">
       <div class="row2">
-        <div class="field"><label>Stamps needed for one reward</label>
+        <div class="field"><label>Stamps needed for one reward <span class="req" aria-hidden="true">*</span></label>
           <input class="inp" type="number" name="stampsPerReward" min="1" max="50" step="1" value="${+st.stampsPerReward||5}">
           <small class="hint">One stamp per completed order (online = paid, COD = delivered). Default 5.</small></div>
         <div class="field"><label>Free surprise gift item</label>
-          <select class="inp" name="rewardProductId">${productOptions}</select>
+          <select class="inp" name="rewardProductId" title="Free surprise gift item">${productOptions}</select>
           <small class="hint">This exact product goes free with the customer's order. The customer is never told its name — they only see “Surprise gift”. You can change it any time; rewards already earned stay valid.</small></div>
       </div>
       ${rp&&rp.stock<3?`<p style="margin:0 0 10px;color:var(--red);font-size:12.5px"><b>Gift stock is low (${rp.stock} left).</b> Restock it, or customers with a ready reward will not be able to claim until it is back.</p>`:''}
@@ -442,10 +541,10 @@ function admLoyalty(){
 }
 function loyaltyAdjustModal(email,name){
   openModal('Add / remove stamps',`<form id="loyAdjForm" novalidate>
-    <div class="field"><label>Customer email</label><input class="inp" name="email" type="email" value="${esc(email||'')}" placeholder="customer@example.com" ${email?'readonly':''}></div>
+    <div class="field"><label>Customer email <span class="req" aria-hidden="true">*</span></label><input class="inp" name="email" type="email" value="${esc(email||'')}" placeholder="customer@example.com" ${email?'readonly':''}></div>
     ${name?`<p style="margin:-4px 0 10px;color:var(--muted);font-size:12.5px">${esc(name)}</p>`:''}
-    <div class="field"><label>Stamps to add (+) or remove (−)</label><input class="inp" name="delta" type="number" step="1" min="-50" max="50" value="1"></div>
-    <div class="field"><label>Reason (stays on the record)</label><input class="inp" name="reason" placeholder="e.g. Offline order delivered / correction"></div>
+    <div class="field"><label>Stamps to add (+) or remove (−) <span class="req" aria-hidden="true">*</span></label><input class="inp" name="delta" type="number" step="1" min="-50" max="50" value="1"></div>
+    <div class="field"><label>Reason (stays on the record) <span class="req" aria-hidden="true">*</span></label><input class="inp" name="reason" placeholder="e.g. Offline order delivered / correction"></div>
     <p class="fulfill-note">Adding stamps can unlock a reward, and the customer gets the usual stamp/reward email. Removing stamps never touches a gift that already went out.</p></form>`,
     `<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="loyAdjSave">Save stamps</button>`);
   $('#loyAdjSave').onclick=async()=>{
@@ -487,7 +586,7 @@ document.addEventListener('click',e=>{
 function cancelRefundModal(o){
   const info=refundInfo(o);
   openModal('Cancel order #'+o.id,`<p style="margin:0 0 12px;color:var(--muted);line-height:1.6">This order was paid online via <b>${esc(info.gateway)}</b> (${money(info.paid)} paid, ${money(info.remaining)} still refundable). Cancelling releases the reserved stock.</p>
-    <div class="field"><label>Refund amount to send back (₹)</label>
+    <div class="field"><label>Refund amount to send back (₹) <span class="req" aria-hidden="true">*</span></label>
       <input class="inp" id="cancelRefundAmount" type="number" min="1" step="0.01" max="${info.remaining}" value="${info.remaining}">
       <small class="hint">Full remaining amount is filled in. Reduce it only if you are keeping part, e.g. the delivery charge.</small></div>
     <div class="field"><label>Reason (optional)</label><input class="inp" id="cancelRefundReason" placeholder="e.g. Out of stock / customer asked to cancel"></div>
@@ -538,7 +637,7 @@ document.addEventListener('click',async e=>{
     if(!confirm('Send a refund of '+money(amount)+' for order '+id+' back to the customer\'s original payment method?'))return;
   }else{
     amount=parseFloat(t.dataset.amount);
-    if(!confirm('Retry the refund of '+money(amount)+' for order '+id+'? It first checks with the gateway, so the customer cannot be refunded twice.'))return;
+    if(!confirm('Retry the refund of '+money(amount)+' for order '+id+'? Pehle payment company se jaanch hoti hai, isliye customer ko do baar refund nahi ja sakta.'))return;
   }
   const label=t.textContent;t.disabled=true;t.textContent='Sending refund…';
   const r=await API.call('/api/admin/order/'+encodeURIComponent(id)+'/refund',
@@ -561,12 +660,13 @@ function admChat(){
   const faqs=(Array.isArray(c.faqs)&&c.faqs.length)?c.faqs:(typeof chatDefaultFaqs==='function'?chatDefaultFaqs():[]);
   const faqText=faqs.map(f=>[f.q||'',f.a||'',f.keywords||''].join(' | ')).join('\n');
   return adminShell('chat',`<div class="panel" style="margin-bottom:14px"><div class="card-h"><h3>Help chat on the website</h3>
-    <span class="pill ${c.enabled===false?'grey':'green'}">${c.enabled===false?'Chat is OFF':'Chat is ON'}</span></div>
+    <span class="pill ${c.enabled===false?'grey':'green'}" id="chatStatePill" data-saved="${c.enabled===false?'off':'on'}">${c.enabled===false?'Chat is OFF':'Chat is ON'}</span></div>
     <p style="font-size:12.5px;color:var(--muted);margin:0 0 12px">Customers see a chat button on every page. It greets them, answers the quick questions below instantly, and hands over to WhatsApp when a person is needed. Chat messages are not stored anywhere.</p>
     <form data-act="chatSettings">
       <label style="display:flex;gap:8px;align-items:center;font-size:13.5px;margin-bottom:12px"><input type="checkbox" name="enabled" ${c.enabled===false?'':'checked'}> Show the help chat on the website (when off, the floating WhatsApp button returns)</label>
       <div class="field"><label>Greeting message</label>
-        <textarea class="inp" name="greeting" maxlength="300" style="min-height:64px">${esc(c.greeting||'Namaste! Welcome to Green Ocean. Ask us about plants, delivery or your order — or tap a question below.')}</textarea></div>
+        <textarea class="inp" name="greeting" maxlength="300" rows="4" style="min-height:104px;line-height:1.55">${esc(c.greeting||'Namaste! Green Ocean me swagat hai. Plant, delivery ya apne order ke baare me kuch bhi puchho — ya neeche wala koi sawaal dabao.')}</textarea>
+        <small class="hint">Poori greeting yahin dikhegi — teesri line kati nahi rahegi.</small></div>
       <div class="row2">
         <div class="field"><label>Support hours (shown in chat)</label>
           <input class="inp" name="hoursText" maxlength="60" value="${esc(c.hoursText||'Mon–Sat, 9 am – 7 pm')}"></div>
@@ -584,6 +684,18 @@ function admChat(){
     </form></div>`,
   'Help Chat','Greeting, support hours and instant answers for the website chat.');
 }
+/* Round 16 — checkbox badalte hi pill sach bole: save se pehle
+   "Chat is ON" chipka nahi rahega jab malik band kar chuka ho. */
+document.addEventListener('change',e=>{
+  const cb=e.target;
+  if(!cb||cb.name!=='enabled'||!cb.closest||!cb.closest('form[data-act="chatSettings"]'))return;
+  const pill=document.getElementById('chatStatePill'); if(!pill)return;
+  const savedOn=pill.dataset.saved!=='off';
+  if(cb.checked&&savedOn){pill.className='pill green';pill.textContent='Chat is ON';}
+  else if(cb.checked&&!savedOn){pill.className='pill amber';pill.textContent='Save karne par chat ON hoga';}
+  else if(!cb.checked&&savedOn){pill.className='pill amber';pill.textContent='Save karne par chat band hoga';}
+  else{pill.className='pill grey';pill.textContent='Chat is OFF';}
+});
 document.addEventListener('submit',e=>{
   const f=e.target; if(!f||f.dataset.act!=='chatSettings')return;
   e.preventDefault(); e.stopImmediatePropagation();

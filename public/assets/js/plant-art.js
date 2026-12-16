@@ -32,6 +32,7 @@ const I={
  brush:'<path d="M4 20c3 1 5-1 5-3 0-1.5-1-2.5-2.5-2.5C5 14.5 4 16 4 20Z"/><path d="M10 15 20 5l-1.5-1.5L8.5 13.5"/>',
  chart:'<path d="M4 20V4"/><path d="M4 20h16"/><path d="M8 17V11M13 17V7M18 17v-4"/>',
  gear:'<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
+ logout:'<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="M14 8l4 4-4 4"/><path d="M18 12H7"/>',
  home:'<path d="m3 11 9-7 9 7"/><path d="M6 10v10h12V10"/>',
  back:'<path d="M20 12H4"/><path d="m10 6-6 6 6 6"/>',
  bell:'<path d="M18 16V11a6 6 0 1 0-12 0v5l-1.5 2.5h15L18 16Z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
@@ -128,12 +129,16 @@ const artURI=key=>'data:image/svg+xml;utf8,'+encodeURIComponent(artFor(key));
 /* photo if admin set one, else built-in artwork. Broken photo falls back automatically. */
 /* Admin-entered URLs are untrusted input: only http(s), site-relative, img: keys
    and data:image may reach an <img src> or <a href>. javascript:/data:text never do. */
+/* Tab/newline ghusa "java\tscript:" bhi pakdo — browser scheme me
+   ye akshar hata kar padhta hai. */
+function dangerousScheme(t){ const flat=String(t||'').replace(/[\u0000-\u0020]+/g,'');
+  return /^(javascript|vbscript):/i.test(flat)||/^data:/i.test(flat); }
 function safeImgUrl(v){ const t=String(v||'').trim(); if(!t)return '';
   if(/^data:/i.test(t))return /^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);/i.test(t)?t:'';
-  if(/^(javascript|vbscript):/i.test(t))return '';
+  if(dangerousScheme(t))return '';
   return t; }
 function safeLink(v){ const t=String(v||'').trim(); if(!t)return '#/shop';
-  if(/^(javascript|vbscript|data):/i.test(t))return '#/shop';
+  if(dangerousScheme(t))return '#/shop';
   return t; }
 function src(v){ if(!v) return ''; if(v.slice(0,4)==='img:'){ const k=v.slice(4),ov=(typeof DB!=='undefined'&&DB&&DB.settings&&DB.settings.media&&DB.settings.media[k])||''; return safeImgUrl(ov||((typeof IMG!=='undefined'&&IMG[k])||'')); } return safeImgUrl(v); }
 function pic(item,cls='',priority='auto'){
@@ -149,6 +154,39 @@ function pic(item,cls='',priority='auto'){
 }
 /* Broken-photo fallback without an inline onerror handler, so the CSP needs
    no 'unsafe-inline' for scripts. Capture phase: img error does not bubble. */
+/* Chhoti seed photo (92px) bade card (172px) me phail kar dhundhli
+   aur gol kati dikhti thi. Asal size se bahut chhoti photo ko card
+   me seemit bada karke (1.5x tak) poora dikhao — asal badi photo
+   malik lagayega to ye niyam apne aap nahi lagega. */
+if(typeof document!=='undefined')document.addEventListener('load',e=>{
+  const t=e.target;
+  if(!t||t.tagName!=='IMG'||!t.naturalWidth)return;
+  /* Admin media card: abhi wali photo ka asal size saaf likho — card
+     pehle sirf "600 × 600" bolta tha jabki asal file 102×79 thi. */
+  if(t.classList&&t.classList.contains('media-actual-img')){
+    const host=t.closest('.media-card,.media-upload-preview,.mtile');
+    const note=host?host.querySelector('.media-actual'):null;
+    const sw=+t.dataset.specW||0,sh=+t.dataset.specH||0;
+    if(note)note.textContent='Abhi wali photo: '+t.naturalWidth+' × '+t.naturalHeight+' px'+
+      ((sw&&t.naturalWidth<sw*0.7)?' — ye chhoti hai, badi photo lagao to saaf dikhegi':'');
+  }
+  if(!t.closest||!t.closest('.card .ph,.pdp .big,.mtile .ph,.blog-card-pro .img,.promo-img,.media-card-img,.media-upload-preview .preview,.article-cover,.care-v3-feature-img,.care-v3-guide-img'))return;
+  const boxW=t.parentElement?t.parentElement.clientWidth:0;
+  if(boxW&&t.naturalWidth<boxW*0.85){t.classList.add('img-small');t.style.setProperty('--nat-w',t.naturalWidth+'px');
+    /* Round 15 — category wali 92px gol-ghare thumb (Desk Buddy jaisi)
+       bade frame me gol rekha dikhati thi. Itni chhoti photo ko CSS
+       se thoda aur crop-zoom karke ghara frame se bahar dhakelo;
+       asal badi photo malik lagayega to ye niyam lagega hi nahi. */
+    if(t.naturalWidth<=110)t.classList.add('img-tiny');
+    /* Round 9 — chhoti photo bade frame me aadhi khali pale jagah chhodti
+       thi (Money Plant PDP). Frame ke peeche usi photo ka halka dhundhla
+       roop bhar do (CSS .ph-fill::before) — kinare photo ke rang se mel
+       khate hain, asal photo beech me saaf dikhti hai. Asal badi photo
+       par ye niyam lagta hi nahi. */
+    const host=t.parentElement;
+    if(host&&t.currentSrc){host.classList.add('ph-fill');
+      host.style.setProperty('--ph-bg','url("'+t.currentSrc.replace(/"/g,'%22')+'")');}}
+},true);
 if(typeof document!=='undefined')document.addEventListener('error',e=>{
   const t=e.target;
   if(t&&t.tagName==='IMG'&&t.dataset&&t.dataset.fb){ const fb=t.dataset.fb; delete t.dataset.fb; t.src=fb; }

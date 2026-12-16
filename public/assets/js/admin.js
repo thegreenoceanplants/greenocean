@@ -6,7 +6,7 @@ const NAV=[['dashboard','Dashboard','home'],['products','Products','box'],['cate
 
 function adminLogin(){
   return `<div style="min-height:100vh;display:grid;place-items:center;padding:20px;background:linear-gradient(140deg,#0C3A28,#15563D)">
-   <form class="panel" id="admForm" novalidate style="width:100%;max-width:380px;padding:24px">
+   <form class="panel" id="admForm" novalidate style="width:100%;max-width:380px;padding:24px"><div class="form-err-box" role="alert"></div>
      <div class="logo" style="justify-content:center;margin-bottom:8px"><img src="${src('img:logo')}" alt="${esc(DB.settings.store)}" style="height:82px;width:auto;display:block;object-fit:contain"></div>
      <p style="text-align:center;color:var(--muted);font-size:13px;margin:0 0 18px">Sign in to manage the store</p>
      <div class="field"><label for="adm_user">Username</label><div class="ifield"><span class="ico">${ic('user',18)}</span>
@@ -18,11 +18,15 @@ function adminLogin(){
      <p style="text-align:center;margin:10px 0 0"><a href="#/" style="font-size:13px;color:var(--green-700);font-weight:600">${ic('back',14)} Back to website</a></p>
    </form></div>`;
 }
+/* Round 16 — low stock ka EK niyam har jagah: sirf chalu (active)
+   product, stock 1-5. Band product low-stock ginati/pill me nahi
+   aayega (wo bik hi nahi raha); stock 0 = out of stock, alag ginati. */
+const isLowStock=p=>p.active!==false&&+p.stock>0&&+p.stock<6;
 function adminNavBadge(key){
   if(key==='orders'){const n=DB.orders.filter(o=>o.status==='Processing').length;return n?`<span class="admin-nav-badge warn">${n}</span>`:'';}
   if(key==='returns'){const n=(API.returns||[]).filter(r=>['Requested','Under review'].includes(r.status)).length;return n?`<span class="admin-nav-badge alert">${n}</span>`:'';}
   if(key==='messages'){const n=(API.messages||[]).filter(m=>!m.read).length;return n?`<span class="admin-nav-badge alert">${n}</span>`:'';}
-  if(key==='inventory'){const n=DB.products.filter(p=>p.active&&p.stock<6).length;return n?`<span class="admin-nav-badge warn">${n}</span>`:'';}
+  if(key==='inventory'){const n=DB.products.filter(isLowStock).length;return n?`<span class="admin-nav-badge warn">${n}</span>`:'';}
   if(key==='reviews'){const n=(API.pendingReviews||[]).length;return n?`<span class="admin-nav-badge">${n}</span>`:'';}
   return '';
 }
@@ -44,14 +48,19 @@ function adminShell(page,body,title,sub,actions){
     <div class="side-top"><div class="admin-brand-logo"><img src="${src('img:logo')}" alt="${esc(DB.settings.store)}"></div><div class="admin-brand-copy"><b>${esc(DB.settings.store)}</b><span>Commerce admin</span></div></div>
     <div class="admin-store-state">${ic('globe',13)}<span>greenocean.co.in</span><i>${API.on?'LIVE':'PREVIEW'}</i></div>
     <nav>${nav}</nav>
-    <div class="side-bot"><a class="admin-side-action" href="#/">${ic('back',16)} View storefront</a><button class="admin-side-action danger" data-act="admLogout">${ic('lock',16)} Sign out</button></div>
+    <div class="side-bot"><a class="admin-side-action" href="#/">${ic('back',16)} View storefront</a><button class="admin-side-action danger" data-act="admLogout">${ic('logout',16)} Sign out</button></div>
   </aside><button class="adm-shade" type="button" data-act="admMenu" aria-label="Close admin menu"></button><div class="adm-main">
    <div class="abar"><button class="icon-btn burger" data-act="admMenu" aria-label="Menu">${ic('menu',21)}</button>
-     <form class="search admin-search" data-act="admSearch"><span>${ic('search',15)}</span><input name="q" placeholder="Search products, orders, customers..." aria-label="Search admin"></form>
+     ${(()=>{const sm={orders:['Order dhundho — naam/phone/email','Search orders by customer name, phone, email or order number'],
+       customers:['Customer dhundho — naam/phone/email','Search customers by name, email, phone or city'],
+       products:['Product dhundho — naam likho…','Search products by name'],
+       inventory:['Product dhundho — naam likho…','Search products by name']}[page]
+       ||['Product dhundho — naam likho…','Search products by name'];
+       return `<form class="search admin-search" data-act="admSearch" data-page="${esc(page)}"><span>${ic('search',15)}</span><input name="q" placeholder="${sm[0]}" aria-label="${sm[1]}"><button type="button" class="adm-search-x" data-act="admSearchClear" aria-label="Search saaf karo aur band karo">${ic('x',16)}</button></form>`;})()}
      <div class="admin-top-status">${pubBadgeHTML()}</div>
      <button class="icon-btn" data-act="notif" aria-label="Notifications">${ic('bell',19)}${(()=>{const n=DB.orders.filter(o=>['Processing','Packed'].includes(o.status)).length+(API.messages||[]).filter(m=>!m.read).length+(API.returns||[]).filter(r=>['Requested','Under review'].includes(r.status)).length;return n?`<span class="dot">${n}</span>`:'';})()}</button>
      <div class="admin-profile"><span class="av">${esc(initials)}</span><span class="admin-profile-meta"><b>Admin</b><small>${esc(DB.settings.adminEmail)}</small></span></div>
-     <button class="btn btn-line btn-sq btn-sm adm-out" data-act="admLogout" aria-label="Sign out">Sign out</button></div>
+     <button class="btn btn-line btn-sq btn-sm adm-out" data-act="admLogout" aria-label="Sign out">${ic('logout',15)}<span>Sign out</span></button></div>
    <div class="acontent">${page!=='dashboard'?backBar('Back to dashboard','#/csboss/dashboard'):''}
      ${page==='dashboard'?'':`<div class="ahead"><div><h1>${esc(title)}</h1><p>${esc(sub||'')}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap">${actions||''}</div></div>`}${body}</div>
   </div></div>`;
@@ -95,7 +104,7 @@ function admDashboard(){
   const avgOrder=activeOrders.length?Math.round(st.revenue/activeOrders.length):0;
   const processing=DB.orders.filter(o=>['Processing','Packed'].includes(o.status)).length;
   const returnPending=(API.returns||[]).filter(r=>['Requested','Under review'].includes(r.status)).length;
-  const lowStock=DB.products.filter(p=>p.active&&p.stock<6).sort((a,b)=>a.stock-b.stock);
+  const lowStock=DB.products.filter(isLowStock).sort((a,b)=>a.stock-b.stock);
   const unread=(API.messages||[]).filter(m=>!m.read).length;
   const pendingReviews=(API.pendingReviews||[]).length;
   const invUnits=DB.products.filter(p=>p.active).reduce((n,p)=>n+(+p.stock||0),0);
@@ -107,7 +116,7 @@ function admDashboard(){
   const dateSelect=`<select class="inp" style="width:auto" data-range="1" aria-label="Date range">${[[7,'Last 7 Days'],[30,'Last 30 Days'],[90,'Last 90 Days'],[365,'Last 12 Months']].map(o=>`<option value="${o[0]}" ${DASH_RANGE===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select>`;
   return adminShell('dashboard',`
    <div class="admin-dashboard-head"><div><h2>Store overview</h2><p>Orders, inventory and customer activity for Green Ocean — all in one focused view.</p></div><div class="admin-dashboard-actions">${dateSelect}<button class="btn btn-primary btn-sq" data-edit-product="new">${ic('plus',15)} Add product</button></div></div>
-   ${API.on&&API.storeMissing?`<div class="panel" style="margin-bottom:14px;border-color:#E9D29F;background:#FFF9ED"><b>${ic('bell',14)} Publish your store data</b><p style="margin:5px 0 10px;font-size:11.8px;color:var(--adm-muted)">Your live website is connected, but the shared store data has not been published yet.</p><button class="btn btn-primary btn-sq btn-sm" data-act="publishNow">Publish website now</button></div>`:''}
+   ${API.on&&API.storeMissing?`<div class="panel" id="publishBanner" style="margin-bottom:14px;border-color:#E9D29F;background:#FFF9ED"><b>${ic('bell',14)} Publish your store data</b><p style="margin:5px 0 10px;font-size:11.8px;color:var(--adm-muted)">Your live website is connected, but the shared store data has not been published yet.</p><button class="btn btn-primary btn-sq btn-sm" data-act="publishNow">Publish website now</button></div>`:''}
    ${!API.on?`<div class="panel" style="margin-bottom:14px;background:#F4F7F5"><b>${ic('eye',14)} Preview mode</b><p style="margin:5px 0 0;font-size:11.8px;color:var(--adm-muted)">Changes in this copy stay in this browser. Use the live admin at greenocean.co.in to update the public store.</p></div>`:''}
 
    <div class="admin-metric-grid">
@@ -210,14 +219,14 @@ function applyMediaAssets(){
 }
 function mediaForm(key){
   const m=mediaSpec(key);if(!m)return;const custom=!!mediaOverrides()[key];
-  openModal('Replace — '+m.label,`<div class="media-upload-preview ${m.fit==='contain'?'logo':''}"><div class="preview"><img src="${src('img:'+m.key)}" alt="${esc(m.label)}"></div><div><div class="media-spec-list"><span><b>Recommended size:</b> ${m.w} × ${m.h} px</span><span><b>Aspect:</b> ${m.w}:${m.h}</span><span><b>Used in:</b> ${esc(m.usage)}</span><span><b>File:</b> ${esc(m.format)}</span></div><div class="field" style="margin-top:12px"><label>Choose replacement image</label><input class="inp" id="mediaFile" type="file" accept="image/*"><small class="img-size-hint">Choose a photo and the crop tool opens at exactly ${m.w} × ${m.h} px — drag, zoom and turn it, or change the size inside the tool.</small></div></div></div>`,`${custom?`<button class="btn btn-danger btn-sq" id="mediaRestore">Restore original</button>`:''}<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="mediaSave" disabled>Save image</button>`);
+  openModal('Replace — '+m.label,`<div class="media-upload-preview ${m.fit==='contain'?'logo':''} ${m.w<=m.h?'square':''}"><div class="preview" style="aspect-ratio:${m.w}/${m.h}"><img class="media-actual-img" data-spec-w="${m.w}" data-spec-h="${m.h}" src="${src('img:'+m.key)}" alt="${esc(m.label)}"></div><div><div class="media-spec-list"><span><b>Lagana hai (sahi size):</b> ${m.w} × ${m.h} px</span><span class="media-actual"></span><span><b>Aakaar:</b> ${m.w}:${m.h}</span><span><b>Kahan lagti hai:</b> ${esc(m.usage)}</span><span><b>Photo:</b> koi bhi aam photo chalegi</span></div><div class="field" style="margin-top:12px"><label>Choose replacement image</label><input class="inp" id="mediaFile" type="file" accept="image/*"><small class="img-size-hint">Choose a photo and the crop tool opens at exactly ${m.w} × ${m.h} px — drag, zoom and turn it, or change the size inside the tool.</small></div></div></div>`,`${custom?`<button class="btn btn-danger btn-sq" id="mediaRestore">Restore original</button>`:''}<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="mediaSave" disabled>Save image</button>`);
   let ready=null,orig='';const fi=$('#mediaFile'),sv=$('#mediaSave');cropOnChange(fi,{title:'Crop — '+m.label,outW:m.w,outH:m.h,transparent:m.fit==='contain'},(u,meta)=>{ready=u;orig=meta.w+' × '+meta.h;sv.disabled=false;toast('Image ready ('+meta.w+' × '+meta.h+') — press Save image');});
   sv.onclick=async()=>{if(!ready)return;const oldLabel=sv.textContent;sv.disabled=true;sv.textContent='Uploading…';try{const u=await storeImageValue(ready,mediaOverrides()[key]||'');mediaOverrides()[key]=u;save();applyMediaAssets();closeLayer('saved');paint();toast(m.label+' updated — old uploaded file will be removed automatically');}catch(e){sv.disabled=false;sv.textContent=oldLabel;toast(e.message||'Image upload failed',true);}};
   const rr=$('#mediaRestore');if(rr)rr.onclick=()=>{closeLayer();mediaReset(key);};
 }
 function admMedia(){
   const groups=[...new Set(MEDIA_SPECS.map(x=>x.group))];
-  const groupHtml=groups.map(g=>`<section class="media-group"><div class="media-group-head"><div><h3>${esc(g)}</h3><p>These are shared website images. Changing one updates every place that uses the same asset.</p></div></div><div class="media-grid">${MEDIA_SPECS.filter(x=>x.group===g).map(m=>`<article class="media-card ${m.fit==='contain'?'logo':''}"><div class="media-card-img"><img src="${src('img:'+m.key)}" alt="${esc(m.label)}" loading="lazy"></div><div class="media-card-body"><b>${esc(m.label)}</b><small>${esc(m.usage)}</small><span class="media-size">${ic('image',11)} ${m.w} × ${m.h} px</span><div class="media-actions"><button class="btn btn-line btn-sq" data-edit-media="${m.key}">${ic('edit',12)} Replace</button>${mediaOverrides()[m.key]?`<button class="btn btn-danger btn-sq" data-reset-media="${m.key}">Original</button>`:''}</div></div></article>`).join('')}</div></section>`).join('');
+  const groupHtml=groups.map(g=>`<section class="media-group"><div class="media-group-head"><div><h3>${esc(g)}</h3><p>These are shared website images. Changing one updates every place that uses the same asset.</p></div></div><div class="media-grid">${MEDIA_SPECS.filter(x=>x.group===g).map(m=>`<article class="media-card ${m.fit==='contain'?'logo':''} ${m.w<=m.h?'square':''}"><div class="media-card-img" style="aspect-ratio:${m.w}/${m.h}"><img class="media-actual-img" data-spec-w="${m.w}" data-spec-h="${m.h}" src="${src('img:'+m.key)}" alt="${esc(m.label)}" loading="lazy"></div><div class="media-card-body"><b>${esc(m.label)}</b><small>${esc(m.usage)}</small><span class="media-size">${ic('image',11)} Lagana hai: ${m.w} × ${m.h} px</span><span class="media-actual" aria-live="polite"></span><div class="media-actions"><button class="btn btn-line btn-sq" data-edit-media="${m.key}">${ic('edit',12)} Replace</button>${mediaOverrides()[m.key]?`<button class="btn btn-danger btn-sq" data-reset-media="${m.key}">Original</button>`:''}</div></div></article>`).join('')}</div></section>`).join('');
   const dyn=[
     ['products','Product photos','1200 × 1200 px','Square product cards + product detail page','box'],
     ['categories','Category photos','1000 × 1000 px','Homepage category circles + category browsing','grid'],
@@ -225,40 +234,40 @@ function admMedia(){
     ['reviews','Customer review photos','900 × 900 px','Review gallery / customer photo evidence','star'],
     ['banners','Homepage slider images','979 × 322 px','Exact homepage slider artwork — keep this exact size','image']
   ];
-  return adminShell('media',`<div class="media-guide-note"><b>Image size guide:</b> Replace images using the dimensions shown below. Keeping the same dimensions/aspect ratio prevents unwanted cropping, height changes and mobile layout shifts. Homepage slider artwork must stay exactly <b>979 × 322 px</b>.<br><b>Automatic replacement:</b> after a new admin-uploaded image is published, the previous admin-uploaded file is removed from server storage automatically.</div><section class="media-group"><div class="media-group-head"><div><h3>Images managed in their own sections</h3><p>These images belong to individual products/content, so edit them from the linked admin page.</p></div></div><div class="media-dynamic-grid">${dyn.map(x=>`<button class="media-dynamic-card" data-link="#/csboss/${x[0]}"><span class="mi">${ic(x[4],16)}</span><b>${x[1]}</b><span class="size">${x[2]}</span><small>${x[3]}</small></button>`).join('')}</div></section>${groupHtml}`,'Media & Image Sizes','Change every shared website image from one place, with the correct replacement dimensions.');
+  return adminShell('media',`<div class="media-guide-note"><b>Image size guide:</b> Replace images using the dimensions shown below. Keeping the same dimensions/aspect ratio prevents unwanted cropping, height changes and mobile layout shifts. Homepage slider artwork must stay exactly <b>979 × 322 px</b>.<br><b>Automatic replacement:</b> after a new admin-uploaded image is published, the previous admin-uploaded file is apne aap hat jati hai.</div><section class="media-group"><div class="media-group-head"><div><h3>Images managed in their own sections</h3><p>These images belong to individual products/content, so edit them from the linked admin page.</p></div></div><div class="media-dynamic-grid">${dyn.map(x=>`<button class="media-dynamic-card" data-link="#/csboss/${x[0]}"><span class="mi">${ic(x[4],16)}</span><b>${x[1]}</b><span class="size">${x[2]}</span><small>${x[3]}</small></button>`).join('')}</div></section>${groupHtml}`,'Media & Image Sizes','Change every shared website image from one place, with the correct replacement dimensions.');
 }
 
 /* ---------- admin: products ---------- */
 function admProducts(q){
   const term=(new URLSearchParams(q||'')).get('q')||'';
   let list=DB.products;
-  if(term)list=list.filter(p=>(p.name+p.sub).toLowerCase().includes(term.toLowerCase()));
+  if(term)list=list.filter(p=>((p.name||'')+' '+(p.sub||'')+' '+((cat(p.cat)||{}).name||'')).toLowerCase().includes(term.trim().toLowerCase()));
   return adminShell('products',`<div class="panel"><div class="scroll-x"><table class="tbl">
    <thead><tr><th>Image</th><th>Name</th><th>Category</th><th>Price</th><th>Stock</th><th>Status</th><th>Actions</th></tr></thead>
    <tbody>${list.map(p=>`<tr><td>${pic(p,'thumb')}</td>
      <td><b>${esc(p.name)}</b><br><small style="color:var(--muted)">${esc(p.sub||'')}</small></td>
      <td>${esc((cat(p.cat)||{}).name||'—')}</td><td>${money(p.price)}${p.mrp>p.price?`<br><small style="color:var(--muted)"><s>${money(p.mrp)}</s></small>`:''}</td>
-     <td>${p.stock<6?`<span class="pill red">${p.stock} left</span>`:p.stock}</td>
+     <td>${p.active!==false&&p.stock<6?`<span class="pill red">${p.stock} left</span>`:p.stock}</td>
      <td><span class="pill ${p.active?'green':'grey'}">${p.active?'Active':'Hidden'}</span></td>
      <td style="white-space:nowrap"><button class="btn btn-sm btn-line btn-sq" data-edit-product="${p.id}">${ic('edit',14)} Edit</button>
        <button class="btn btn-sm btn-line btn-sq" data-toggle-product="${p.id}">${p.active?'Hide':'Show'}</button>
-       <button class="btn btn-sm btn-danger btn-sq" data-del-product="${p.id}">${ic('trash',14)}</button></td></tr>`).join('')||
-     `<tr><td colspan="7"><div class="empty">No products match that search.</div></td></tr>`}</tbody></table></div></div>`,
-   'Products',`${DB.products.length} products · ${DB.products.filter(p=>p.stock<6).length} low on stock`,
+       <button class="btn btn-sm btn-danger btn-sq adm-icon-btn" data-del-product="${p.id}" aria-label="Delete product ${esc(p.name)}">${ic('trash',14)}</button></td></tr>`).join('')||
+     `<tr><td colspan="7"><div class="empty">Is search par koi product nahi mila.<br>Naam thoda badal kar dhundho, ya upar search saaf karke saare product dekho.</div></td></tr>`}</tbody></table></div></div>`,
+   'Products',`${DB.products.length} products${term?' · search par '+list.length+' mile':''} · ${DB.products.filter(isLowStock).length} low on stock`,
    `<button class="btn btn-primary btn-sq" data-edit-product="new">${ic('plus',15)} Add New Product</button>`);
 }
 function productForm(id){
   const p=id==='new'?{id:'',name:'',sub:'',cat:DB.categories[0].id,price:'',mrp:'',stock:10,art:'bush',img:'',desc:'',active:true,rating:0,reviews:0,badge:'',care:{light:'Bright indirect',water:'Weekly',pet:'Keep away from pets'}}:prod(id);
   if(!p)return;
   openModal(id==='new'?'Add new product':'Edit product',`<form id="pForm" novalidate>
-    <div class="field"><label>Product name</label><input class="inp" name="name" data-v="title" data-label="Product name" value="${esc(p.name)}"></div>
+    <div class="field"><label>Product name <span class="req" aria-hidden="true">*</span></label><input class="inp" name="name" data-v="title" data-label="Product name" value="${esc(p.name)}"></div>
     <div class="row2"><div class="field"><label>Short line</label><input class="inp" name="sub" value="${esc(p.sub||'')}" placeholder="Air purifying"></div>
       <div class="field"><label>Category</label><select class="inp" name="cat">${DB.categories.map(c=>`<option value="${c.id}" ${p.cat===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div></div>
-    <div class="row2"><div class="field"><label>Selling price (₹)</label><input class="inp" type="number" name="price" data-v="price" data-label="Price" min="1" value="${p.price}"></div>
+    <div class="row2"><div class="field"><label>Selling price (₹) <span class="req" aria-hidden="true">*</span></label><input class="inp" type="number" name="price" data-v="price" data-label="Price" min="1" value="${p.price}"></div>
       <div class="field"><label>MRP (₹)</label><input class="inp" type="number" name="mrp" min="0" value="${p.mrp||''}"></div></div>
-    <div class="row2"><div class="field"><label>Stock</label><input class="inp" type="number" name="stock" data-v="num" data-label="Stock" min="0" value="${p.stock}"></div>
+    <div class="row2"><div class="field"><label>Stock <span class="req" aria-hidden="true">*</span></label><input class="inp" type="number" name="stock" data-v="num" data-label="Stock" min="0" value="${p.stock}"></div>
       <div class="field"><label>Badge</label><input class="inp" name="badge" value="${esc(p.badge||'')}" placeholder="Bestseller / New"></div></div>
-    <div class="field"><label>Description</label><textarea class="inp" name="desc" data-v="text" data-label="Description">${esc(p.desc||'')}</textarea></div>
+    <div class="field"><label>Description <span class="req" aria-hidden="true">*</span></label><textarea class="inp" name="desc" data-v="text" data-label="Description">${esc(p.desc||'')}</textarea></div>
     <div class="row2"><div class="field"><label>Light</label><input class="inp" name="light" value="${esc(p.care.light)}"></div>
       <div class="field"><label>Water</label><input class="inp" name="water" value="${esc(p.care.water)}"></div></div>
     <div class="field"><label>Pet note</label><input class="inp" name="pet" value="${esc(p.care.pet)}"></div>
@@ -270,10 +279,11 @@ function productForm(id){
     <label style="display:flex;gap:8px;align-items:center;font-size:13.5px"><input type="checkbox" name="active" ${p.active?'checked':''}> Show on website</label>
     <input type="hidden" name="id" value="${esc(p.id)}"></form>`,
     `<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="pSave">${id==='new'?'Add product':'Save changes'}</button>`);
-  let newImg=null;
-  cropOnChange($('#pFile'),{title:'Crop product photo',presetId:'product'},u=>{newImg=u;toast('Photo ready — press save');});
+  let newImg=draftPhotoFor('#pForm')||null; if(newImg)showPhotoPreview('#pForm',newImg);
+  cropOnChange($('#pFile'),{title:'Crop product photo',presetId:'product'},u=>{newImg=u;rememberDraftPhoto('#pForm',u);showPhotoPreview('#pForm',u);toast('Photo ready — press save');});
   $('#pSave').onclick=async()=>{
     const f=$('#pForm'); if(!validateForm(f))return;
+    if(!confirmNoPhoto(id==='new',!!(newImg||p.img),'Product'))return;
     const btn=$('#pSave'),label=btn.textContent,d=Object.fromEntries(new FormData(f).entries());btn.disabled=true;btn.textContent=newImg?'Uploading…':'Saving…';
     try{const img=newImg?await storeImageValue(newImg,p.img||''):(p.img||'');
     const obj={id:d.id||uid('p'),name:d.name,sub:d.sub,cat:d.cat,price:+d.price,mrp:+d.mrp||+d.price,stock:+d.stock,
@@ -290,21 +300,21 @@ function admCategories(){
     <span class="ph" style="aspect-ratio:1">${pic(c)}</span><span class="bd"><b>${esc(c.name)}</b>
     <small>${DB.products.filter(p=>p.cat===c.id).length} products · ${c.active===false?'Hidden':'Visible'} · order ${c.order||DB.categories.indexOf(c)+1}</small>
     <span style="display:flex;gap:6px;margin-top:8px"><button class="btn btn-sm btn-line btn-sq" data-edit-cat="${c.id}">Edit</button>
-    <button class="btn btn-sm btn-danger btn-sq" data-del-cat="${c.id}">${ic('trash',13)}</button></span></span></div>`).join('')}</div>`,
+    <button class="btn btn-sm btn-danger btn-sq adm-icon-btn" data-del-cat="${c.id}" aria-label="Delete category ${esc(c.name)}">${ic('trash',13)}</button></span></span></div>`).join('')}</div>`,
    'Categories','Group your plants the way customers shop.',
    `<button class="btn btn-primary btn-sq" data-edit-cat="new">${ic('plus',15)} Add Category</button>`);
 }
 function catForm(id){
   const c=id==='new'?{id:'',name:'',slug:'',desc:'',art:'bush',img:'',active:true,order:DB.categories.length+1}:cat(id); if(!c)return;
   openModal(id==='new'?'Add category':'Edit category',`<form id="cForm" novalidate>
-    <div class="field"><label>Name</label><input class="inp" name="name" data-v="title" data-label="Category name" value="${esc(c.name)}"></div>
+    <div class="field"><label>Name <span class="req" aria-hidden="true">*</span></label><input class="inp" name="name" data-v="title" data-label="Category name" value="${esc(c.name)}"></div>
     <div class="field"><label>Short description</label><input class="inp" name="desc" value="${esc(c.desc||'')}"></div><div class="row2"><div class="field"><label>Display order</label><input class="inp" type="number" min="1" name="order" value="${c.order||DB.categories.indexOf(c)+1}"></div><label style="display:flex;gap:8px;align-items:center;font-size:13.5px;padding-top:28px"><input type="checkbox" name="active" ${c.active!==false?'checked':''}> Visible on storefront</label></div>
     <div class="field"><label>Photo</label><div style="display:flex;gap:10px;align-items:center">${pic(c,'thumb')}
       <input class="inp" type="file" accept="image/*" id="cFile"></div><small class="img-size-hint">Category image size: <b>1000 × 1000 px</b> (1:1 square). Choose a photo and the crop tool opens.</small></div>
     <input type="hidden" name="id" value="${esc(c.id)}"></form>`,
     `<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="cSave">Save</button>`);
-  let ni=null; cropOnChange($('#cFile'),{title:'Crop category photo',presetId:'category'},u=>{ni=u;toast('Photo ready — press save');});
-  $('#cSave').onclick=async()=>{const f=$('#cForm'); if(!validateForm(f))return;
+  let ni=draftPhotoFor('#cForm')||null; if(ni)showPhotoPreview('#cForm',ni); cropOnChange($('#cFile'),{title:'Crop category photo',presetId:'category'},u=>{ni=u;rememberDraftPhoto('#cForm',u);showPhotoPreview('#cForm',u);toast('Photo ready — press save');});
+  $('#cSave').onclick=async()=>{const f=$('#cForm'); if(!validateForm(f))return; if(!confirmNoPhoto(id==='new',!!(ni||c.img),'Category'))return;
     const btn=$('#cSave'),label=btn.textContent,d=Object.fromEntries(new FormData(f).entries());btn.disabled=true;btn.textContent=ni?'Uploading…':'Saving…';
     try{const img=ni?await storeImageValue(ni,c.img||''):(c.img||'');
     const obj={id:d.id||uid('c'),name:d.name,desc:d.desc,slug:d.name.toLowerCase().replace(/\W+/g,'-'),active:!!d.active,order:+d.order||99,art:c.art||'bush',img};
@@ -337,14 +347,14 @@ function refundPill(e){
 function refundPanelHTML(o){
   const info=refundInfo(o);
   if(!info.gateway)
-    return `<div class="order-detail-box" style="margin-top:12px"><h4>Refund</h4><p>Cash on Delivery order — no online payment was taken, so there is no gateway refund to send.</p></div>`;
+    return `<div class="order-detail-box" style="margin-top:12px"><h4>Refund</h4><p>Cash on Delivery order hai — online paisa liya hi nahi gaya, isliye online refund bhejne ko kuch nahi hai. Refund dena ho to customer se baat karke alag se do.</p></div>`;
   const rows=info.entries.slice().reverse().map(e=>`<div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;padding:7px 0;border-top:1px solid var(--adm-border,#E2E7E3)">
     ${refundPill(e)}<b>${money(e.amount)}</b>
-    <span style="font-size:11.5px;color:var(--muted)">${esc(String(e.initiatedAt||'').slice(0,10))} · ${esc(e.gateway||info.gateway)}${e.gatewayRefundId?' · refund id '+esc(e.gatewayRefundId):''}<br>ref ${esc(e.reference||'')}${e.attempts>1?' · attempts '+e.attempts:''}</span>
-    ${e.status==='failed'?`<span style="flex-basis:100%;font-size:12px;color:var(--red)">${esc(e.error||'The gateway refused this refund.')}</span><button class="btn btn-sm btn-primary btn-sq" data-refund-retry="${esc(o.id)}" data-amount="${Number(e.amount)}">Retry refund of ${money(e.amount)}</button>`:''}
+    <span style="font-size:11.5px;color:var(--muted)">${esc(String(e.initiatedAt||'').slice(0,10))} · ${esc(e.gateway||info.gateway)}${e.gatewayRefundId?' · refund number '+esc(e.gatewayRefundId):''}<br>hawala number ${esc(e.reference||'')}${e.attempts>1?' · koshish '+e.attempts+' baar':''}</span>
+    ${e.status==='failed'?`<span style="flex-basis:100%;font-size:12px;color:var(--red)">${esc(e.error||'Payment company ne ye refund mana kar diya.')}</span><button class="btn btn-sm btn-primary btn-sq" data-refund-retry="${esc(o.id)}" data-amount="${Number(e.amount)}">Retry refund of ${money(e.amount)}</button>`:''}
   </div>`).join('');
   const form=info.remaining>0?`<div class="row2" style="margin-top:10px">
-      <div class="field"><label>Refund amount (₹)</label><input class="inp" id="refundAmountInput" type="number" min="1" step="0.01" max="${info.remaining}" value="${info.remaining}">
+      <div class="field"><label>Refund amount (₹) <span class="req" aria-hidden="true">*</span></label><input class="inp" id="refundAmountInput" type="number" min="1" step="0.01" max="${info.remaining}" value="${info.remaining}">
       <small class="hint">Full remaining amount is filled in. Reduce it only if you are keeping part, e.g. the delivery charge. It can never exceed what the customer paid.</small></div>
       <div class="field"><label>Reason (optional)</label><input class="inp" id="refundReasonInput" placeholder="e.g. Order cancelled / plant damaged"></div>
     </div>
@@ -355,22 +365,29 @@ function refundPanelHTML(o){
     <p>Paid <b>${money(info.paid)}</b> · Refunded <b>${money(info.refunded)}</b> · Still refundable <b>${money(info.remaining)}</b></p>${rows}${form}</div>`;
 }
 function admOrders(q){
-  const f=(new URLSearchParams(q||'')).get('status')||'All';
+  const params=new URLSearchParams(q||'');
+  const f=params.get('status')||'All';
+  const term=(params.get('q')||'').trim();
   const tabs=['All','Processing','Packed','Shipped','Out for delivery','Delivered','Cancelled'];
-  const list=f==='All'?DB.orders:DB.orders.filter(o=>o.status===f);
+  let list=f==='All'?DB.orders:DB.orders.filter(o=>o.status===f);
+  if(term){const t=term.toLowerCase().replace(/^#/,'');const digits=term.replace(/[^0-9]/g,'');
+    list=list.filter(o=>String(o.name||'').toLowerCase().includes(t)
+      ||String(o.id||'').toLowerCase().includes(t)
+      ||String(o.email||'').toLowerCase().includes(t)
+      ||(digits.length>=3&&String(o.phone||'').replace(/[^0-9]/g,'').includes(digits)));}
   const count=st=>DB.orders.filter(o=>o.status===st).length;
   return adminShell('orders',`
    <div class="ops-stats"><div class="ops-stat warn"><span class="oi">${ic('clock',16)}</span><span><small>Processing</small><b>${count('Processing')}</b></span></div><div class="ops-stat"><span class="oi">${ic('box',16)}</span><span><small>Packed</small><b>${count('Packed')}</b></span></div><div class="ops-stat blue"><span class="oi">${ic('truck',16)}</span><span><small>In transit</small><b>${count('Shipped')+count('Out for delivery')}</b></span></div><div class="ops-stat"><span class="oi">${ic('check',16)}</span><span><small>Delivered</small><b>${count('Delivered')}</b></span></div><div class="ops-stat red"><span class="oi">${ic('x',16)}</span><span><small>Cancelled</small><b>${count('Cancelled')}</b></span></div></div>
-   <div class="ops-filterbar"><div class="ops-tabs">${tabs.map(t=>`<button class="tab ${f===t?'on':''}" data-link="#/csboss/orders?status=${encodeURIComponent(t)}">${t} (${t==='All'?DB.orders.length:count(t)})</button>`).join('')}</div></div>
+   <div class="ops-filterbar"><span class="ops-tabs-hint">Swipe sideways for more →</span><div class="ops-tabs">${tabs.map(t=>`<button class="tab ${f===t?'on':''}" data-link="#/csboss/orders?status=${encodeURIComponent(t)}">${t} (${t==='All'?DB.orders.length:count(t)})</button>`).join('')}</div></div>
    <div class="panel"><div class="scroll-x"><table class="tbl"><thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>Delivery</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-    ${list.map(o=>`<tr><td><span class="order-id">#${esc(o.id)}</span><br><small style="color:var(--adm-muted)">${esc(o.date)} · ${esc(o.pay)}</small></td><td class="order-customer"><b>${esc(o.name)}</b><small>${esc(o.phone)} · ${esc(o.email)}</small></td><td>${(o.items||[]).reduce((n,i)=>n+(+i.qty||0),0)}</td><td><b>${money(o.total)}</b></td><td class="order-ship">${o.courier?`<b>${esc(o.courier)}</b><small>${esc(o.awb||'Tracking pending')}</small>`:'<span style="color:var(--adm-muted)">Not assigned</span>'}</td><td><span class="order-status ${orderStatusClass(o.status)}">${esc(o.status)}</span>${(()=>{const ri=refundInfo(o),last=ri.entries[ri.entries.length-1];return last?`<div style="margin-top:5px">${refundPill(last)} <small>${money(ri.refunded)}</small></div>`:'';})()}</td><td><div class="order-actions"><button class="btn btn-sm btn-line btn-sq" data-view-order="${o.id}">${ic('eye',13)} View</button><a class="btn btn-sm btn-line btn-sq" target="_blank" rel="noopener" href="/invoice/${encodeURIComponent(o.id)}?email=${encodeURIComponent(o.email)}&phone=${encodeURIComponent(String(o.phone||'').replace(/[^0-9]/g,'').slice(-4))}">${ic('doc',13)} Invoice</a><button class="btn btn-sm btn-primary btn-sq" data-fulfill-order="${o.id}">${ic('edit',13)} Update</button></div></td></tr>`).join('')||`<tr><td colspan="7"><div class="empty">No orders in this view.</div></td></tr>`}</tbody></table></div></div>`,
-   'Orders',`${DB.orders.length} total orders · ${count('Processing')+count('Packed')} need fulfilment`,
-   `<button class="btn btn-line btn-sq" data-act="exportOrders">${ic('doc',15)} Export CSV</button>`);
+    ${list.map(o=>`<tr><td><span class="order-id">#${esc(o.id)}</span><br><small style="color:var(--adm-muted)">${esc(o.date)} · ${esc(o.pay)}</small></td><td class="order-customer"><b>${esc(o.name)}</b><small>${esc(o.phone)} · ${esc(o.email)}</small></td><td>${(o.items||[]).reduce((n,i)=>n+(+i.qty||0),0)}</td><td><b>${money(o.total)}</b></td><td class="order-ship">${o.courier?`<b>${esc(o.courier)}</b><small>${esc(o.awb||'Tracking pending')}</small>`:'<span style="color:var(--adm-muted)">Not assigned</span>'}</td><td><span class="order-status ${orderStatusClass(o.status)}">${esc(o.status)}</span>${(()=>{const ri=refundInfo(o),last=ri.entries[ri.entries.length-1];return last?`<div style="margin-top:5px">${refundPill(last)} <small>${money(ri.refunded)}</small></div>`:'';})()}</td><td><div class="order-actions"><button class="btn btn-sm btn-line btn-sq" data-view-order="${o.id}">${ic('eye',13)} View</button><a class="btn btn-sm btn-line btn-sq" target="_blank" rel="noopener" href="/invoice/${encodeURIComponent(o.id)}?email=${encodeURIComponent(o.email)}&phone=${encodeURIComponent(String(o.phone||'').replace(/[^0-9]/g,''))}">${ic('doc',13)} Invoice</a><button class="btn btn-sm btn-primary btn-sq" data-fulfill-order="${o.id}">${ic('edit',13)} Update</button></div></td></tr>`).join('')||`<tr><td colspan="7"><div class="empty">${term?'Is search par koi order nahi mila.<br>Naam, phone, email ya order number check karo, ya upar search saaf karke saare order dekho.':'No orders in this view.<br>Naya order aane par yahan dikhega — tab tak kuch karne ki zaroorat nahi hai.'}</div></td></tr>`}</tbody></table></div></div>`,
+   'Orders',`${DB.orders.length} total orders${term?' · search par '+list.length+' mile':''} · ${count('Processing')+count('Packed')} need fulfilment`,
+   `<button class="btn btn-line btn-sq" data-act="exportOrders">${ic('doc',15)} List download karo (Excel file)</button>`);
 }
 function orderView(id){
   const o=DB.orders.find(x=>x.id===id);if(!o)return;
-  openModal('Order #'+o.id,`<div class="order-detail-head"><div><span class="order-status ${orderStatusClass(o.status)}">${esc(o.status)}</span><div class="order-detail-meta"><span>${esc(o.date)}</span><span>•</span><span>${esc(o.pay)}${o.payment&&o.payment.ref?' ('+esc(o.payment.ref)+')':''}</span><span>•</span><span>${money(o.total)}</span></div></div>${o.returnStatus?`<span class="return-status ${orderStatusClass(o.returnStatus)}">Return: ${esc(o.returnStatus)}</span>`:''}</div>
-    ${orderTimeline(o)}<div class="order-detail-grid"><div class="order-detail-box"><h4>Customer</h4><p><b>${esc(o.name)}</b><br>${esc(o.phone)}<br>${esc(o.email)}</p></div><div class="order-detail-box"><h4>Delivery address</h4><p>${esc(o.address)}${o.state?`<br><b>State:</b> ${esc(o.state)}`:''}</p></div><div class="order-detail-box"><h4>Shipment</h4><p>${o.courier?`<b>${esc(o.courier)}</b><br>`:''}${o.awb?`AWB: ${esc(o.awb)}<br>`:''}${o.trackingUrl?`<a class="auth-link" href="${esc(o.trackingUrl)}" target="_blank" rel="noopener">Open tracking ↗</a>`:'Tracking not added yet'}</p></div><div class="order-detail-box"><h4>Admin note</h4><p>${esc(o.adminNote||'No internal note.')}</p></div></div>
+  openModal('Order #'+o.id,`<div class="order-detail-head"><div><span class="order-status ${orderStatusClass(o.status)}">${esc(o.status)}</span><div class="order-detail-meta"><span>${esc(o.date)}</span><span>•</span><span>${esc(o.pay)}${o.payment&&o.payment.ref?' ('+esc(o.payment.ref)+')':''}</span><span>•</span><span>${money(o.total)}</span></div></div>${o.returnStatus?`<span class="return-status ${orderStatusClass(returnStatusLabel(o.returnStatus))}">Return: ${esc(returnStatusLabel(o.returnStatus))}</span>`:''}</div>
+    ${orderTimeline(o)}<div class="order-detail-grid"><div class="order-detail-box"><h4>Customer</h4><p><b>${esc(o.name)}</b><br>${esc(o.phone)}<br>${esc(o.email)}</p></div><div class="order-detail-box"><h4>Delivery address</h4><p>${esc(typeof dedupeAddressDisplay==='function'?dedupeAddressDisplay(o.address,o.city,o.state):o.address)}${o.state?`<br><b>State:</b> ${esc(o.state)}`:''}</p></div><div class="order-detail-box"><h4>Shipment</h4><p>${o.courier?`<b>${esc(o.courier)}</b><br>`:''}${o.awb?`AWB: ${esc(o.awb)}<br>`:''}${o.trackingUrl?`<a class="auth-link" href="${esc(safeLink(o.trackingUrl))}" target="_blank" rel="noopener">Open tracking ↗</a>`:'Tracking not added yet'}</p></div><div class="order-detail-box"><h4>Admin note</h4><p>${esc(o.adminNote||'No internal note.')}</p></div></div>
     ${refundPanelHTML(o)}
     ${(o.items||[]).map(i=>`<div class="crow">${pic(i,'thumb')}<div style="flex:1"><b style="font-size:12.5px">${i.loyaltyReward?`🎁 Pack: ${esc(i.giftName||'Loyalty gift')} <span class="pill green">FREE loyalty gift</span>`:esc(i.name)}</b><div style="font-size:11px;color:var(--muted)">${i.loyaltyReward?'Customer sees only “Surprise gift”':money(i.price)+' × '+i.qty}</div></div><b>${i.loyaltyReward?'Free':money(i.price*i.qty)}</b></div>`).join('')}<div class="sumrow total"><span>Order total</span><span>${money(o.total)}</span></div>`,
     `${['Processing','Packed'].includes(o.status)?`<button class="btn btn-danger btn-sq" data-cancel-admin="${o.id}">Cancel</button>`:''}<button class="btn btn-line btn-sq" data-close="1">Close</button><button class="btn btn-primary btn-sq" data-fulfill-order="${o.id}">Update fulfilment</button>`);
@@ -393,7 +410,7 @@ function returnView(key){
       const last=info.entries[info.entries.length-1];
       return `<div class="order-detail-box"><h4>Refund · paid online via ${esc(info.gateway)}</h4>
         <p>Paid <b>${money(info.paid)}</b> · already refunded <b>${money(info.refunded)}</b> · still refundable <b>${money(info.remaining)}</b></p>
-        ${last?`<p>${refundPill(last)} <b>${money(last.amount)}</b> <span style="font-size:11.5px;color:var(--muted)">${esc(String(last.initiatedAt||'').slice(0,10))}${last.gatewayRefundId?' · refund id '+esc(last.gatewayRefundId):''}</span></p>${last.status==='failed'?`<p style="font-size:12px;color:var(--red)">${esc(last.error||'')}</p><button class="btn btn-sm btn-primary btn-sq" data-refund-retry="${esc(o.id)}" data-amount="${Number(last.amount)}">Retry refund of ${money(last.amount)}</button>`:''}`:''}
+        ${last?`<p>${refundPill(last)} <b>${money(last.amount)}</b> <span style="font-size:11.5px;color:var(--muted)">${esc(String(last.initiatedAt||'').slice(0,10))}${last.gatewayRefundId?' · refund number '+esc(last.gatewayRefundId):''}</span></p>${last.status==='failed'?`<p style="font-size:12px;color:var(--red)">${esc(last.error||'')}</p><button class="btn btn-sm btn-primary btn-sq" data-refund-retry="${esc(o.id)}" data-amount="${Number(last.amount)}">Retry refund of ${money(last.amount)}</button>`:''}`:''}
         ${!['Refund approved','Replacement approved','Rejected','Closed'].includes(r.status)&&info.remaining>0?`<div class="field" style="margin-top:8px"><label>Refund amount to send (₹)</label><input class="inp" id="returnRefundAmount" type="number" min="1" step="0.01" max="${info.remaining}" value="${Math.min(Number(r.amount||0),info.remaining)}"><small class="hint">Approving sends this amount back to the customer's original payment method automatically via ${esc(info.gateway)} (usually 5–7 working days) and emails the customer. Reduce it only if you are keeping part, e.g. delivery charge.</small></div>`:''}
       </div>`;})()}
     ${r.adminNote?`<div class="order-detail-box"><h4>Admin note</h4><p>${esc(r.adminNote)}</p></div>`:''}`,
@@ -412,14 +429,21 @@ async function updateReturn(key,status){
   r.status=status;r.adminNote=note;closeLayer();paint();toast('Return request updated');
 }
 /* ---------- customers / inventory / newsletter / reviews ---------- */
-function admCustomers(){
-  const visible=DB.customers||[];
-  const registered=visible.filter(c=>c.registered || (DB.registeredEmails||[]).includes((c.email||'').toLowerCase()) || (DB.users||[]).some(u=>(u.email||'').toLowerCase()===(c.email||'').toLowerCase())).length;
-  const repeat=visible.filter(c=>(+c.orders||0)>1).length;
-  const spend=visible.reduce((n,c)=>n+(+c.spent||0),0);
+function admCustomers(q){
+  const term=(new URLSearchParams(q||'').get('q')||'').trim();
+  const allCust=DB.customers||[];let visible=allCust;
+  if(term){const t=term.toLowerCase();const digits=term.replace(/[^0-9]/g,'');
+    visible=visible.filter(c=>String(c.name||'').toLowerCase().includes(t)
+      ||String(c.email||'').toLowerCase().includes(t)
+      ||String(c.city||'').toLowerCase().includes(t)
+      ||String(c.state||'').toLowerCase().includes(t)
+      ||(digits.length>=3&&String(c.phone||'').replace(/[^0-9]/g,'').includes(digits)));}
+  const registered=allCust.filter(c=>c.registered || (DB.registeredEmails||[]).includes((c.email||'').toLowerCase()) || (DB.users||[]).some(u=>(u.email||'').toLowerCase()===(c.email||'').toLowerCase())).length;
+  const repeat=allCust.filter(c=>(+c.orders||0)>1).length;
+  const spend=allCust.reduce((n,c)=>n+(+c.spent||0),0);
   return adminShell('customers',`
    <div class="customer-summary">
-    <div class="admin-mini-stat"><span class="msi">${ic('users',16)}</span><span><small>Customers</small><b>${visible.length}</b></span></div>
+    <div class="admin-mini-stat"><span class="msi">${ic('users',16)}</span><span><small>Customers</small><b>${allCust.length}</b></span></div>
     <div class="admin-mini-stat"><span class="msi">${ic('check',16)}</span><span><small>Registered</small><b>${registered}</b></span></div>
     <div class="admin-mini-stat"><span class="msi">${ic('wallet',16)}</span><span><small>Customer value</small><b>${money(spend)}</b></span></div>
    </div>
@@ -427,31 +451,34 @@ function admCustomers(){
    <thead><tr><th>Customer</th><th>Contact</th><th>City</th><th>Account</th><th>Orders</th><th>Spent</th><th>Joined</th><th>Actions</th></tr></thead>
    <tbody>${visible.map(c=>{const initials=(c.name||c.email||'C').split(/\s+/).map(x=>x[0]).join('').slice(0,2).toUpperCase(); const reg=!!c.registered || (DB.registeredEmails||[]).includes((c.email||'').toLowerCase()) || (DB.users||[]).some(u=>(u.email||'').toLowerCase()===(c.email||'').toLowerCase());return `<tr>
      <td><div class="customer-name"><span class="customer-avatar">${esc(initials)}</span><span><b>${esc(c.name||'Customer')}</b><small>${(+c.orders||0)>1?'Returning customer':'Customer'}</small></span></div></td>
-     <td>${esc(c.email)}<br><small style="color:var(--muted)">${esc(c.phone||'')}</small></td><td>${esc(c.city)||'—'}</td>
+     <td>${esc(c.email)}<br><small style="color:var(--muted)">${esc(c.phone||'')}</small></td><td>${esc(c.city)||(c.state?esc(c.state)+' <small style="color:var(--muted)">(state)</small>':'—')}</td>
      <td>${reg?'<span class="pill green">Registered</span>':'<span class="pill grey">Guest</span>'}</td><td>${c.orders||0}</td><td><b>${money(c.spent||0)}</b></td><td>${esc(c.joined||'—')}</td>
-     <td><div class="customer-actions"><button class="btn btn-sm btn-line btn-sq" data-view-cust="${esc(c.id)}">View</button><button class="btn btn-sm btn-line customer-delete" data-del-cust="${esc(c.id)}" aria-label="Remove customer">${ic('trash',14)}</button></div></td></tr>`}).join('')||'<tr><td colspan="8"><div class="empty">No customers yet.</div></td></tr>'}</tbody></table></div>
+     <td><div class="customer-actions"><button class="btn btn-sm btn-line btn-sq" data-view-cust="${esc(c.id)}">View</button><button class="btn btn-sm btn-line customer-delete adm-icon-btn" data-del-cust="${esc(c.id)}" aria-label="Remove customer">${ic('trash',14)}</button></div></td></tr>`}).join('')||`<tr><td colspan="8"><div class="empty">${term?'Is search par koi customer nahi mila.<br>Naam, email, phone ya sheher check karo, ya upar search saaf karke saare customer dekho.':'No customers yet.<br>Pehla order aate hi customer yahan dikhega.'}</div></td></tr>`}</tbody></table></div>
    <p style="margin:12px 0 0;color:var(--adm-muted);font-size:10.5px">Removing a customer here removes them from this admin customer list. Their past orders and sign-in account are kept for record and security purposes.</p></div>`,
-   'Customers',`${visible.length} customers · ${registered} registered · ${repeat} returning`);
+   'Customers',`${allCust.length} customers${term?' · search par '+visible.length+' mile':''} · ${registered} registered · ${repeat} returning`);
 }
-function admInventory(){
-  const prods=DB.products||[],active=prods.filter(p=>p.active!==false),low=active.filter(p=>+p.stock>0&&+p.stock<6),out=active.filter(p=>+p.stock<1),units=active.reduce((n,p)=>n+(+p.stock||0),0),logs=(API.inventoryLogs||[]).slice(0,12);
-  return adminShell('inventory',`<div class="inventory-head"><span class="admin-sync-state ${API.on?'':'local'}">${API.on?'● Live inventory · automatic 15-second sync':'Preview inventory · local browser data'}</span><button class="btn btn-line btn-sq btn-sm" data-act="syncInventory">${ic('arrow',14)} Sync now</button></div>
+function admInventory(q){
+  const term=(new URLSearchParams(q||'').get('q')||'').trim().toLowerCase();
+  const allProds=DB.products||[];
+  const prods=term?allProds.filter(p=>((p.name||'')+' '+(p.sub||'')).toLowerCase().includes(term)):allProds;
+  const active=allProds.filter(p=>p.active!==false),low=active.filter(p=>+p.stock>0&&+p.stock<6),out=active.filter(p=>+p.stock<1),units=active.reduce((n,p)=>n+(+p.stock||0),0),logs=(API.inventoryLogs||[]).slice(0,12);
+  return adminShell('inventory',`<div class="inventory-head"><span class="admin-sync-state ${API.on?'':'local'}">${API.on?'● Live stock · har 15 second me apne aap taza':'Preview stock · sirf is browser ka data'}</span><button class="btn btn-line btn-sq btn-sm" data-act="syncInventory">${ic('arrow',14)} Abhi taza karo</button></div>
     <div class="admin-mini-stats"><div class="admin-mini-stat"><span class="msi">${ic('stack',16)}</span><span><small>Available units</small><b>${units.toLocaleString('en-IN')}</b></span></div><div class="admin-mini-stat"><span class="msi">${ic('box',16)}</span><span><small>Active products</small><b>${active.length}</b></span></div><div class="admin-mini-stat"><span class="msi">${ic('bell',16)}</span><span><small>Low stock</small><b>${low.length}</b></span></div><div class="admin-mini-stat"><span class="msi">${ic('x',16)}</span><span><small>Out of stock</small><b>${out.length}</b></span></div></div>
-    <div class="panel inventory-table"><div class="card-h"><h3>Live stock</h3><small style="color:var(--adm-muted)">Orders reserve stock automatically. Cancellation restores it automatically.</small></div><div class="scroll-x"><table class="tbl"><thead><tr><th>Product</th><th>Available</th><th>Status</th><th>Last action</th><th></th></tr></thead><tbody>${prods.map(p=>{const c=cat(p.cat)||{},st=+p.stock<1?['Out of stock','out']:+p.stock<6?['Low stock','low']:['In stock',''],lg=logs.find(l=>String(l.productId)===String(p.id));return `<tr><td><div class="inventory-product">${pic(p,'thumb')}<span><b>${esc(p.name)}</b><small>${esc(c.name||'Product')}</small></span></div></td><td><span class="stock-value">${(+p.stock||0).toLocaleString('en-IN')}</span></td><td><span class="stock-status ${st[1]}">${st[0]}</span></td><td>${lg?`<span style="font-size:11px">${esc(lg.reason)}</span><small style="display:block;color:var(--adm-muted)">${esc(lg.date||'')}</small>`:'<span style="color:var(--adm-muted)">—</span>'}</td><td><button class="btn btn-sm btn-line stock-adjust" data-adjust-stock="${p.id}">${ic('edit',13)} Adjust</button></td></tr>`}).join('')}</tbody></table></div></div>
-    <div class="panel" style="margin-top:14px"><div class="card-h"><h3>Inventory activity</h3><span class="pill ${API.on?'green':'grey'}">${API.on?'Live log':'Preview'}</span></div>${logs.length?logs.map(l=>`<div class="inv-log"><span><b>${esc(l.date||'')}</b><small>${esc((l.at||'').slice(11,19))}</small></span><span><b>${esc(l.productName||l.productId)}</b><small>${esc(l.ref||'Manual adjustment')}</small></span><span class="delta ${+l.delta>=0?'pos':'neg'}">${+l.delta>=0?'+':''}${+l.delta||0}</span><span>${esc(l.reason||'Stock update')}<small>${esc(l.actor||'system')}</small></span></div>`).join(''):`<div class="empty">Inventory changes will appear here after the updated Worker is deployed.</div>`}</div>`,
-    'Inventory','Automatic stock reservation, restock and adjustment history.');
+    <div class="panel inventory-table"><div class="card-h"><h3>Live stock</h3><small style="color:var(--adm-muted)">Orders reserve stock automatically. Cancellation restores it automatically.</small></div><div class="scroll-x"><table class="tbl"><thead><tr><th>Product</th><th>Available</th><th>Status</th><th>Last action</th><th></th></tr></thead><tbody>${prods.map(p=>{const c=cat(p.cat)||{},st=p.active===false?['Hidden (band)','hidden']:+p.stock<1?['Out of stock','out']:+p.stock<6?['Low stock','low']:['In stock',''],lg=logs.find(l=>String(l.productId)===String(p.id));return `<tr><td><div class="inventory-product">${pic(p,'thumb')}<span><b>${esc(p.name)}</b><small>${esc(c.name||'Product')}</small></span></div></td><td><span class="stock-value">${(+p.stock||0).toLocaleString('en-IN')}</span></td><td><span class="stock-status ${st[1]}">${st[0]}</span></td><td>${lg?`<span style="font-size:11px">${esc(lg.reason)}</span><small style="display:block;color:var(--adm-muted)">${esc(lg.date||'')}</small>`:'<span style="color:var(--adm-muted)">—</span>'}</td><td><button class="btn btn-sm btn-line stock-adjust" data-adjust-stock="${p.id}">${ic('edit',13)} Adjust</button></td></tr>`}).join('')||`<tr><td colspan="5"><div class="empty">Is search par koi product nahi mila.<br>Naam check karo, ya upar search saaf karke saare product dekho.</div></td></tr>`}</tbody></table></div></div>
+    <div class="panel" style="margin-top:14px"><div class="card-h"><h3>Inventory activity</h3><span class="pill ${API.on?'green':'grey'}">${API.on?'Live hisaab':'Preview'}</span></div>${logs.length?logs.map(l=>`<div class="inv-log"><span><b>${esc(l.date||'')}</b><small>${esc((l.at||'').slice(11,19))}</small></span><span><b>${esc(l.productName||l.productId)}</b><small>${esc(l.ref||'Manual adjustment')}</small></span><span class="delta ${+l.delta>=0?'pos':'neg'}">${+l.delta>=0?'+':''}${+l.delta||0}</span><span>${esc(l.reason||'Stock update')}<small>${esc(l.actor||'system')}</small></span></div>`).join(''):`<div class="empty">Abhi koi stock badlav darj nahi hai.<br>Order, cancel ya stock adjust hote hi badlav yahan dikhega.</div>`}</div>`,
+    'Inventory',term?`Search par ${prods.length} mile · kul ${allProds.length} products`:'Automatic stock reservation, restock and adjustment history.');
 }
 function admNewsletter(){
   return adminShell('newsletter',`<div class="two">
    <div class="panel"><div class="card-h"><h3>Subscribers</h3><span class="pill green">${DB.subscribers.length}</span></div>
      <div class="scroll-x"><table class="tbl"><thead><tr><th>Email</th><th>Joined</th><th></th></tr></thead>
      <tbody>${DB.subscribers.map(s=>`<tr><td>${esc(s.email)}</td><td>${esc(s.date)}</td>
-       <td><button class="btn btn-sm btn-danger btn-sq" data-del-sub="${s.id}">${ic('trash',13)}</button></td></tr>`).join('')||
-       '<tr><td colspan="3"><div class="empty">No one has subscribed yet.</div></td></tr>'}</tbody></table></div>
-     <button class="btn btn-line btn-sq btn-block" data-act="exportSubs" style="margin-top:10px">Export emails</button></div>
+       <td><button class="btn btn-sm btn-danger btn-sq adm-icon-btn" data-del-sub="${s.id}" aria-label="Remove subscriber ${esc(s.email)}">${ic('trash',13)}</button></td></tr>`).join('')||
+       '<tr><td colspan="3"><div class="empty">No one has subscribed yet.<br>Website se koi subscribe karega to uska email yahan dikhega.</div></td></tr>'}</tbody></table></div>
+     <button class="btn btn-line btn-sq btn-block" data-act="exportSubs" style="margin-top:10px">Email list download karo (Excel file)</button></div>
    <div class="panel"><div class="card-h"><h3>Write a campaign</h3></div>
-     <form data-act="campaign"><div class="field"><label>Subject</label><input class="inp" name="subject" required placeholder="New arrivals this week"></div>
-     <div class="field"><label>Message</label><textarea class="inp" name="body" required placeholder="Write something short and useful."></textarea></div>
+     <form data-act="campaign"><div class="field"><label>Subject <span class="req" aria-hidden="true">*</span></label><input class="inp" name="subject" required placeholder="New arrivals this week"></div>
+     <div class="field"><label>Message <span class="req" aria-hidden="true">*</span></label><textarea class="inp" name="body" required placeholder="Write something short and useful."></textarea></div>
      <button class="btn btn-primary btn-sq">Queue for sending</button></form>
      <p style="font-size:11.5px;color:var(--muted);margin-top:10px">Sending needs an email service connected. For now campaigns are saved as drafts.</p></div></div>`,
    'Newsletter','Your green community list.');
@@ -466,7 +493,7 @@ function admReviews(){
      <td><span class="pill ${r.status==='Published'?'green':'amber'}">${esc(r.status)}</span></td>
      <td style="white-space:nowrap">${r.status==='Published'?`<button class="btn btn-sm btn-line btn-sq" data-hide-review="${r.id}">Unpublish</button>`:
        `<button class="btn btn-sm btn-soft btn-sq" data-pub-review="${r.id}">Publish</button>`}
-       <button class="btn btn-sm btn-danger btn-sq" data-del-review="${r.id}">${ic('trash',13)}</button></td></tr>`).join('')}</tbody></table></div></div>`,
+       <button class="btn btn-sm btn-danger btn-sq adm-icon-btn" data-del-review="${r.id}" aria-label="Delete review by ${esc(r.name)}">${ic('trash',13)}</button></td></tr>`).join('')}</tbody></table></div></div>`,
    'Reviews',`${(API.on?API.pendingReviews.length:0)+DB.reviews.filter(r=>r.status==='Pending').length} waiting for your approval.`);
 }
 
@@ -474,7 +501,46 @@ function admReviews(){
 /* ---------- banners / offers / blog / pages ---------- */
 function admBanners(){
   const slides=homeHeroSlides();
-  return adminShell('banners',`<div class="media-guide-note"><b>Homepage slider:</b> Upload any photo — the crop tool opens at <b>979 × 322 px</b> so you choose which part shows and the homepage layout stays consistent.<br><b>Replace safely:</b> saving a new slide updates the live website, and the previous admin-uploaded slide file is removed from server storage after publish.</div><div class="mgrid" style="grid-template-columns:repeat(2,minmax(0,1fr))">${slides.map((b,i)=>`<div class="mtile"><span class="ph" style="aspect-ratio:979/322;background:#EEF4EF">${`<img src="${src(b.img)}" alt="${esc(b.alt||'Homepage slide')}" style="width:100%;height:100%;object-fit:cover">`}</span><span class="bd"><b>Slide ${i+1}</b><small>979 × 322 px · ${esc(b.link||'#/shop')}</small><span style="display:flex;gap:6px;margin-top:8px"><button class="btn btn-sm btn-line btn-sq" data-edit-banner="${b.id}">${ic('edit',13)} Replace image / link</button></span></span></div>`).join('')}</div>`,'Homepage Slider','These are the exact 4 homepage slides customers see. Replace each one without changing the slider layout.');
+  /* Round 13 — band (inactive) campaign banner admin me bhi dikhe:
+     pehle wo API/data me tha par admin UI me kahin nahi, isliye wapas
+     on/edit karne ka raasta hi nahi tha. Band banner Hidden pill ke
+     saath dikhta hai (jaise band product), customer ko kabhi nahi —
+     public store se band banner server par hi rukta hai. */
+  const campaigns=DB.banners||[];
+  const campaignHTML=`<div class="panel" style="margin-top:14px"><div class="card-h"><h3>Campaign banners</h3><button class="btn btn-sm btn-primary btn-sq" data-edit-campaign-banner="new">${ic('plus',14)} Add banner</button></div>
+   <p style="font-size:12.5px;color:var(--muted);margin:0 0 10px">Band (Hidden) banner customer ko bilkul nahi dikhta. Yahan se use edit karke wapas on kar sakte ho.</p>
+   ${campaigns.length?`<div class="mgrid" style="grid-template-columns:repeat(2,minmax(0,1fr))">${campaigns.map(b=>`<div class="mtile"><span class="ph" style="aspect-ratio:979/322;background:#EEF4EF">${b.img?`<img src="${src(b.img)}" alt="${esc(b.title||'Campaign banner')}" style="width:100%;height:100%;object-fit:cover">`:''}</span><span class="bd"><b>${esc(b.title||'Banner')}</b> <span class="pill ${b.active===false?'grey':'green'}">${b.active===false?'Hidden / Off':'On'}</span><small>${esc(b.sub||'')} · ${esc(b.link||'#/shop')}</small>
+    <span style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn btn-sm btn-line btn-sq" data-edit-campaign-banner="${b.id}">${ic('edit',13)} Edit</button><button class="btn btn-sm btn-line btn-sq" data-toggle-banner="${b.id}">${b.active===false?'Turn on':'Turn off'}</button><button class="btn btn-sm btn-danger btn-sq adm-icon-btn" data-del-banner="${b.id}" aria-label="Delete banner">${ic('trash',13)}</button></span></span></div>`).join('')}</div>`
+   :'<p style="font-size:13px;color:var(--muted);margin:0">Abhi koi campaign banner nahi hai.</p>'}</div>`;
+  return adminShell('banners',`<div class="media-guide-note"><b>Homepage slider:</b> Upload any photo — the crop tool opens at <b>979 × 322 px</b> so you choose which part shows and the homepage layout stays consistent.<br><b>Replace safely:</b> saving a new slide updates the live website, and the previous admin-uploaded slide file is publish ke baad apne aap hat jati hai.</div><div class="mgrid" style="grid-template-columns:repeat(2,minmax(0,1fr))">${slides.map((b,i)=>`<div class="mtile"><span class="ph" style="aspect-ratio:979/322;background:#EEF4EF">${`<img class="media-actual-img" data-spec-w="979" data-spec-h="322" src="${src(b.img)}" alt="${esc(b.alt||'Homepage slide')}" style="width:100%;height:100%;object-fit:cover">`}</span><span class="bd"><b>Slide ${i+1}</b><small>Lagana hai: 979 × 322 px · ${esc(b.link||'#/shop')}</small><span class="media-actual" aria-live="polite"></span><span style="display:flex;gap:6px;margin-top:8px"><button class="btn btn-sm btn-line btn-sq" data-edit-banner="${b.id}">${ic('edit',13)} Replace image / link</button></span></span></div>`).join('')}</div>${campaignHTML}`,'Homepage Slider','These are the exact 4 homepage slides customers see. Replace each one without changing the slider layout.');
+}
+function campaignBannerForm(id){
+  const isNew=id==='new';
+  const b=isNew?{id:'',title:'',sub:'',cta:'Shop Plants',link:'#/shop',art:'bush',img:'',active:true}
+    :(DB.banners||[]).find(x=>x.id===id);
+  if(!b)return;
+  openModal(isNew?'Add campaign banner':'Edit campaign banner',`<form id="cbForm" novalidate>
+    ${b.img?`<div class="field"><label>Current banner</label><div style="border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#EEF4EF;aspect-ratio:979/322"><img src="${src(b.img)}" alt="${esc(b.title||'Campaign banner')}" style="width:100%;height:100%;object-fit:cover"></div></div>`:''}
+    <div class="field"><label>Banner photo</label><input class="inp" type="file" accept="image/*" id="cbFile"><small class="img-size-hint">Photo chunne par crop tool khulega (979 × 322 px).</small></div>
+    <div class="field"><label>Title <span class="req" aria-hidden="true">*</span></label><input class="inp" name="title" data-v="text" data-label="Title" value="${esc(b.title||'')}"></div>
+    <div class="field"><label>Small line (sub)</label><input class="inp" name="sub" value="${esc(b.sub||'')}"></div>
+    <div class="row2"><div class="field"><label>Button text</label><input class="inp" name="cta" value="${esc(b.cta||'Shop Plants')}"></div>
+    <div class="field"><label>Click destination</label><input class="inp" name="link" value="${esc(b.link||'#/shop')}" placeholder="#/shop"></div></div>
+    <label style="display:flex;gap:9px;align-items:center;min-height:44px;cursor:pointer"><input type="checkbox" name="active" ${b.active===false?'':'checked'} style="width:20px;height:20px"> <span><b>On</b> <small style="color:var(--muted)">— band (off) banner customer ko nahi dikhta, yahan admin me Hidden pill ke saath dikhta rahega.</small></span></label>
+    <input type="hidden" name="id" value="${esc(b.id||'')}"></form>`,
+    `<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="cbSave">Save banner</button>`);
+  let ni=draftPhotoFor('#cbForm')||null;if(ni)showPhotoPreview('#cbForm',ni);
+  cropOnChange($('#cbFile'),{title:'Crop campaign banner',presetId:'banner'},(u,meta)=>{ni=u;rememberDraftPhoto('#cbForm',u);showPhotoPreview('#cbForm',u);toast(meta.w+' × '+meta.h+' banner ready — press save');});
+  $('#cbSave').onclick=async()=>{const f=$('#cbForm');if(!validateForm(f))return;
+    const btn=$('#cbSave'),label=btn.textContent,d=Object.fromEntries(new FormData(f).entries());
+    btn.disabled=true;btn.textContent=ni?'Uploading…':'Saving…';
+    try{const img=ni?await storeImageValue(ni,b.img||''):(b.img||'');
+      const obj={...b,id:d.id||uid('b'),title:d.title.trim(),sub:(d.sub||'').trim(),cta:(d.cta||'Shop Plants').trim(),link:d.link||'#/shop',img,active:!!d.active};
+      if(!Array.isArray(DB.banners))DB.banners=[];
+      const i=DB.banners.findIndex(x=>x.id===obj.id);
+      if(i>=0)DB.banners[i]=obj;else DB.banners.push(obj);
+      save();closeLayer('saved');paint();toast(obj.active?'Banner saved — on hai':'Banner saved — band hai, customer ko nahi dikhega');
+    }catch(e){btn.disabled=false;btn.textContent=label;toast(e.message||'Photo upload failed',true);}};
 }
 function readHomeSlide(file,done){
   if(!file||!/^image\//.test(file.type)){toast('Please choose an image file',true);return;}
@@ -482,8 +548,8 @@ function readHomeSlide(file,done){
 }
 function bannerForm(id){
   const slides=homeHeroSlides(),b=slides.find(x=>x.id===id);if(!b)return;
-  openModal('Edit homepage '+id.toUpperCase(),`<form id="bForm" novalidate><div class="field"><label>Current slide</label><div style="border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#EEF4EF;aspect-ratio:979/322"><img src="${src(b.img)}" alt="${esc(b.alt||'Homepage slide')}" style="width:100%;height:100%;object-fit:cover"></div><small class="img-size-hint">Choose any photo — the crop tool opens at <b>979 × 322 px</b> so you pick exactly which part shows. Drag, zoom and turn it inside the tool.</small></div><div class="field"><label>Slide image</label><input class="inp" type="file" accept="image/*" id="bFile"></div><div class="field"><label>Click destination</label><input class="inp" name="link" value="${esc(b.link||'#/shop')}" placeholder="#/shop"></div><div class="field"><label>Image description (SEO / accessibility)</label><input class="inp" name="alt" value="${esc(b.alt||'')}"></div><input type="hidden" name="id" value="${esc(b.id)}"></form>`, `<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="bSave">Save slide</button>`);
-  let ni=null;cropOnChange($('#bFile'),{title:'Crop homepage slide',presetId:'banner'},(u,meta)=>{ni=u;toast(meta.w+' × '+meta.h+' slide ready — press save');});
+  openModal('Edit homepage '+id.toUpperCase(),`<form id="bForm" novalidate><div class="field"><label>Current slide</label><div style="border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#EEF4EF;aspect-ratio:979/322"><img src="${src(b.img)}" alt="${esc(b.alt||'Homepage slide')}" style="width:100%;height:100%;object-fit:cover"></div><small class="img-size-hint">Choose any photo — the crop tool opens at <b>979 × 322 px</b> so you pick exactly which part shows. Drag, zoom and turn it inside the tool.</small></div><div class="field"><label>Slide image</label><input class="inp" type="file" accept="image/*" id="bFile"></div><div class="field"><label>Click destination</label><input class="inp" name="link" value="${esc(b.link||'#/shop')}" placeholder="#/shop"></div><div class="field"><label>Photo ki jaankari (Google aur screen-reader ke liye)</label><input class="inp" name="alt" value="${esc(b.alt||'')}"></div><input type="hidden" name="id" value="${esc(b.id)}"></form>`, `<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="bSave">Save slide</button>`);
+  let ni=draftPhotoFor('#bForm')||null;if(ni)showPhotoPreview('#bForm',ni);cropOnChange($('#bFile'),{title:'Crop homepage slide',presetId:'banner'},(u,meta)=>{ni=u;rememberDraftPhoto('#bForm',u);showPhotoPreview('#bForm',u);toast(meta.w+' × '+meta.h+' slide ready — press save');});
   $('#bSave').onclick=async()=>{const btn=$('#bSave'),label=btn.textContent,f=$('#bForm'),d=Object.fromEntries(new FormData(f).entries());const arr=DB.settings.homeSlides||SEED().settings.homeSlides.map(x=>({...x}));const i=arr.findIndex(x=>x.id===id);const cur=i>=0?arr[i]:{...b};btn.disabled=true;btn.textContent=ni?'Uploading…':'Saving…';try{const img=ni?await storeImageValue(ni,cur.img||b.img):cur.img||b.img;const obj={...cur,id,img,link:d.link||'#/shop',alt:d.alt||b.alt||''};if(i>=0)arr[i]=obj;else arr.push(obj);DB.settings.homeSlides=arr;save();closeLayer('saved');paint();toast('Homepage slide saved — old uploaded file will be removed automatically');}catch(e){btn.disabled=false;btn.textContent=label;toast(e.message||'Slide upload failed',true);}};
 }
 function admOffers(){
@@ -495,30 +561,35 @@ function admOffers(){
      <td><span class="pill ${k.active?'green':'grey'}">${k.active?'Active':'Inactive'}</span></td>
      <td style="white-space:nowrap"><button class="btn btn-sm btn-line btn-sq" data-edit-coupon="${k.id}">Edit</button>
        <button class="btn btn-sm btn-line btn-sq" data-toggle-coupon="${k.id}">${k.active?'Turn off':'Turn on'}</button>
-       <button class="btn btn-sm btn-danger btn-sq" data-del-coupon="${k.id}">${ic('trash',13)}</button></td></tr>`).join('')}</tbody></table></div></div>
+       <button class="btn btn-sm btn-danger btn-sq adm-icon-btn" data-del-coupon="${k.id}" aria-label="Delete coupon ${esc(k.code)}">${ic('trash',13)}</button></td></tr>`).join('')}</tbody></table></div></div>
    <div class="panel" style="margin-top:12px;background:#F7FAF8"><b style="font-size:13px">Homepage offer control</b><p style="font-size:12.5px;color:var(--muted);margin:5px 0 0">Edit a coupon and turn on <b>Show as homepage offer</b>. Only one coupon is shown at a time in the homepage offer bar and hero badge.</p></div>`,
    'Offers & Coupons','Coupons are manual at checkout. FREESHIP is automatically restricted to one first order per customer.',
    `<button class="btn btn-primary btn-sq" data-edit-coupon="new">${ic('plus',15)} Create New Coupon</button>`);
 }
 function couponForm(id){
   const k=id==='new'?{id:'',code:'',type:'percent',value:10,min:499,active:true,firstOrderOnly:false,homePromo:false}:DB.coupons.find(x=>x.id===id); if(!k)return;
-  openModal(id==='new'?'Create coupon':'Edit coupon',`<form id="kForm" novalidate>
-    <div class="field"><label>Code</label><input class="inp" name="code" data-v="code" data-label="Coupon code" style="text-transform:uppercase" value="${esc(k.code)}"></div>
+  openModal(id==='new'?'Create coupon':'Edit coupon',`<form id="kForm" novalidate><div class="form-err-box" role="alert"></div>
+    <div class="field"><label>Code <span class="req" aria-hidden="true">*</span></label><input class="inp" name="code" data-v="code" data-label="Coupon code" style="text-transform:uppercase" value="${esc(k.code)}"></div>
     <div class="row2"><div class="field"><label>Type</label><select class="inp" name="type">
         <option value="percent" ${k.type==='percent'?'selected':''}>Percent off</option>
         <option value="ship" ${k.type==='ship'?'selected':''}>Free shipping</option></select></div>
-      <div class="field"><label>Percent</label><input class="inp" type="number" name="value" data-v="num" data-label="Percent" min="0" max="90" value="${k.value}"></div></div>
-    <div class="field"><label>Minimum order (₹)</label><input class="inp" type="number" name="min" data-v="num" data-label="Minimum order" min="0" value="${k.min}"></div>
+      <div class="field"><label>Percent (0–90) <span class="req" aria-hidden="true">*</span></label><input class="inp" type="number" name="value" data-v="num" data-label="Percent" min="0" max="90" value="${k.value}"><small class="hint">Percent 0 se 90 ke beech hi ho sakta hai.</small></div></div>
+    <div class="field"><label>Minimum order (₹) <span class="req" aria-hidden="true">*</span></label><input class="inp" type="number" name="min" data-v="num" data-label="Minimum order" min="0" value="${k.min}"></div>
     <div class="coupon-admin-options">
       <label><input type="checkbox" name="firstOrderOnly" ${couponFirstOrderOnly(k)?'checked':''}> <span><b>First order only</b><small>Customer can use this coupon only before their first order.</small></span></label>
       <label><input type="checkbox" name="homePromo" ${k.homePromo?'checked':''}> <span><b>Show as homepage offer</b><small>This becomes the coupon shown in the homepage offer bar and hero badge.</small></span></label>
       <label><input type="checkbox" name="active" ${k.active?'checked':''}> <span><b>Active</b><small>Customers can apply this code at checkout.</small></span></label>
     </div>
-    ${String(k.code||'').toUpperCase()==='FREESHIP'?'<p class="auth-note" style="margin:12px 0 0">FREESHIP is permanently protected as a first-order-only coupon. Even if this box is changed in the browser, the Worker validates it again before accepting an order.</p>':''}
+    ${String(k.code||'').toUpperCase()==='FREESHIP'?'<p class="auth-note" style="margin:12px 0 0">FREESHIP is permanently protected as a first-order-only coupon. Even if this box is changed in the browser, order lete samay website khud use dobara jaanchti hai.</p>':''}
     <input type="hidden" name="id" value="${esc(k.id)}"></form>`,
     `<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="kSave">Save coupon</button>`);
   $('#kSave').onclick=()=>{const f=$('#kForm'); if(!validateForm(f))return;
-    const d=Object.fromEntries(new FormData(f).entries()), code=d.code.toUpperCase();
+    const d=Object.fromEntries(new FormData(f).entries()), code=d.code.trim().toUpperCase();
+    const dup=DB.coupons.some(x=>String(x.code||'').toUpperCase()===code&&String(x.id)!==String(d.id||''));
+    if(dup){formErr('kForm',`Code “${code}” pehle se hai — duplicate coupon nahi banega. Dusra code likho ya purane coupon ko Edit karo.`);return;}
+    if(d.type==='percent'&&(!Number.isInteger(+d.value)||+d.value<0||+d.value>90)){
+      formErr('kForm','Percent 0 se 90 ke beech hona chahiye — '+d.value+'% save nahi hoga.');return;}
+    if(+d.min<0){formErr('kForm','Minimum order 0 ya zyada rakho.');return;}
     const obj={id:d.id||uid('k'),code,type:d.type,value:+d.value,min:+d.min,active:!!d.active,firstOrderOnly:(code==='FREESHIP')||!!d.firstOrderOnly,homePromo:!!d.homePromo};
     if(obj.homePromo)DB.coupons.forEach(x=>x.homePromo=false);
     if(d.id)Object.assign(DB.coupons.find(x=>x.id===d.id),obj); else DB.coupons.push(obj);
@@ -529,26 +600,26 @@ function admBlog(){
     <span class="ph">${pic(b)}</span><span class="bd"><b>${esc(b.title)}</b><small>${esc(b.date)} · ${b.active?'Published':'Draft'} ${b.featured?'· Featured':''}</small>
     <small style="margin-top:4px">${esc(b.excerpt)}</small>
     <span style="display:flex;gap:6px;margin-top:8px"><button class="btn btn-sm btn-line btn-sq" data-edit-blog="${b.id}">Edit</button>
-    <button class="btn btn-sm btn-danger btn-sq" data-del-blog="${b.id}">${ic('trash',13)}</button></span></span></div>`).join('')}</div>`,
+    <button class="btn btn-sm btn-danger btn-sq adm-icon-btn" data-del-blog="${b.id}" aria-label="Delete blog post ${esc(b.title)}">${ic('trash',13)}</button></span></span></div>`).join('')}</div>`,
    'Blog / Content','Plant care posts that bring people back.',
    `<button class="btn btn-primary btn-sq" data-edit-blog="new">${ic('plus',15)} Write New Post</button>`);
 }
 function blogForm(id){
   const b=id==='new'?{id:'',title:'',excerpt:'',body:'',date:today(),active:true,art:'bush',img:''}:DB.blogs.find(x=>x.id===id); if(!b)return;
   openModal(id==='new'?'New post':'Edit post',`<form id="gForm" novalidate>
-    <div class="field"><label>Title</label><input class="inp" name="title" data-v="text" data-label="Title" value="${esc(b.title)}"></div>
+    <div class="field"><label>Title <span class="req" aria-hidden="true">*</span></label><input class="inp" name="title" data-v="text" data-label="Title" value="${esc(b.title)}"></div>
     <div class="field"><label>One-line summary</label><input class="inp" name="excerpt" value="${esc(b.excerpt)}"></div>
-    <div class="row2"><div class="field"><label>Publish date</label><input class="inp" type="date" name="date" value="${esc(b.date||today())}"></div><div class="field"><label>SEO title (optional)</label><input class="inp" name="seoTitle" value="${esc(b.seoTitle||'')}"></div></div>
-    <div class="field"><label>SEO description (optional)</label><input class="inp" name="seoDesc" value="${esc(b.seoDesc||'')}"></div>
-    <div class="field"><label>Body</label><textarea class="inp" name="body" data-v="msg" data-label="Body" style="min-height:140px">${esc(b.body)}</textarea></div>
+    <div class="row2"><div class="field"><label>Publish date</label><input class="inp" type="date" name="date" value="${esc(b.date||today())}"></div><div class="field"><label>Google par dikhne wala title (optional)</label><input class="inp" name="seoTitle" value="${esc(b.seoTitle||'')}"></div></div>
+    <div class="field"><label>Google par dikhne wali jaankari (optional)</label><input class="inp" name="seoDesc" value="${esc(b.seoDesc||'')}"></div>
+    <div class="field"><label>Body <span class="req" aria-hidden="true">*</span></label><textarea class="inp" name="body" data-v="msg" data-label="Body" style="min-height:140px">${esc(b.body)}</textarea></div>
     <div class="field"><label>Cover photo</label><div style="display:flex;gap:10px;align-items:center">${pic(b,'thumb')}
       <input class="inp" type="file" accept="image/*" id="gFile"></div><small class="img-size-hint">Blog cover size: <b>1200 × 800 px</b> (3:2 landscape). Choose a photo and the crop tool opens.</small></div>
     <label style="display:flex;gap:8px;align-items:center;font-size:13.5px"><input type="checkbox" name="active" ${b.active?'checked':''}> Published</label>
     <label style="display:flex;gap:8px;align-items:center;font-size:13.5px;margin-top:7px"><input type="checkbox" name="featured" ${b.featured?'checked':''}> Featured guide on Plant Care page</label>
     <input type="hidden" name="id" value="${esc(b.id)}"></form>`,
     `<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="gSave">Save post</button>`);
-  let ni=null; cropOnChange($('#gFile'),{title:'Crop blog cover photo',presetId:'blog'},u=>{ni=u;toast('Photo ready — press save');});
-  $('#gSave').onclick=async()=>{const f=$('#gForm'); if(!validateForm(f))return;
+  let ni=draftPhotoFor('#gForm')||null; if(ni)showPhotoPreview('#gForm',ni); cropOnChange($('#gFile'),{title:'Crop blog cover photo',presetId:'blog'},u=>{ni=u;rememberDraftPhoto('#gForm',u);showPhotoPreview('#gForm',u);toast('Photo ready — press save');});
+  $('#gSave').onclick=async()=>{const f=$('#gForm'); if(!validateForm(f))return; if(!confirmNoPhoto(id==='new',!!(ni||b.img),'Blog post'))return;
     const btn=$('#gSave'),label=btn.textContent,d=Object.fromEntries(new FormData(f).entries());btn.disabled=true;btn.textContent=ni?'Uploading…':'Saving…';
     try{const img=ni?await storeImageValue(ni,b.img||''):(b.img||'');
     const obj={id:d.id||uid('g'),title:d.title,excerpt:d.excerpt,body:d.body,active:!!d.active,featured:!!d.featured,date:d.date||b.date||today(),seoTitle:(d.seoTitle||'').trim(),seoDesc:(d.seoDesc||'').trim(),art:b.art||'bush',img};
@@ -564,16 +635,16 @@ function admPages(){
      <td><span class="pill ${p.active?'green':'grey'}">${p.active?'Live':'Hidden'}</span></td>
      <td style="white-space:nowrap"><button class="btn btn-sm btn-line btn-sq" data-edit-page="${p.id}">Edit</button>
        <button class="btn btn-sm btn-line btn-sq" data-link="#/page/${esc(p.slug)}">${ic('eye',13)} View</button>
-       <button class="btn btn-sm btn-danger btn-sq" data-del-page="${p.id}">${ic('trash',13)}</button></td></tr>`).join('')}</tbody></table></div></div>`,
+       <button class="btn btn-sm btn-danger btn-sq adm-icon-btn" data-del-page="${p.id}" aria-label="Delete page ${esc(p.title)}">${ic('trash',13)}</button></td></tr>`).join('')}</tbody></table></div></div>`,
    'Pages','About, Our Story, Contact, FAQ and policies.',
    `<button class="btn btn-primary btn-sq" data-edit-page="new">${ic('plus',15)} Add Page</button>`);
 }
 function pageForm(id){
   const p=id==='new'?{id:'',title:'',slug:'',body:'',active:true}:DB.pages.find(x=>x.id===id); if(!p)return;
   openModal(id==='new'?'Add page':'Edit page',`<form id="pgForm" novalidate>
-    <div class="field"><label>Title</label><input class="inp" name="title" data-v="text" data-label="Title" value="${esc(p.title)}"></div>
+    <div class="field"><label>Title <span class="req" aria-hidden="true">*</span></label><input class="inp" name="title" data-v="text" data-label="Title" value="${esc(p.title)}"></div>
     <div class="field"><label>Address</label><input class="inp" name="slug" data-v="slug" data-label="Address" value="${esc(p.slug)}" placeholder="about"></div>
-    <div class="field"><label>Content</label><textarea class="inp" name="body" data-v="msg" data-label="Content" style="min-height:180px">${esc(p.body)}</textarea></div>
+    <div class="field"><label>Content <span class="req" aria-hidden="true">*</span></label><textarea class="inp" name="body" data-v="msg" data-label="Content" style="min-height:180px">${esc(p.body)}</textarea></div>
     <label style="display:flex;gap:8px;align-items:center;font-size:13.5px"><input type="checkbox" name="active" ${p.active?'checked':''}> Live on website</label>
     <input type="hidden" name="id" value="${esc(p.id)}"></form>`,
     `<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="pgSave">Save page</button>`);
@@ -588,10 +659,10 @@ function admSettings(){
   const s=DB.settings;
   return adminShell('settings',`<form id="setForm" class="two" novalidate>
    <div class="panel"><div class="card-h"><h3>Site information</h3></div>
-     <div class="field"><label>Store name</label><input class="inp" name="store" data-v="text" data-label="Store name" value="${esc(s.store)}"></div>
+     <div class="field"><label>Store name <span class="req" aria-hidden="true">*</span></label><input class="inp" name="store" data-v="text" data-label="Store name" value="${esc(s.store)}"></div>
      <div class="field"><label>Tagline</label><input class="inp" name="tag" value="${esc(s.tag)}"></div>
-     <div class="row2"><div class="field"><label>Email</label><input class="inp" name="email" data-v="email" data-label="Email" value="${esc(s.email)}"></div>
-       <div class="field"><label>Phone</label><input class="inp" name="phone" data-v="any" data-label="Phone" value="${esc(s.phone)}"></div></div>
+     <div class="row2"><div class="field"><label>Email <span class="req" aria-hidden="true">*</span></label><input class="inp" name="email" data-v="email" data-label="Email" value="${esc(s.email)}"></div>
+       <div class="field"><label>Phone <span class="req" aria-hidden="true">*</span></label><input class="inp" name="phone" data-v="phone" data-label="Phone" inputmode="tel" value="${esc(s.phone)}"><small class="hint">10-digit mobile likho — +91, 0 ya 0091 aage ho to bhi chalega, WhatsApp link sahi banega.</small></div></div>
      <div class="field"><label>Address</label><input class="inp" name="address" value="${esc(s.address)}"></div>
      <div class="field"><label>GSTIN</label><input class="inp" name="gst" value="${esc(s.gst)}"></div>
      <div class="card-h" style="margin-top:16px"><h3>Social links</h3></div>
@@ -601,13 +672,13 @@ function admSettings(){
      <small class="hint">Leave a box empty to hide that icon in the footer.</small></div>
    <div>
      <div class="panel" style="margin-bottom:14px"><div class="card-h"><h3>Payment & shipping</h3></div>
-       <div class="row2"><div class="field"><label>Free delivery on orders of ₹… or more</label><input class="inp" type="number" name="freeShipAbove" data-v="num" data-label="Free delivery limit" value="${s.freeShipAbove}"></div>
-         <div class="field"><label>Delivery fee (₹)</label><input class="inp" type="number" name="shipFee" data-v="num" data-label="Delivery fee" value="${s.shipFee}"></div></div>
+       <div class="row2"><div class="field"><label>Free delivery on orders of ₹… or more <span class="req" aria-hidden="true">*</span></label><input class="inp" type="number" name="freeShipAbove" data-v="num" data-label="Free delivery limit" value="${s.freeShipAbove}"></div>
+         <div class="field"><label>Delivery fee (₹) <span class="req" aria-hidden="true">*</span></label><input class="inp" type="number" name="shipFee" data-v="num" data-label="Delivery fee" value="${s.shipFee}"></div></div>
        <div class="field"><label>How customers place orders</label>
          <select class="inp" name="orderMode">
-           <option value="whatsapp" ${s.orderMode!=='online'?'selected':''}>On WhatsApp (recommended until online payment is connected)</option>
+           <option value="whatsapp" ${s.orderMode!=='online'?'selected':''}>On WhatsApp (recommended)</option>
            <option value="online" ${s.orderMode==='online'?'selected':''}>Directly on the website</option></select>
-         <small class="hint">With WhatsApp, every order arrives on your number with full details.</small></div>
+         <small class="hint">WhatsApp is recommended until online payment is connected — every order arrives on your number with full details.</small></div>
        <label style="display:flex;gap:8px;align-items:center;font-size:13.5px;padding:4px 0"><input type="checkbox" name="razorpayEnabled" ${s.razorpayEnabled?'checked':''}> Accept online payment via Razorpay (UPI/Card/Netbanking)</label>
        <label style="display:flex;gap:8px;align-items:center;font-size:13.5px;padding:4px 0"><input type="checkbox" name="cashfreeEnabled" ${s.cashfreeEnabled?'checked':''}> Accept online payment via Cashfree (UPI/Card/Netbanking)</label>
        <label style="display:flex;gap:8px;align-items:center;font-size:13.5px;padding:4px 0"><input type="checkbox" name="codEnabled" ${s.codEnabled?'checked':''}> Cash on delivery</label>
@@ -618,12 +689,12 @@ function admSettings(){
       <div class="field"><label>Pincodes you cannot deliver to (comma separated, full or starting digits)</label>
         <input class="inp" name="pinBlocked" value="${esc(s.pinBlocked||'')}" placeholder="e.g. 799, 744101">
         <small class="hint">Leave empty if you deliver everywhere in India.</small></div></div>
-     <div class="panel"><div class="card-h"><h3>SEO</h3></div>
-       <div class="field"><label>Meta title</label><input class="inp" name="metaTitle" value="${esc(s.metaTitle)}"></div>
-       <div class="field"><label>Meta description</label><textarea class="inp" name="metaDesc">${esc(s.metaDesc)}</textarea></div>
+     <div class="panel"><div class="card-h"><h3>Google search me dikhna</h3></div>
+       <div class="field"><label>Google par dikhne wala title</label><input class="inp" name="metaTitle" value="${esc(s.metaTitle)}"></div>
+       <div class="field"><label>Google par dikhne wali jaankari</label><textarea class="inp" name="metaDesc">${esc(s.metaDesc)}</textarea></div>
        <div class="field"><label>Your website address</label><input class="inp" name="domain" data-v="url" data-label="Website address" value="${esc(s.domain||'')}" placeholder="https://greenocean.in"></div>
-       <button class="btn btn-line btn-sq" type="button" data-act="sitemap">${ic('doc',15)} Download sitemap.xml</button>
-       <small class="hint">Put this file in your website folder and submit it in Google Search Console so your pages get found.</small></div>
+       <button class="btn btn-line btn-sq" type="button" data-act="sitemap">${ic('doc',15)} Google ke liye page list download karo</button>
+       <small class="hint">Ye file Google ko batati hai ki website par kaun-kaun se page hain, taaki log search me aapko dhundh sakein. Khud kuch karna na aaye to website banane wale ko bhej do.</small></div>
      <button class="btn btn-primary btn-sq btn-block btn-lg" style="margin-top:14px">Save settings</button></div></form>`,
    'Website Settings','These details show across the website and on invoices.');
 }
@@ -662,19 +733,21 @@ function admReports(){
      <tbody>${top.map(p=>`<tr><td style="display:flex;gap:8px;align-items:center">${pic(p,'thumb')} ${esc(p.name)}</td>
        <td>${money(p.price)}</td><td><span class="stars">${stars(realRating(p).avg)}</span></td><td>${realRating(p).n}</td><td>${p.stock}</td></tr>`).join('')}</tbody></table></div></div>`,
    'Reports','Numbers from the orders sitting in this store.',
-   `<button class="btn btn-line btn-sq" data-act="exportOrders">${ic('doc',15)} Export orders CSV</button>`);
+   `<button class="btn btn-line btn-sq" data-act="exportOrders">${ic('doc',15)} Order list download karo (Excel file)</button>`);
 }
 function admAccount(){
   const s=DB.settings;
   if(API.on)return adminShell('account',`<div class="panel" style="max-width:560px">
     <div class="card-h"><h3>Admin password</h3></div>
-    <p style="font-size:13.5px;margin:0 0 10px">On the live website, the admin password is kept safely on the server — not in this page — so nobody can read it.</p>
-    <p style="font-size:13.5px;margin:0 0 6px"><b>To change it:</b> Cloudflare → Workers & Pages → greenocean → Settings → Variables and Secrets → <b>ADMIN_PASSWORD</b> → Edit.</p>
+    <p style="font-size:13.5px;margin:0 0 10px">On the live website, admin password surakshit jagah rakha hai — is page par nahi dikhta — isliye koi use padh nahi sakta.</p>
+    <p style="font-size:13.5px;margin:0 0 6px"><b>To change it:</b> ye website banane wale ke haath me hai — use bata do, wo badal dega.</p>
     <p style="font-size:13px;color:var(--muted);margin:0">After changing it, sign in here again with the new password.</p></div>`,'Settings','Who can get into this panel.');
   return adminShell('account',`<form id="accForm" class="panel" style="max-width:520px" novalidate>
     <div class="card-h"><h3>Admin login</h3></div>
-    <div class="field"><label>Admin email</label><input class="inp" name="adminEmail" data-v="email" data-label="Admin email" value="${esc(s.adminEmail)}"></div>
-    <div class="field"><label>Password</label><input class="inp" name="adminPass" data-v="pass" data-label="Password" value="${esc(s.adminPass)}"></div>
+    <div class="field"><label>Admin email <span class="req" aria-hidden="true">*</span></label><input class="inp" name="adminEmail" data-v="email" data-label="Admin email" value="${esc(s.adminEmail)}"></div>
+    <div class="field"><label for="acc_pass">Password</label><div class="ifield"><span class="ico">${ic('lock',18)}</span>
+      <input class="inp has-eye" id="acc_pass" type="password" name="adminPass" data-v="pass" data-label="Password" value="${esc(s.adminPass)}" autocomplete="new-password">
+      <button type="button" class="eye" data-act="eye" aria-label="Show password">${ic('eye',18)}</button></div></div>
     <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Change these before you share the link with anyone.</p>
     <button class="btn btn-primary btn-sq">Save login</button></form>`,
    'Settings','Who can get into this panel.');

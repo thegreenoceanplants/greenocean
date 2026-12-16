@@ -1,7 +1,16 @@
 /* ---------- back bar ---------- */
 function backBar(label,href){
-  return `<div style="margin-bottom:14px"><button class="btn btn-line btn-sq btn-sm" data-act="back" data-href="${esc(href||'#/')}">
+  return `<div style="margin-bottom:14px"><button class="btn btn-line btn-sq btn-sm back-bar-btn" data-act="back" data-href="${esc(href||'#/')}">
     ${ic('back',15)} ${esc(label||'Back')}</button></div>`;
+}
+/* Galat/purana link: chup-chaap home nahi — saaf sandesh + ghar ka raasta. */
+function viewNotFound(){
+  return header()+`<div class="wrap sec"><div class="panel empty" style="max-width:560px;margin:0 auto">
+    ${ic('search',30)}<h3>Ye page nahi mila</h3>
+    <p style="margin:0 0 16px">Shayad link purana hai ya galat likha gaya hai. Ghar se phir shuru karo — plants wahi milenge.</p>
+    <a class="btn btn-primary btn-sq" href="#/">${ic('home',15)} Back to home</a>
+    <a class="btn btn-line btn-sq" href="#/shop" style="margin-left:8px">Shop plants</a>
+  </div></div>`+footer();
 }
 /* ---------- sitemap ---------- */
 function viewSitemap(){
@@ -15,15 +24,15 @@ function viewSitemap(){
     <div class="grid grid-3" style="align-items:start">
       <div>
         ${group('Shop',[['All plants & planters','#/shop']].concat(DB.categories.filter(c=>c.active!==false).map(c=>[c.name,'#/shop?cat='+c.id])))}
-        ${group('Plants',DB.products.filter(p=>p.active).slice(0,8).map(p=>[p.name,'#/product/'+p.id]).concat([['View all products','#/shop']]))}
+        ${group('Plants',DB.products.filter(p=>p.active!==false).slice(0,8).map(p=>[p.name,'#/product/'+p.id]).concat([['View all products','#/shop']]))}
       </div>
       <div>
         ${group('Your account',[['Sign in','#/login'],['Create an account','#/signup'],['Your account','#/account'],
           ['Your orders','#/orders'],['Track your order','#/track'],['Wishlist','#/wishlist'],['Basket','#/cart'],['Checkout','#/checkout']])}
-        ${group('Plant care blog',DB.blogs.filter(b=>b.active).map(b=>[b.title,'#/blog/'+b.id]).concat([['All articles','#/blog']]))}
+        ${group('Plant care blog',DB.blogs.filter(b=>b.active!==false).map(b=>[b.title,'#/blog/'+b.id]).concat([['All articles','#/blog']]))}
       </div>
       <div>
-        ${group('Company & policies',DB.pages.filter(p=>p.active).map(p=>[p.title,'#/page/'+p.slug]))}
+        ${group('Company & policies',DB.pages.filter(p=>p.active!==false).map(p=>[p.title,'#/page/'+p.slug]))}
         ${group('Follow us',[s.instagram?['Instagram',s.instagram]:null,s.facebook?['Facebook',s.facebook]:null,
           s.youtube?['YouTube',s.youtube]:null].filter(Boolean))}
       </div>
@@ -34,9 +43,9 @@ function sitemapXML(domain){
   const base=String(domain||'').trim().replace(/\/+$/,'');
   const paths=['/','/shop','/cart','/wishlist','/login','/signup','/orders','/account','/blog','/sitemap']
     .concat(DB.categories.filter(c=>c.active!==false).map(c=>'/shop?cat='+c.id))
-    .concat(DB.products.filter(p=>p.active).map(p=>'/product/'+p.id))
-    .concat(DB.blogs.filter(b=>b.active).map(b=>'/blog/'+b.id))
-    .concat(DB.pages.filter(p=>p.active).map(p=>'/page/'+p.slug));
+    .concat(DB.products.filter(p=>p.active!==false).map(p=>'/product/'+p.id))
+    .concat(DB.blogs.filter(b=>b.active!==false).map(b=>'/blog/'+b.id))
+    .concat(DB.pages.filter(p=>p.active!==false).map(p=>'/page/'+p.slug));
   const d=today();
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -64,25 +73,46 @@ function navOn(key){
 }
 function header(active){
   const s=DB.settings,c=siteContent();
-  const items=(c.ribbon||[]).map(x=>`<span>${ic(x.icon||'leaf',14)} ${x.bold?'<b>'+esc(contentText(x.text))+'</b>':esc(contentText(x.text))}</span>`).join('');
+  /* Ticker: ek sandesh poora dikhta hai, ruk kar fade se agla aata hai —
+     ghumne wale ticker me FREESHIP aadha kata dikhta tha. */
+  const ribbon=(c.ribbon||[]).filter(x=>x&&String(x.text||'').trim());
+  const first=ribbon[0];
   const navItems=(c.nav&&c.nav.length)?c.nav:NAV_MAIN.map(n=>({label:n[0],link:n[1],key:n[2]}));
-  const dur=window.innerWidth<=760?24:32, delay=-((Date.now()/1000)%dur);
   return `<div class="strip" role="region" aria-label="Offers">
-    <div class="strip-track" style="animation-delay:${delay.toFixed(2)}s">
-      <div class="strip-set">${items}</div><div class="strip-set" aria-hidden="true">${items}</div></div></div>
+    <div class="strip-one" data-strip>${first?`<span>${ic(first.icon||'leaf',14)} ${first.bold?'<b>'+esc(contentText(first.text))+'</b>':esc(contentText(first.text))}</span>`:''}</div></div>
   <header class="hdr"><div class="wrap hdr-in">
     <button class="icon-btn burger" data-act="menu" aria-label="Open menu">${ic('menu',22)}</button>
     <a class="logo" href="#/"><img src="${src('img:logo')}" alt="${esc(s.store)}" style="height:48px;width:auto;display:block;object-fit:contain"></a>
-    <nav class="nav" aria-label="Main">${navItems.map(n=>`<a href="${esc(n.link)}" class="${navOn(n.key)?'on':''}" ${navOn(n.key)?'aria-current="page"':''}>${esc(n.label)}</a>`).join('')}</nav>
-    <form class="search" data-act="search"><span>${ic('search',16)}</span>
+    <nav class="nav" aria-label="Main">${navItems.map(n=>`<a href="${esc(safeLink(n.link))}" class="${navOn(n.key)?'on':''}" ${navOn(n.key)?'aria-current="page"':''}>${esc(n.label)}</a>`).join('')}</nav>
+    <form class="search search-wrap" data-act="search"><span>${ic('search',16)}</span>
       <input name="q" placeholder="Search for plants, planters and more..." aria-label="Search products"></form>
     <div class="icons">
-      <button class="icon-btn msearch" data-act="menu" aria-label="Search">${ic('search',20)}</button>
-      ${DB.session?`<a class="usermenu" href="#/account">${ic('user',17)}<span>${esc((DB.session.name||'').split(' ')[0])}</span></a>`:
+      <button class="icon-btn msearch" data-act="searchOpen" aria-label="Search products">${ic('search',20)}</button>
+      ${DB.session?`<a class="usermenu" href="#/account" aria-label="Mera account${DB.session.name?' — '+esc(DB.session.name):''}">${ic('user',17)}<span class="usermenu-initials" aria-hidden="true">${esc(((DB.session.name||DB.session.email||'U').trim().split(/\s+/).map(x=>x[0]).join('').slice(0,2)||'U').toUpperCase())}</span><span class="usermenu-name">${esc((DB.session.name||'').split(' ')[0])}</span></a>`:
         `<a class="icon-btn" href="#/login" aria-label="Sign in">${ic('user',20)}</a>`}
       <a class="icon-btn" href="#/wishlist" aria-label="Wishlist">${ic('heart',20)}${DB.wish.length?`<span class="dot">${DB.wish.length}</span>`:''}</a>
       <button class="icon-btn" data-act="cart" aria-label="Basket">${ic('cart',20)}${cartCount()?`<span class="dot">${cartCount()}</span>`:''}</button>
     </div></div></header>`;
+}
+/* Ticker chalao: har sandesh ~4.2s poora dikhe, fir fade se agla.
+   Reduced-motion par pehla sandesh sthir rehta hai. */
+function initTicker(){
+  if(window.__stripTimer){clearInterval(window.__stripTimer);window.__stripTimer=null;}
+  const box=document.querySelector('[data-strip]'); if(!box)return;
+  const c=siteContent(), ribbon=(c.ribbon||[]).filter(x=>x&&String(x.text||'').trim());
+  if(ribbon.length<2)return;
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  let i=0;
+  window.__stripTimer=setInterval(()=>{
+    if(!document.contains(box)){clearInterval(window.__stripTimer);window.__stripTimer=null;return;}
+    box.classList.add('fading');
+    setTimeout(()=>{
+      i=(i+1)%ribbon.length;
+      const x=ribbon[i];
+      box.innerHTML=`<span>${ic(x.icon||'leaf',14)} ${x.bold?'<b>'+esc(contentText(x.text))+'</b>':esc(contentText(x.text))}</span>`;
+      box.classList.remove('fading');
+    },360);
+  },4200);
 }
 function footer(){
   const s=DB.settings,c=siteContent(),f=c.footer||SITE_CONTENT_DEFAULTS.footer;
@@ -96,21 +126,21 @@ function footer(){
       <p style="font-size:12.5px;opacity:.8;max-width:30ch;margin:8px 0 0">${esc(s.tag)}.${addrOk?` Grown at our nursery in ${esc(s.address)}.`:' Grown at our own nursery.'}</p>
       <div class="soc">${s.instagram?`<a href="${esc(safeLink(s.instagram))}" target="_blank" rel="noopener" aria-label="Green Ocean on Instagram">${ic('instagram',16)}</a>`:''}${s.facebook?`<a href="${esc(safeLink(s.facebook))}" target="_blank" rel="noopener" aria-label="Green Ocean on Facebook">${ic('facebook',16)}</a>`:''}${s.youtube?`<a href="${esc(safeLink(s.youtube))}" target="_blank" rel="noopener" aria-label="Green Ocean on YouTube">${ic('youtube',16)}</a>`:''}</div></div>
     <div><h4>Shop</h4>${DB.categories.filter(x=>x.active!==false).map(c=>`<a href="#/shop?cat=${c.id}">${esc(c.name)}</a>`).join('')}</div>
-    <div><h4>Company</h4>${(f.company||[]).map(x=>`<a href="${esc(x[1])}">${esc(x[0])}</a>`).join('')}</div>
-    <div><h4>Support</h4>${(f.support||[]).map(x=>`<a href="${esc(x[1])}">${esc(x[0])}</a>`).join('')}</div>
+    <div><h4>Company</h4>${(f.company||[]).map(x=>`<a href="${esc(safeLink(x[1]))}">${esc(x[0])}</a>`).join('')}</div>
+    <div><h4>Support</h4>${(f.support||[]).map(x=>`<a href="${esc(safeLink(x[1]))}">${esc(x[0])}</a>`).join('')}</div>
     <div><h4>Talk to us</h4>${emailOk?`<a href="mailto:${esc(s.email)}">${esc(s.email)}</a>`:''}${phoneOk?`<a href="tel:${esc(s.phone.replace(/[^0-9+]/g,''))}">${esc(s.phone)}</a><a href="https://wa.me/${esc(waNumber())}" target="_blank" rel="noopener">WhatsApp us</a>`:''}</div>
    </div>
-   <div class="ft-bot"><span>${esc(contentText(f.copyright||'© 2026 {store}. All rights reserved.'))}</span><span><a href="#/page/privacy" style="display:inline">Privacy Policy</a> · <a href="#/page/terms" style="display:inline">Terms & Conditions</a> · <a href="#/page/shipping" style="display:inline">Shipping Policy</a> · <a href="#/sitemap" style="display:inline">Site Map</a> · <a class="admin-link" href="#/csboss" aria-label="Store settings" title="Store settings" style="display:inline-flex;vertical-align:-4px">${ic('gear',13)}</a></span></div>
+   <div class="ft-bot"><span>${esc(contentText(f.copyright||'© 2026 {store}. All rights reserved.'))}</span><span><a href="#/page/privacy" style="display:inline">Privacy Policy</a> · <a href="#/page/terms" style="display:inline">Terms & Conditions</a> · <a href="#/page/shipping" style="display:inline">Shipping Policy</a> · <a href="#/sitemap" style="display:inline">Site Map</a> · <a class="admin-link" href="#/csboss" aria-label="Store settings" title="Store settings" style="display:inline-flex;vertical-align:-4px">${ic('gear',17)}</a></span></div>
   </div></footer>`;
 }
-function card(p){
+function card(p,opts){
   const w=DB.wish.includes(p.id), d=discount(p), rr=realRating(p);
   const badge=p.badge&&/%|OFF/i.test(p.badge)?(d>0?d+'% OFF':''):p.badge;
   return `<article class="card"><a class="ph" href="#/product/${p.id}">
     ${badge?`<span class="tag ${/OFF|%/.test(badge)?'off':''}">${esc(badge)}</span>`:''}
     ${p.stock<1?'<span class="tag out" style="left:auto;right:8px;top:auto;bottom:8px">Out of stock</span>':''}
     ${pic(p)}</a>
-    <button class="wish ${w?'on':''}" data-wish="${p.id}" aria-label="Save ${esc(p.name)}">${ic('heart',16)}</button>
+    <button class="wish ${w?'on':''}" data-wish="${p.id}" aria-label="${w?'Saved — tap to remove':'Save'} ${esc(p.name)}" aria-pressed="${w}">${ic('heart',16)}</button>
     <div class="bd">
       <h3><a href="#/product/${p.id}">${esc(p.name)}</a></h3>
       <span class="sub">${esc(p.sub||'')}</span>
@@ -119,13 +149,14 @@ function card(p){
         `<div class="stars"><span>New · no reviews yet</span></div>`}
       ${p.stock<1?`<button class="btn btn-line btn-sq btn-sm btn-block" disabled>Out of stock</button>`:
         `<button class="btn btn-primary btn-sq btn-sm btn-block" data-add="${p.id}">Add to Basket</button>`}
+      ${opts&&opts.wishRemove?`<button class="btn btn-line btn-sq btn-sm btn-block wish-remove" data-wish="${p.id}">Remove from wishlist</button>`:''}
     </div></article>`;
 }
 const TRUST=[['heart','Healthy Plants','7-Day Guarantee'],['truck','Pan-India Delivery','Safe & Secure'],
   ['home','Direct from Nursery','Balihari, Dhanbad'],['users','Customer Support','Order & Plant-Care Help']];
 
 function viewHome(){
-  const s=DB.settings,c=siteContent(),hc=c.home, live=DB.products.filter(p=>p.active);
+  const s=DB.settings,c=siteContent(),hc=c.home, live=DB.products.filter(p=>p.active!==false);
   const best=[...live].sort((a,b)=>(Number(!!b.featured)-Number(!!a.featured))||((+a.order||999)-(+b.order||999))).slice(0,5), promo=freeShipPromoCoupon()||homePromoCoupon(), slides=homeHeroSlides();
   const spaces=hc.spaces||SITE_CONTENT_DEFAULTS.home.spaces;
   const revs=DB.reviews.filter(r=>r.status==='Published').slice(0,3);
@@ -134,14 +165,21 @@ function viewHome(){
     <div class="home-slider-stage">
       ${slides.map((sl,idx)=>`<article class="home-slide ${idx===0?'is-active':''}" data-act="heroNext" aria-label="Homepage slide ${idx+1}">
         <img class="home-slide-img" src="${esc(src(sl.img))}" alt="${esc(sl.alt)}" ${idx===0?'loading="eager" fetchpriority="high"':'loading="lazy"'} decoding="async">
-        <a class="home-slide-cta" href="${esc(safeLink(sl.link))}" aria-label="Open this collection"></a>
+        <a class="home-slide-cta" href="${esc(safeLink(sl.link))}" aria-label="Open this collection"><span>${esc(({hs1:'Shop Indoor Plants',hs2:'Shop Indoor Plants',hs3:'View Collection',hs4:'Explore Gifts'})[sl.id]||'Shop plants')} →</span></a>
       </article>`).join('')}
     </div>
     <div class="home-slider-nav"><div class="home-dots">${slides.map((_,idx)=>`<button class="home-dot ${idx===0?'is-active':''}" data-act="heroDot" data-i="${idx}" aria-label="Go to slide ${idx+1}"></button>`).join('')}</div></div>
   </div></section>
 
   <div class="trust"><div class="wrap trust-in">${(hc.trust||TRUST).map(t=>`<div class="trust-i"><span class="cc">${ic(t[0],17)}</span>
-    <span><b>${t[1]}</b><small>${t[2]}</small></span></div>`).join('')}</div></div>
+    <span><b>${esc(t[1])}</b><small>${esc(t[2])}</small></span></div>`).join('')}</div></div>
+
+  <section class="sec" style="padding-bottom:0"><div class="wrap">
+    <div class="loyalty-home-band"><span>${ic('gift',26)}</span>
+      <span><b>Loyalty card — har order par ek stamp, 5 stamp par FREE surprise gift</b>
+      <small>Har complete order par 1 stamp milta hai. 5 stamp pure hote hi agle order me muft surprise gift (plant ya plant food) jud jayega. ${DB.session?'Aapke stamp Account page par dikhte hain.':'Account banane par stamp apne aap judte rahenge.'}</small></span>
+      <a class="btn btn-sq" href="${DB.session?'#/account':'#/signup'}">${DB.session?'Mere stamp dekho':'Free account banao'}</a></div>
+  </div></section>
 
   <section class="sec"><div class="wrap">
     <div class="sec-head"><h2>${esc(hc.categoryTitle)}</h2><a class="link-more" href="#/shop">${esc(hc.categoryMore)} ${ic('arrow',14)}</a></div>
@@ -154,31 +192,31 @@ function viewHome(){
   </div></section>
 
   <section class="sec" style="padding-top:6px"><div class="wrap"><div class="promos">
-    <a class="promo-img" href="${esc(hc.promoPlantersLink)}" aria-label="Explore planters">${pic({img:'img:ban_planters',art:'planter',name:'Beautiful planters for modern homes'})}</a>
-    <a class="promo-img" href="${esc(hc.promoCombosLink)}" aria-label="Shop combos">${pic({img:'img:ban_combos',art:'combo',name:'Plant combos'})}</a>
+    <a class="promo-img" href="${esc(safeLink(hc.promoPlantersLink))}" aria-label="Explore planters">${pic({img:'img:ban_planters',art:'planter',name:'Beautiful planters for modern homes'})}</a>
+    <a class="promo-img" href="${esc(safeLink(hc.promoCombosLink))}" aria-label="Shop combos">${pic({img:'img:ban_combos',art:'combo',name:'Plant combos'})}</a>
   </div></div></section>
 
   <section class="sec" style="padding-top:6px"><div class="wrap"><div class="band">
     <div><h2 style="font-family:var(--serif);font-size:26px;margin:0 0 4px;font-weight:600">${esc(hc.selfTitle)}</h2>
       <p style="margin:0;color:var(--muted);font-size:14px">${esc(hc.selfSub)}</p>
       <div class="feats">${(hc.selfFeatures||[]).map(t=>`<div class="feat"><span class="cc">${ic(t[0]||'leaf',18)}</span><b>${esc(t[1])}</b>${t[2]?`<small>${esc(t[2])}</small>`:''}</div>`).join('')}</div>
-      <a class="btn btn-primary btn-sq" style="margin-top:16px" href="${esc(hc.selfLink)}">${esc(hc.selfCta)} ${ic('arrow',14)}</a></div>
+      <a class="btn btn-primary btn-sq" style="margin-top:16px" href="${esc(safeLink(hc.selfLink))}">${esc(hc.selfCta)} ${ic('arrow',14)}</a></div>
     <div style="border-radius:var(--r);overflow:hidden;background:var(--green-50)">${pic({img:'img:selfwater_plant',art:'planter',name:'Self-watering planter'})}</div>
   </div></div></section>
 
   <section class="sec" style="padding-top:6px"><div class="wrap">
     <div class="sec-head"><div><h2>${esc(hc.spacesTitle)}</h2><p>${esc(hc.spacesSub)}</p></div></div>
-    <div class="spaces">${spaces.map(sp=>`<a class="space" href="${esc(sp[2]||'#/shop')}"><img src="${src('img:'+sp[1])}" alt="${esc(sp[0])}" loading="lazy"><b>${esc(sp[0])}</b></a>`).join('')}</div>
+    <div class="spaces">${spaces.map(sp=>`<a class="space" href="${esc(safeLink(sp[2]||'#/shop'))}"><img src="${src('img:'+sp[1])}" alt="${esc(sp[0])}" loading="lazy"><b>${esc(sp[0])}</b></a>`).join('')}</div>
   </div></section>
 
   <section class="sec" style="padding-top:6px"><div class="wrap">
     <div class="sec-head"><h2>${esc(contentText(hc.whyTitle))}</h2></div>
     <div class="trust-in" style="padding:0">${(hc.why||[]).map(t=>`<div class="trust-i">
-      <span class="cc">${ic(t[0],17)}</span><span><b>${t[1]}</b><small>${t[2]}</small></span></div>`).join('')}</div>
+      <span class="cc">${ic(t[0],17)}</span><span><b>${esc(t[1])}</b><small>${esc(t[2])}</small></span></div>`).join('')}</div>
   </div></section>
 
   ${revs.length?`<section class="sec" style="padding-top:6px"><div class="wrap">
-    <div class="sec-head"><h2>${esc(hc.reviewsTitle)}</h2><a class="link-more" href="${esc(hc.reviewsLink)}">${esc(hc.reviewsLinkText)} ${ic('arrow',14)}</a></div>
+    <div class="sec-head"><h2>${esc(hc.reviewsTitle)}</h2><a class="link-more" href="${esc(safeLink(hc.reviewsLink))}">${esc(hc.reviewsLinkText)} ${ic('arrow',14)}</a></div>
     <div class="tcards">${revs.map(r=>`<div class="tcard"><div class="stars">${stars(r.rating)}</div>
       <p style="margin-top:8px">“${esc(r.text)}”</p>
       <div class="who">${r.av?`<img class="av" style="object-fit:cover" src="${src(r.av)}" alt="">`:`<span class="av">${esc(r.name[0])}</span>`}
@@ -194,13 +232,77 @@ function viewHome(){
 }
 
 /* ---------- Shop ---------- */
+/* Forgiving search: exact words first, then near-spellings ("mony plant"
+   still finds Money Plant) and suggestions when nothing matches. */
+function searchEditDist(a,b){
+  if(Math.abs(a.length-b.length)>2)return 99;
+  const dp=[];for(let i=0;i<=a.length;i++)dp[i]=[i];
+  for(let j=0;j<=b.length;j++)dp[0][j]=j;
+  for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)
+    dp[i][j]=Math.min(dp[i-1][j]+1,dp[i][j-1]+1,dp[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
+  return dp[a.length][b.length];
+}
+/* Round 17 — Devanagari / aam Hindi naam bhi milein: "मनी प्लांट",
+   "गुड़हल", "घृतकुमारी" likhne par wahi plant aaye jo English naam
+   se aata hai. Sirf jaane-pehchane naam badle jate hain, andaza nahi. */
+const SEARCH_NAME_ALIASES=[
+  ['मनी प्लांट','money plant'],['मनीप्लांट','money plant'],['मनी','money'],
+  ['स्नेक प्लांट','snake plant'],['सर्प पौधा','snake plant'],['नाग पौधा','snake plant'],
+  ['नागफनी','snake plant cactus'],['स्नेक','snake'],
+  ['पीस लिली','peace lily'],['पीस','peace'],['लिली','lily'],
+  ['एलोवेरा','aloe vera'],['एलो वेरा','aloe vera'],['घृतकुमारी','aloe vera'],['घीक्वार','aloe vera'],
+  ['एरेका पाम','areca palm'],['एरिका पाम','areca palm'],['एरेका','areca'],['एरिका','areca'],['पाम','palm'],
+  ['हिबिस्कस','hibiscus'],['गुड़हल','hibiscus'],['गुडहल','hibiscus'],
+  ['गुलाब','rose gulab'],['तुलसी','tulsi'],['जेड','jade'],['मोगरा','mogra'],
+  ['चमेली','jasmine chameli'],['गेंदा','marigold genda'],['मेरीगोल्ड','marigold'],['मैरिगोल्ड','marigold'],
+  ['ज़ेड ज़ेड','zz'],['जेडजेड','zz'],['कैक्टस','cactus'],['बांस','bamboo'],['नीम','neem'],
+  ['चंपा','champa'],['ऑर्किड','orchid'],['मनी प्लांट','money plant'],
+  ['टेराकोटा','terracotta'],['सेल्फ वाटरिंग','self watering'],['पॉटिंग सॉइल','potting soil'],
+  ['कॉम्बो','combo'],['गमला','pot planter'],['गमले','pot planter'],['मिट्टी','soil'],
+  ['पौधा','plant'],['पौधे','plant'],['पौधों','plant'],['प्लांट','plant'],
+  ['ghritkumari','aloe vera'],['gudhal','hibiscus'],['areka','areca'],['erica palm','areca palm'],
+  ['mani plant','money plant'],['snek plant','snake plant'],['elovera','aloe vera']];
+function searchNormalizeName(text){
+  let t=' '+String(text||'').toLowerCase().trim()+' ';
+  for(const [from,to] of SEARCH_NAME_ALIASES)t=t.split(from).join(' '+to+' ');
+  return t.replace(/\s+/g,' ').trim();
+}
+function searchMatchProducts(termRaw,pool){
+  const term=searchNormalizeName(String(termRaw||'').slice(0,80));
+  if(!term)return {list:pool,near:false,suggestions:[]};
+  const exact=pool.filter(p=>searchNormalizeName(p.name+' '+(p.sub||'')+' '+(p.desc||'')).includes(term));
+  if(exact.length)return {list:exact,near:false,suggestions:[]};
+  const qwords=term.split(/[^a-z0-9]+/).filter(w=>w.length>2);
+  /* Aam shabd ("plant", "pot"...) ko kam vajan: "mony plant" par sirf
+     "plant" match wale 5 bekaar plant sujhav me aa jate the. Asli
+     pehchan wala shabd (mony~money) hi faisla karega. */
+  const SEARCH_GENERIC=['plant','plants','pot','pots','set','combo','the','for','indoor','outdoor'];
+  const scored=pool.map(p=>{
+    const words=searchNormalizeName(p.name+' '+(p.sub||'')).split(/[^a-z0-9]+/).filter(Boolean);
+    let score=0,distinct=0;
+    qwords.forEach(q=>{ let best=0;
+      words.forEach(w=>{ if(w===q)best=Math.max(best,3);
+        else if(Math.min(w.length,q.length)>=3&&(w.startsWith(q)||q.startsWith(w)))best=Math.max(best,2);
+        else if(q.length>=4&&w.length>=4&&searchEditDist(q,w)<=1)best=Math.max(best,2);
+        else if(q.length>=5&&w.length>=5&&searchEditDist(q,w)<=2)best=Math.max(best,1); });
+      if(SEARCH_GENERIC.includes(q))best=Math.min(best,1);
+      else distinct=Math.max(distinct,best);
+      score+=best; });
+    return {p,score,distinct};
+  }).filter(x=>x.score>=2&&(x.distinct>=2||qwords.every(q=>SEARCH_GENERIC.includes(q))))
+    .sort((a,b)=>b.score-a.score);
+  if(scored.length)return {list:scored.map(x=>x.p),near:true,suggestions:[]};
+  const sug=pool.filter(p=>p.featured).concat(pool).filter((p,i,a)=>a.indexOf(p)===i).slice(0,5);
+  return {list:[],near:false,suggestions:sug};
+}
 function viewShop(q){
   const params=new URLSearchParams(q||'');
   const catId=params.get('cat')||'', termRaw=params.get('q')||'', term=termRaw.toLowerCase(), sort=params.get('sort')||'pop', max=+(params.get('max')||0), c=cat(catId);
-  let list=DB.products.filter(p=>p.active);
+  let list=DB.products.filter(p=>p.active!==false);
   if(sort==='pop')list=[...list].sort((a,b)=>(Number(!!b.featured)-Number(!!a.featured))||((+a.order||999)-(+b.order||999))||(realRating(b).avg-realRating(a).avg));
   if(catId)list=(c&&c.active!==false)?list.filter(p=>p.cat===catId):[];
-  if(term)list=list.filter(p=>(p.name+' '+p.sub+' '+p.desc).toLowerCase().includes(term));
+  const searchRes=term?searchMatchProducts(termRaw,list):null;
+  if(searchRes)list=searchRes.list;
   if(max)list=list.filter(p=>p.price<=max);
   if(sort==='low')list=[...list].sort((a,b)=>a.price-b.price);
   if(sort==='high')list=[...list].sort((a,b)=>b.price-a.price);
@@ -214,15 +316,16 @@ function viewShop(q){
     Object.entries(state).forEach(([k,v])=>{if(v!==''&&v!=null)p.set(k,String(v));});
     const qs=p.toString(); return '#/shop'+(qs?'?'+qs:'');
   };
+  const badCat=!!catId&&!(c&&c.active!==false);
   const activeChips=[
-    catId&&c?`<a class="shop-filter-chip" href="${shopHref({cat:''})}">${esc(c.name)} <span class="x">×</span></a>`:'',
+    catId&&c&&c.active!==false?`<a class="shop-filter-chip" href="${shopHref({cat:''})}">${esc(c.name)} <span class="x">×</span></a>`:'',
     max?`<a class="shop-filter-chip" href="${shopHref({max:''})}">Under ${money(max)} <span class="x">×</span></a>`:'',
     sort!=='pop'?`<a class="shop-filter-chip" href="${shopHref({sort:''})}">${esc(sortMap[sort]||'Sorted')} <span class="x">×</span></a>`:''
   ].filter(Boolean).join('');
   return header(catId==='c4'?'planters':'shop')+`<div class="wrap sec">
     ${backBar('Back to home','#/')}
-    <div class="sec-head"><div><h2>${c?esc(c.name):(term?`Results for “${esc(termRaw)}”`:'All Plants & Planters')}</h2>
-      <p>${list.length} item${list.length===1?'':'s'}${c?' · '+esc(c.desc):''}</p></div></div>
+    <div class="sec-head"><div><h2 class="shop-head-term">${badCat?'Category nahi mili':c&&c.active!==false?esc(c.name):(term?`Results for “${esc(termRaw.slice(0,80))}”`:'All Plants & Planters')}</h2>
+      <p>${list.length} item${list.length===1?'':'s'}${c&&c.active!==false?' · '+esc(c.desc):''}${searchRes&&searchRes.near?' · spelling milti-julti hai, ye plants dikha rahe hain':''}</p></div></div>
 
     <div class="shop-mobile-tools" aria-label="Shop controls">
       <button type="button" class="shop-tool-btn" data-act="openShopFilter" data-panel="filter">
@@ -243,7 +346,7 @@ function viewShop(q){
         </div>
         <div class="filter-body">
           <div class="fgroup" data-filter-group="category">
-            <div class="filter-group-title"><b>Category</b><span>${DB.categories.length} collections</span></div>
+            <div class="filter-group-title"><b>Category</b><span>${DB.categories.filter(x=>x.active!==false).length} collections</span></div>
             <div class="filter-options">
               <label class="filter-option"><input type="radio" name="cat" value="" ${!catId?'checked':''}><span class="filter-radio"></span><span>All categories</span></label>
               ${DB.categories.filter(x=>x.active!==false).map(x=>`<label class="filter-option"><input type="radio" name="cat" value="${x.id}" ${catId===x.id?'checked':''}><span class="filter-radio"></span><span>${esc(x.name)}</span></label>`).join('')}
@@ -271,8 +374,11 @@ function viewShop(q){
       </aside>
       <button type="button" class="shop-filter-shade" id="shopFilterShade" data-act="closeShopFilter" aria-label="Close filter panel"></button>
       <div class="shop-products">${list.length?`<div class="grid grid-4">${list.map(card).join('')}</div>`:
-        `<div class="empty panel">${ic('search',28)}<h3>Nothing matched that</h3><p>Try a different word or clear the filters.</p>
-         <button class="btn btn-primary btn-sq" data-act="clearFilter">Clear filters</button></div>`}</div>
+        `<div class="empty panel">${ic('search',28)}${badCat
+          ?`<h3>Ye category nahi mili</h3><p>Ye category ab uplabdh nahi hai — saare plants yahan dekho:</p>`
+          :`<h3>“${esc(termRaw.length>24?termRaw.slice(0,24).trimEnd()+'…':termRaw)}” nahi mila</h3><p>Spelling check karke dobara try karo — ya in mashhoor plants se shuru karo:</p>`}
+         ${searchRes&&searchRes.suggestions.length?`<div class="search-suggest">${searchRes.suggestions.map(p=>`<a href="#/product/${p.id}">${esc(p.name)}</a>`).join('')}</div>`:''}
+         <p style="margin-top:14px"><button class="btn btn-primary btn-sq" data-act="clearFilter">Saare plants dekho</button></p></div>`}</div>
     </div></div>`+footer();
 }
 
@@ -281,9 +387,10 @@ function shopFilterPreviewCount(){
   if(!f||!out)return;
   const pick=n=>{const el=f.querySelector(`input[name="${n}"]:checked`);return el?el.value:'';};
   const catId=pick('cat'), max=+(pick('max')||0), term=(f.dataset.term||'').toLowerCase();
-  let list=DB.products.filter(p=>p.active);
-  if(catId)list=(c&&c.active!==false)?list.filter(p=>p.cat===catId):[];
-  if(term)list=list.filter(p=>(p.name+' '+p.sub+' '+p.desc).toLowerCase().includes(term));
+  let list=DB.products.filter(p=>p.active!==false);
+  if(catId){const cat=DB.categories.find(x=>x.id===catId);list=(cat&&cat.active!==false)?list.filter(p=>p.cat===catId):[];}
+  const searchRes=term?searchMatchProducts(term,list):null;
+  if(searchRes)list=searchRes.list;
   if(max)list=list.filter(p=>p.price<=max);
   out.textContent='Show '+list.length+' product'+(list.length===1?'':'s');
 }
@@ -316,26 +423,106 @@ function pinZones(){
 }
 function checkPin(pin){
   pin=String(pin||'').replace(/[^0-9]/g,'');
-  if(!/^[1-9][0-9]{5}$/.test(pin))return {ok:false,text:'Please enter a valid 6-digit pincode.'};
+  if(!/^[1-9][0-9]{5}$/.test(pin))return {ok:false,text:'Sahi 6-digit pincode likho.'};
   const blocked=String(DB.settings.pinBlocked||'').split(/[\s,]+/).map(x=>x.trim()).filter(Boolean);
   if(blocked.some(b=>pin.startsWith(b)))
-    return {ok:false,blocked:true,text:`Sorry, we cannot deliver to ${pin} yet. Please WhatsApp us on ${DB.settings.phone} and we will try to help.`};
+    return {ok:false,blocked:true,text:`Maaf karo, ${pin} par abhi delivery nahi ho payegi. WhatsApp par ${DB.settings.phone} par baat karo, hum koi raasta nikalne ki koshish karenge.`};
   const zone=[...pinZones()].sort((a,b)=>String(b.prefix).length-String(a.prefix).length)
     .find(z=>pin.startsWith(String(z.prefix)));
   const days=zone?zone.days:'4–7', where=zone&&zone.label?` (${zone.label})`:'';
-  return {ok:true,days,text:`Delivery available to ${pin}${where}. Estimated delivery in ${days} working days after dispatch. Final date is confirmed after your order.`};
+  return {ok:true,days,text:`${pin}${where} par delivery ho jayegi. Bhejne ke baad lagbhag ${days} working din me pahunchega. Pakki tareekh order ke baad bata denge.`};
 }
 function pinEstimateHTML(pin){
   const r=checkPin(pin);
   return `<span class="${r.ok?'pin-ok':'pin-bad'}">${ic(r.ok?'truck':'pin',14)} ${esc(r.text)}</span>`;
 }
+/* Round 12 — pin-sheher mel jaanch: mashhoor pin prefix ka sheher
+   pakka pata ho aur likha sheher usse alag ho to saaf chetaavni,
+   lekin order rukta nahi (sheher ke aas-paas ke pin bhi hote hain).
+   Sirf wahi prefix jahan sheher pakka hai — andaza kabhi nahi. */
+const PIN_CITY={'828':['Dhanbad'],'827':['Bokaro'],'831':['Jamshedpur'],'834':['Ranchi'],
+ '800':['Patna'],'110':['Delhi','New Delhi'],'400':['Mumbai'],'560':['Bengaluru','Bangalore'],
+ '600':['Chennai'],'700':['Kolkata'],'500':['Hyderabad'],'411':['Pune'],'302':['Jaipur'],
+ '226':['Lucknow'],'208':['Kanpur'],'201':['Noida','Ghaziabad'],'122':['Gurgaon','Gurugram'],
+ '160':['Chandigarh'],'380':['Ahmedabad'],'682':['Kochi','Cochin'],'641':['Coimbatore'],
+ '462':['Bhopal'],'452':['Indore'],'440':['Nagpur'],'395':['Surat'],'390':['Vadodara','Baroda'],
+ '751':['Bhubaneswar'],'781':['Guwahati'],'695':['Thiruvananthapuram','Trivandrum']};
+function pinCityWarning(pin,city){
+  const p=String(pin||'').replace(/[^0-9]/g,''), c=String(city||'').trim();
+  if(!/^[1-9][0-9]{5}$/.test(p)||c.length<2)return '';
+  const want=PIN_CITY[p.slice(0,3)]; if(!want)return '';
+  const norm=x=>x.toLowerCase().replace(/[^a-z]/g,'');
+  if(want.some(w=>norm(w)===norm(c)))return '';
+  return `⚠ Pincode ${p} ${want[0]} ka lagta hai, lekin sheher “${c}” likha hai — ek baar check kar lo. Galat ho to theek kar do; order isse rukega nahi.`;
+}
+function syncPinCityWarning(){
+  const f=document.getElementById('coForm'); if(!f)return '';
+  const pin=f.querySelector('[name="pin"]'), city=f.querySelector('[name="city"]');
+  const msg=document.getElementById('pinMsg'); if(!pin||!city||!msg)return '';
+  const warn=pinCityWarning(pin.value,city.value);
+  let el=document.getElementById('pinCityWarn');
+  if(warn){
+    if(!el){el=document.createElement('div');el.id='pinCityWarn';el.className='pin-city-warn';el.setAttribute('role','status');msg.after(el);}
+    el.textContent=warn;
+  }else if(el)el.remove();
+  return warn;
+}
+/* Round 14 — care chips Hinglish me dikhao. Sirf dikhane ka roop
+   badalta hai, admin ki asal value/store data waisa hi rehta hai.
+   Jaane-pehchane English mulya Hinglish me, anjaani value jaisi hai
+   waisi hi dikhegi (jhootha anuvaad nahi). */
+function careChipHi(v){
+  const t=String(v||'').trim(); if(!t||t==='—')return t;
+  const map=[
+    [/^twice a week, keep (lightly|soil lightly) moist$/i,'Hafte me do baar, mitti halki nam rakho'],
+    [/^twice a week, when top soil is dry$/i,'Hafte me do baar, upar ki mitti sookhi ho tab'],
+    [/^twice a week$/i,'Hafte me do baar'],[/^once a week$/i,'Hafte me ek baar'],
+    [/^weekly$/i,'Hafte me ek baar'],[/^daily in summer, when top soil is dry$/i,'Garmi me roz, upar ki mitti sookhi ho tab'],
+    [/^daily in summer$/i,'Garmi me roz'],[/^daily$/i,'Roz'],
+    [/^refill reservoir weekly$/i,'Reservoir hafte me ek baar bharo'],
+    [/^every ([0-9]+[–-][0-9]+) days, when soil is dry$/i,'Har $1 din me, mitti sookhi ho tab'],
+    [/^every ([0-9]+) days, when soil is dry$/i,'Har $1 din me, mitti sookhi ho tab'],
+    [/^every ([0-9]+[–-][0-9]+) days$/i,'Har $1 din me'],
+    [/^every ([0-9]+) days$/i,'Har $1 din me'],
+    [/^water every ([0-9]+[–-][0-9]+) weeks, when soil is dry$/i,'Har $1 hafte me paani do, mitti sookhi ho tab'],
+    [/^water only when soil is fully dry; avoid wetting the rosette$/i,'Mitti poori sookh jaye tabhi paani do, patto ke beech paani na jaye'],
+    [/^water sparingly,? only when soil is fully dry$/i,'Kam paani do, mitti poori sookh jaye tabhi'],
+    [/^water when the top soil feels dry — keep lightly moist, never soggy$/i,'Upar ki mitti sookhi lage tab paani do — halki nam rakho, keechad na bane'],
+    [/^water when top soil is dry$/i,'Upar ki mitti sookhi ho tab paani do'],
+    [/^bright indirect light \(morning sun is fine\)$/i,'Tez lekin seedhi-nahi roshni (subah ki halki dhoop chalegi)'],
+    [/^bright indirect( light)?$/i,'Tez lekin seedhi-nahi roshni'],
+    [/^indirect sunlight$/i,'Seedhi-nahi dhoop wali roshni'],
+    [/^indirect$/i,'Seedhi-nahi roshni'],
+    [/^low to bright indirect( light)?$/i,'Kam se tez seedhi-nahi roshni'],
+    [/^low light fine$/i,'Kam roshni me bhi chalega'],
+    [/^bright light with some morning sun$/i,'Tez roshni, subah ki kuch dhoop ke saath'],
+    [/^bright light, some direct sun$/i,'Tez roshni, kuch seedhi dhoop bhi chalegi'],
+    [/^bright light$/i,'Tez roshni'],
+    [/^bright direct sun \(4–6 hours\)$/i,'Tez seedhi dhoop (4–6 ghante)'],
+    [/^bright direct sun$/i,'Tez seedhi dhoop'],
+    [/^full sun to bright light$/i,'Poori dhoop se tez roshni tak'],
+    [/^full sun$/i,'Poori dhoop'],
+    [/^shade to indirect( light)?$/i,'Chhaon se seedhi-nahi roshni tak'],
+    [/^keep away from pets$/i,'Pets se door rakho'],
+    [/^pet friendly$/i,'Pets ke liye surakshit'],
+    [/^pet safe in small doses$/i,'Thodi matra me pets ke liye surakshit'],
+    [/^mildly toxic if chewed$/i,'Chabaya jaye to halka zehreela ho sakta hai']
+  ];
+  for(const [re,to] of map)if(re.test(t))return t.replace(re,to);
+  return t;
+}
 function viewProduct(id){
-  const p=prod(id); if(!p)return header()+`<div class="wrap sec empty panel"><h3>That plant has moved</h3><p>It may have been removed.</p><a class="btn btn-primary btn-sq" href="#/shop">Back to shop</a></div>`+footer();
-  const w=DB.wish.includes(p.id), related=DB.products.filter(x=>x.cat===p.cat&&x.id!==p.id&&x.active).slice(0,4);
+  const p=prod(id);
+  /* Round 12 — band product seedha link se bhi nahi khulega: naam/
+     keemat/stock kuch nahi, saaf "moved" page. Admin signed-in ho to
+     preview dikhe, upar saaf patti ke saath ki ye band hai. */
+  if(!p||(p.active===false&&!DB.admin))return header()+`<div class="wrap sec empty panel"><h3>That plant has moved</h3><p>Ye plant ab uplabdh nahi hai. Dusre plants yahan dekho:</p><a class="btn btn-primary btn-sq" href="#/shop">Back to shop</a></div>`+footer();
+  const w=DB.wish.includes(p.id), related=DB.products.filter(x=>x.cat===p.cat&&x.id!==p.id&&x.active!==false).slice(0,4);
   const revs=DB.reviews.filter(r=>r.product===p.name&&r.status==='Published');
   return header('shop')+`<div class="wrap sec">
+   ${p.active===false?`<p class="hinglish-help" role="status">⚠ Ye product band (hidden) hai — sirf admin preview me dikh raha hai, customer ko nahi dikhega.</p>`:''}
    ${backBar('Back to shop','#/shop')}
-   <div style="font-size:12.5px;color:var(--muted);margin-bottom:14px"><a href="#/">Home</a> › <a href="#/shop">Shop</a> › <a href="#/shop?cat=${p.cat}">${esc((cat(p.cat)||{}).name||'')}</a> › ${esc(p.name)}</div>
+   <div class="crumbs" style="font-size:12.5px;color:var(--muted);margin-bottom:14px"><a href="#/">Home</a> › <a href="#/shop">Shop</a> › <a href="#/shop?cat=${p.cat}">${esc(((cat(p.cat)&&cat(p.cat).active!==false)?cat(p.cat):{}).name||'')}</a> › ${esc(p.name)}</div>
    <div class="pdp">
     <div class="big">${pic(p,'pdp-main-img','eager')}</div>
     <div>
@@ -344,13 +531,14 @@ function viewProduct(id){
       <p style="color:var(--muted);margin:0 0 10px">${esc(p.sub||'')}</p>
       <div class="price" style="font-size:20px"><b style="font-size:26px">${money(p.price)}</b>${p.mrp>p.price?`<s>${money(p.mrp)}</s><span class="pill green">${discount(p)}% off</span>`:''}</div>
       <p style="font-size:11.5px;color:var(--muted);margin:4px 0 0">Inclusive of all taxes${p.price>=DB.settings.freeShipAbove?' · Free delivery':''}</p>
+      <p class="hinglish-help">${ic('truck',13)} Delivery: ${money(DB.settings.freeShipAbove)}+ ke order par FREE, warna ${money(DB.settings.shipFee)}. Pehla order hai to checkout par <b>FREESHIP</b> code se delivery free. COD bhi hai.</p>
       <p style="margin:14px 0 0;max-width:52ch">${esc(p.desc)}</p>
-      ${(()=>{const specs=[['Pot size',p.potSize],['Plant height',p.plantHeight],["What's in the box",p.inBox]].filter(x=>String(x[1]||'').trim());
+      ${(()=>{const specs=[['Pot ka size',p.potSize],['Plant ki unchai',p.plantHeight],['Box me kya milega',p.inBox]].filter(x=>String(x[1]||'').trim());
         return specs.length?`<dl class="pdp-specs">${specs.map(x=>`<div><dt>${esc(x[0])}</dt><dd>${esc(String(x[1]).trim())}</dd></div>`).join('')}</dl>`:'';})()}
       <div class="chips">
-        <span class="chip">${ic('sun',14)} ${esc(p.care.light)}</span>
-        <span class="chip">${ic('drop',14)} ${esc(p.care.water)}</span>
-        <span class="chip">${ic('heart',14)} ${esc(p.care.pet)}</span></div>
+        <span class="chip">${ic('sun',14)} ${esc(careChipHi(p.care.light))}</span>
+        <span class="chip">${ic('drop',14)} ${esc(careChipHi(p.care.water))}</span>
+        <span class="chip">${ic('heart',14)} ${esc(careChipHi(p.care.pet))}</span></div>
       <p style="font-size:13px;color:${p.stock>0?'#1F7A4D':'var(--red)'};font-weight:600">${p.stock>0?`In stock · ${p.stock} left`:'Out of stock'}</p>
       <div class="pin-check">
         <label for="pinInput">${ic('pin',14)} Check delivery to your pincode</label>
@@ -363,7 +551,7 @@ function viewProduct(id){
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
         <button class="btn btn-primary btn-lg" data-add="${p.id}" ${p.stock<1?'disabled':''}>${ic('cart',16)} Add to Basket</button>
         <button class="btn btn-ghost btn-lg" data-buy="${p.id}" ${p.stock<1?'disabled':''}>Buy now</button>
-        <button class="btn btn-line btn-lg" data-wish="${p.id}">${ic('heart',16)} ${w?'Saved':'Save'}</button></div>
+        <button class="btn btn-line btn-lg ${w?'pdp-save-on':''}" data-wish="${p.id}" aria-pressed="${w}">${ic('heart',16)} ${w?'Saved ✓':'Save'}</button></div>
       <div class="pdp-trust-grid" aria-label="Why shop with Green Ocean">
         <div class="pdp-trust-item"><span class="ti">${ic('shield',16)}</span><span><b>7-Day Healthy Plant Guarantee</b><small>Covered if your plant arrives unhealthy or damaged</small></span></div>
         <div class="pdp-trust-item"><span class="ti">${ic('truck',16)}</span><span><b>Plant-safe Pan-India Delivery</b><small>Typical delivery in 2–6 working days</small></span></div>
@@ -403,37 +591,75 @@ function cartLines(){
 function freeShipNoteHTML(sub){
   const goal=Number(DB.settings.freeShipAbove||0);
   if(!(goal>0)||sub<=0)return '';
-  if(sub>=goal)return `<p class="freeship-note done">${ic('truck',14)} You have FREE delivery on this order.</p>`;
+  if(sub>=goal)return `<p class="freeship-note done">${ic('truck',14)} Is order par delivery bilkul FREE hai.</p>`;
   const pct=Math.max(4,Math.min(100,Math.round(sub/goal*100)));
-  return `<div class="freeship-note"><p>${ic('truck',14)} Add <b>${money(goal-sub)}</b> more for FREE delivery</p><span class="freeship-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${sub}" aria-label="Progress to free delivery"><i style="width:${pct}%"></i></span></div>`;
+  return `<div class="freeship-note"><p>${ic('truck',14)} Sirf <b>${money(goal-sub)}</b> aur jodo, delivery FREE ho jayegi</p><span class="freeship-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${sub}" aria-label="Progress to free delivery"><i style="width:${pct}%"></i></span></div>`;
+}
+function freeshipHintHTML(){
+  const k=typeof freeShipPromoCoupon==='function'?freeShipPromoCoupon():null;
+  if(!k||CO_COUPON)return ''; /* ek order par ek hi coupon — laga ho to hint uljhan hai */
+  /* Delivery pehle se FREE hai (bada cart) to FREESHIP hint ulta padta
+     tha — "free ho jayegi" jabki pehle se free hai. */
+  if(cartSubtotal()>=Number(DB.settings.freeShipAbove||0)||!(+DB.settings.shipFee>0))return '';
+  return `<p class="hinglish-help">${ic('tag',13)} Pehla order hai? Checkout par code <b>FREESHIP</b> lagao — delivery bilkul free ho jayegi.</p>`;
+}
+/* Cart/drawer/checkout — har jagah ek hi total. Coupon laga hai to
+   discount yahan bhi dikhe, total checkout se alag na lage. */
+function cartAmounts(){
+  const sub=cartSubtotal();
+  if(DB.cart.length&&typeof CO_COUPON!=='undefined'&&CO_COUPON&&typeof checkoutAmounts==='function')
+    return checkoutAmounts();
+  const ship=sub>=DB.settings.freeShipAbove||sub===0?0:DB.settings.shipFee;
+  return {sub,c:null,off:0,ship,total:sub+ship};
+}
+/* Round 11 — coupon ka laal message sirf checkout summary ke coupon
+   box ke paas rahega. Basket drawer/cart me coupon box hai hi nahi,
+   wahan ye message leak hokar uljhan karta tha — isliye drawer/cart
+   me ye ab dikhta hi nahi (toast + checkout box me wajah saaf hai). */
+function couponMsgHTML(){
+  return '';
+}
+function couponLineHTML(a){
+  if(!a.c||!(a.off||a.c.type==='ship'))return '';
+  return `<div class="sumrow"><span>Coupon discount (${esc(a.c.code)})</span><b class="checkout-saving">${a.off?'− '+money(a.off):'Delivery FREE'}</b></div>`;
 }
 function openCart(){
-  const sub=cartSubtotal(), ship=sub>=DB.settings.freeShipAbove||sub===0?0:DB.settings.shipFee;
+  const a=cartAmounts(), sub=a.sub, ship=a.ship;
   openDrawer('Your Basket',cartLines(),DB.cart.length?`
-    ${freeShipNoteHTML(sub)}
+    ${a.c&&a.c.type==='ship'?'':freeShipNoteHTML(sub)}${freeshipHintHTML()}
     <div class="sumrow"><span>Subtotal</span><b>${money(sub)}</b></div>
+    ${couponLineHTML(a)}
     <div class="sumrow"><span>Delivery</span><b>${ship?money(ship):'Free'}</b></div>
-    <div class="sumrow total"><span>Total</span><span>${money(sub+ship)}</span></div>
+    <div class="sumrow total"><span>Total</span><span>${money(a.total)}</span></div>
     <a class="btn btn-primary btn-sq btn-block" href="#/checkout" data-close="1" style="margin-top:10px">Checkout ${ic('arrow',15)}</a>
     <a class="btn btn-line btn-sq btn-block" href="#/cart" data-close="1" style="margin-top:8px">View full basket</a>`:'');
 }
 function viewCart(){
-  const sub=cartSubtotal(), ship=sub>=DB.settings.freeShipAbove||sub===0?0:DB.settings.shipFee;
-  return header()+`<div class="wrap sec">${backBar('Keep shopping','#/shop')}<div class="sec-head"><h2>Your Basket</h2><a class="link-more" href="#/shop">Keep shopping</a></div>
-    <div class="shop" style="grid-template-columns:1fr 320px">
-      <div class="panel">${cartLines()}</div>
-      ${DB.cart.length?`<aside class="panel filters"><h3 style="font-family:var(--serif);margin:0 0 10px;font-size:18px">Order summary</h3>
+  const a=cartAmounts(), sub=a.sub, ship=a.ship;
+  document.body.classList.toggle('has-cart-bar',!!DB.cart.length);
+  return header()+`<div class="wrap sec">${backBar('Keep shopping','#/shop')}<div class="sec-head"><h2>Your Basket</h2></div>
+    <div class="cart-layout">
+      <div class="panel">${cartLines()}
+        ${DB.cart.length?`<p class="hinglish-help">Delivery charge pehle se saaf hai: ${money(DB.settings.freeShipAbove)} ya usse zyada ke order par delivery FREE, usse kam par ${money(DB.settings.shipFee)}. Checkout par koi chhupa charge nahi aayega.</p>`:''}</div>
+      ${DB.cart.length?`<aside class="panel cart-summary"><h3 style="font-family:var(--serif);margin:0 0 10px;font-size:18px">Order summary</h3>
         <div class="sumrow"><span>Subtotal</span><b>${money(sub)}</b></div>
+        ${couponLineHTML(a)}
         <div class="sumrow"><span>Delivery</span><b>${ship?money(ship):'Free'}</b></div>
-        ${freeShipNoteHTML(sub)}
-        <div class="sumrow total"><span>Total</span><span>${money(sub+ship)}</span></div>
-        <a class="btn btn-primary btn-sq btn-block" href="#/checkout" style="margin-top:12px">Checkout ${ic('arrow',15)}</a></aside>`:'<div></div>'}
-    </div></div>`+footer();
+        ${a.c&&a.c.type==='ship'?'':freeShipNoteHTML(sub)}${freeshipHintHTML()}
+        <div class="sumrow total"><span>Total</span><span>${money(a.total)}</span></div>
+        <a class="btn btn-primary btn-sq btn-block" href="#/checkout" style="margin-top:12px">Checkout ${ic('arrow',15)}</a>
+        <p class="hinglish-help">COD (Cash on Delivery) bhi available hai — paisa plant milne par do.</p></aside>`:'<div></div>'}
+    </div>
+    ${DB.cart.length?`<div class="cart-sticky-bar"><span class="cs-total"><small>Total (delivery samet)</small><b>${money(a.total)}</b></span>
+      <a class="btn btn-primary btn-sq" href="#/checkout">Checkout ${ic('arrow',15)}</a></div>`:''}
+    </div>`+footer();
 }
 function viewWishlist(){
-  const items=DB.wish.map(prod).filter(Boolean);
+  const items=DB.wish.map(prod).filter(p=>p&&p.active!==false);
   return header()+`<div class="wrap sec">${backBar('Back to shop','#/shop')}<div class="sec-head"><h2>Wishlist</h2><p>${items.length} saved</p></div>
-   ${items.length?`<div class="grid grid-4">${items.map(card).join('')}</div>`:
+   ${DB.session?`<p class="hinglish-help" style="margin:0 0 12px">Ye wishlist aapke account me saved hai — dusre phone par sign in karte hi wahi list dikhegi.</p>`
+     :`<p class="hinglish-help" style="margin:0 0 12px">Abhi ye wishlist sirf is phone/browser me saved hai. <a href="#/login" style="font-weight:700;color:var(--green-700)">Sign in</a> karne par ye aapke account me chali jayegi aur dusre phone par bhi dikhegi.</p>`}
+   ${items.length?`<div class="grid grid-4">${items.map(p=>card(p,{wishRemove:true})).join('')}</div>`:
    `<div class="panel empty">${ic('heart',30)}<h3>Nothing saved yet</h3><p>Tap the heart on any plant to keep it here.</p>
     <a class="btn btn-primary btn-sq" href="#/shop">Find something green</a></div>`}</div>`+footer();
 }
@@ -441,13 +667,15 @@ function viewWishlist(){
 /* ---------- Checkout ---------- */
 function checkoutFirstPay(s){ return s.razorpayEnabled?'rp':s.cashfreeEnabled?'cf':'cod'; }
 function checkoutPayButtonLabel(method,total){
-  if(method==='cod'&&DB.settings.orderMode==='whatsapp')return `${ic('phone',16)} Send order on WhatsApp · ${money(total)}`;
+  if(method==='cod'&&DB.settings.orderMode==='whatsapp')return `${ic('phone',16)} WhatsApp par order bhejo · ${money(total)}`;
   if(method==='rp')return `${ic('phone',16)} Pay ${money(total)} with Razorpay`;
   if(method==='cf')return `${ic('phone',16)} Pay ${money(total)} with Cashfree`;
   return `Place order · ${money(total)}`;
 }
 function checkoutPayMicrocopy(method){
-  if(method==='cod'&&DB.settings.orderMode==='whatsapp')return 'WhatsApp opens with the order prepared for you. Press Send there to finish.';
+  /* Round 13 — Hindi graahak ko saaf: button dabane se kya hoga */
+  if(method==='cod'&&DB.settings.orderMode==='whatsapp')return 'Button dabate hi WhatsApp khulega, order wahan taiyaar milega — wahan Send dabate hi order hum tak pahunchega. Paisa plant milne par dena hai (COD).';
+  if(method==='cod')return 'Order website par hi ho jayega — paisa plant milne par dena hai (COD).';
   if(method==='rp'||method==='cf')return 'A secure payment window will open. Your order is placed only after payment is confirmed.';
   return 'You can review the order once more in your confirmation page.';
 }
@@ -456,13 +684,23 @@ function viewCheckout(){
     <a class="btn btn-primary btn-sq" href="#/shop">Browse plants</a></div>`+footer();
   /* Guest checkout: no account needed. Signed-in customers keep the same flow
      with their saved details; guests just fill name, mobile, email, address. */
-  const u=DB.session||DB.guest||{}, a=checkoutAmounts(), s=DB.settings;
+  const draft=(typeof loadCheckoutDraft==='function')?loadCheckoutDraft():null;
+  /* Round 12 — payment chunav + gift note draft se wapas: refresh/
+     Back/Forward par COD chuna hua COD hi rahe, Razorpay default
+     chup-chaap wapas na aaye. Band payment method draft me ho to
+     default par jao (wo method ab hai hi nahi). */
+  const draftPay=draft&&['Razorpay','Cashfree','COD'].includes(draft.pay)?draft.pay:'';
+  const payEnabled={Razorpay:!!DB.settings.razorpayEnabled,Cashfree:!!DB.settings.cashfreeEnabled,COD:!!DB.settings.codEnabled};
+  const selPay=draftPay&&payEnabled[draftPay]?draftPay:'';
+  const selMethod=selPay?{Razorpay:'rp',Cashfree:'cf',COD:'cod'}[selPay]:checkoutFirstPay(DB.settings);
+  const u=Object.assign({},DB.guest||{},draft||{},DB.session||{}), a=checkoutAmounts(), s=DB.settings;
+  if(draft&&!DB.session)Object.assign(u,draft);
   const itemRows=DB.cart.map(l=>{const p=prod(l.id);return p?`<div class="checkout-item"><span class="checkout-item-img">${pic(p,'thumb')}</span><span class="checkout-item-copy"><b>${esc(p.name)}</b><small>${esc(p.sub||'Nursery fresh')}</small><span>Qty ${l.qty}</span></span><b>${money(p.price*l.qty)}</b></div>`:''}).join('');
   return header()+`<main class="checkout-page"><div class="wrap checkout-flow">
     <div class="checkout-topline"><a href="#/cart" class="checkout-back-link">${ic('back',15)} Back to basket</a><span>${ic('lock',13)} Secure checkout</span></div>
-    ${DB.session?'':`<div class="checkout-guest-note">${ic('user',15)}<span>Checking out as a guest — no account needed. After your order we will email you a free account so your orders are never lost. Already have one? <a href="#/login">Sign in</a> for faster checkout and order history.</span></div>`}
+    ${DB.session?'':`<div class="checkout-guest-note">${ic('user',15)}<span>Guest ki tarah order kar rahe ho — account ki zaroorat nahi. Order ke baad hum email par ek free account bhej denge, taaki tumhare order kabhi khoyein na. Account pehle se hai? <a href="#/login">Sign in</a> karo — checkout jaldi hoga aur purane order bhi dikhenge.</span></div>`}
     <div class="checkout-progress" aria-label="Checkout progress">
-      ${[['1','Basket','cart'],['2','Address','pin'],['3','Order summary','doc'],['4','Payment','wallet']].map((x,i)=>`<div class="checkout-step ${CO_STEP===i+1?'active':''} ${CO_STEP>i+1?'done':''}" data-co-step="${i+1}"><span class="checkout-step-dot">${CO_STEP>i+1?ic('check',13):x[0]}</span><span><b>${x[1]}</b><small>${i===0?'Review items':i===1?'Delivery details':i===2?'Coupon & total':'Choose payment'}</small></span></div>`).join('')}
+      ${[['1','Basket','cart'],['2','Address','pin'],['3','Summary','doc'],['4','Payment','wallet']].map((x,i)=>`<div class="checkout-step ${CO_STEP===i+1?'active':''} ${CO_STEP>i+1?'done':''}" data-co-step="${i+1}"><span class="checkout-step-dot">${CO_STEP>i+1?ic('check',13):x[0]}</span><span><b>${x[1]}</b><small>${i===0?'Review items':i===1?'Delivery details':i===2?'Coupon & total':'Choose payment'}</small></span></div>`).join('')}
     </div>
 
     <form id="coForm" class="checkout-shell" novalidate>
@@ -476,10 +714,13 @@ function viewCheckout(){
           <aside class="checkout-card checkout-side-card">
             <h3>Basket total</h3>
             <div class="checkout-total-line"><span>Subtotal</span><b data-co-subtotal>${money(a.sub)}</b></div>
+            <div class="checkout-total-line" data-co-discount style="display:${a.c&&(a.off||a.c.type==='ship')?'flex':'none'}"><span data-co-discount-label>Coupon discount${a.c?' ('+esc(a.c.code)+')':''}</span><b class="checkout-saving">${a.off?'− '+money(a.off):'Delivery FREE'}</b></div>
             <div class="checkout-total-line"><span>Delivery</span><b data-co-delivery>${a.ship?money(a.ship):'Free'}</b></div>
             <div class="checkout-total-line grand"><span>Estimated total</span><b data-co-total>${money(a.total)}</b></div>
             <button type="button" class="btn btn-primary btn-sq btn-block checkout-next" data-act="checkoutNext" data-step="2">Continue to address ${ic('arrow',15)}</button>
             <p class="checkout-microcopy">Coupon codes are entered later in Order Summary and are never auto-applied.</p>
+            ${freeshipHintHTML()}
+            <p class="hinglish-help">Delivery: ${money(s.freeShipAbove)}+ ke order par FREE, warna ${money(s.shipFee)}. COD bhi hai — paisa plant milne par.</p>
           </aside>
         </div>
       </section>
@@ -489,7 +730,7 @@ function viewCheckout(){
         <div class="checkout-card checkout-address-card">
           <div class="row2">${authField('Full name','name','text','name',u.name)}${authField('Mobile number','phone','tel','phone',u.phone,'')}</div>
           ${authField('Email','email','email','email',u.email,'')}
-          <div class="field"><label>Full address</label><textarea class="inp" name="address" data-v="address" data-label="Address" placeholder="House number, street, area, landmark">${esc(u.address||'')}</textarea></div>
+          <div class="field"><label>Full address <span class="req" aria-hidden="true">*</span></label><textarea class="inp" name="address" data-v="address" data-label="Address" maxlength="300" placeholder="House number, street, area, landmark">${esc(u.address||'')}</textarea><small class="hint">Pata 300 akshar ke andar rakho — <span data-char-count="300" data-count-trim="1"${String(u.address||'').trim().length>300?' class="over"':''}>${String(u.address||'').trim().length}</span>/300</small></div>
           <div class="row2">${authField('City','city','text','city',u.city)}${stateField(u.state)}</div>
           <div class="row2">${authField('Pincode','pin','tel','pin',u.pin,'')}<div></div></div>
           <div id="pinMsg" class="pin-msg" role="status">${u.pin?pinEstimateHTML(u.pin):''}</div>
@@ -505,16 +746,16 @@ function viewCheckout(){
             <div class="checkout-items">${itemRows}</div>
             <div class="checkout-coupon-box">
               <div class="checkout-coupon-heading"><span>${ic('tag',17)}</span><div><b>Have a coupon?</b><small>Enter it manually for this checkout.</small></div></div>
-              <div class="checkout-coupon-entry"><input class="inp" id="cpn" autocomplete="off" placeholder="Enter coupon code" style="text-transform:uppercase" aria-describedby="cpnMsg"><button type="button" class="btn btn-soft btn-sq" data-act="applyCoupon">Apply</button></div>
-              <div id="cpnMsg" class="cpn-msg" role="status"></div><div id="couponAppliedRow" class="checkout-coupon-applied"></div>
-              <p class="checkout-coupon-note">For security, coupons are not remembered. If you go back or leave checkout, enter the code again.</p>
+              <div class="checkout-coupon-entry"><input class="inp" id="cpn" autocomplete="off" placeholder="Coupon code" maxlength="40" style="text-transform:uppercase" aria-describedby="cpnMsg" value="${esc(CO_COUPON||'')}"><button type="button" class="btn btn-soft btn-sq" data-act="applyCoupon">Apply</button></div>
+              <div id="cpnMsg" class="cpn-msg ${CPN_MSG?(CPN_MSG.tone||(CPN_MSG.ok?'good':'bad')):''}" role="status">${CPN_MSG?esc(CPN_MSG.text):''}</div><div id="couponAppliedRow" class="checkout-coupon-applied">${a.c?`<span class="checkout-coupon-ok">${ic('check',13)} ${esc(a.c.code)} applied</span><button type="button" class="checkout-text-btn" data-act="removeCoupon">Remove</button>`:''}</div>
+              <p class="checkout-coupon-note">Galat code lagane par pehle se laga coupon nahi hatega — total waisa hi rahega.${a.ship?' Pehla order hai to <b>FREESHIP</b> se delivery free.':' Delivery is order par pehle se FREE hai.'}</p>
             </div>
             <div id="loyaltyGiftBox"></div>
           </div>
           <aside class="checkout-card checkout-side-card">
             <h3>Price details</h3>
             <div class="checkout-total-line"><span>Subtotal</span><b data-co-subtotal>${money(a.sub)}</b></div>
-            <div class="checkout-total-line" id="coDiscountRow" style="display:none"><span>Coupon discount</span><b class="checkout-saving">− ${money(a.off)}</b></div>
+            <div class="checkout-total-line" id="coDiscountRow" data-co-discount style="display:${a.c&&(a.off||a.c.type==='ship')?'flex':'none'}"><span data-co-discount-label>Coupon discount${a.c?' ('+esc(a.c.code)+')':''}</span><b class="checkout-saving">${a.off?'− '+money(a.off):'Delivery FREE'}</b></div>
             <div class="checkout-total-line" data-co-gift style="display:none"><span>Surprise gift (loyalty reward)</span><b class="checkout-saving">Free</b></div>
             <div class="checkout-total-line"><span>Delivery</span><b data-co-delivery>${a.ship?money(a.ship):'Free'}</b></div>
             <div class="checkout-total-line grand"><span>Order total</span><b data-co-total>${money(a.total)}</b></div>
@@ -530,24 +771,25 @@ function viewCheckout(){
           <div class="checkout-card checkout-payment-card">
             <h3>Choose payment method</h3>
             <div class="checkout-payments">
-              ${(()=>{const first=checkoutFirstPay(s);return `
+              ${(()=>{const first=selMethod;return `
               ${s.razorpayEnabled?`<label class="checkout-payment-option"><input type="radio" name="pay" value="Razorpay" ${first==='rp'?'checked':''}><span class="pay-icon">${ic('phone',19)}</span><span><b>${s.cashfreeEnabled?'Pay with Razorpay':'Pay Online'}</b><small>UPI, Card or Netbanking</small></span><span class="pay-radio"></span></label>`:''}
               ${s.cashfreeEnabled?`<label class="checkout-payment-option"><input type="radio" name="pay" value="Cashfree" ${first==='cf'?'checked':''}><span class="pay-icon">${ic('phone',19)}</span><span><b>${s.razorpayEnabled?'Pay with Cashfree':'Pay Online'}</b><small>UPI, Card or Netbanking</small></span><span class="pay-radio"></span></label>`:''}
               ${s.codEnabled?`<label class="checkout-payment-option"><input type="radio" name="pay" value="COD" ${first==='cod'?'checked':''}><span class="pay-icon">${ic('wallet',19)}</span><span><b>Cash on delivery</b><small>Pay when your order arrives</small></span><span class="pay-radio"></span></label>`:''}`;})()}
             </div>
-            <div class="field checkout-gift"><label>Gift note <span>(optional)</span></label><input class="inp" name="note" placeholder="We will write it on the card"></div>
+            <div class="field checkout-gift"><label>Gift note <span>(optional)</span></label><input class="inp" name="note" data-v="note" data-label="Gift note" maxlength="200" placeholder="We will write it on the card" value="${esc((draft&&draft.note)||'')}"><small class="hint">Gift note 200 akshar ke andar rakho — <span data-char-count="200">${String((draft&&draft.note)||'').length}</span>/200</small></div>
             <div class="cf-turnstile" id="ts-checkout"></div>
             <div class="checkout-security">${ic('shield',17)} <span>Your order details are protected. Green Ocean never stores card PINs, CVV or UPI PINs.</span></div>
           </div>
           <aside class="checkout-card checkout-side-card checkout-final-card">
-            <div class="checkout-card-title"><div><h3>Final total</h3><p>Coupon must have been applied in the previous step.</p></div></div>
+            <div class="checkout-card-title"><div><h3>Final total</h3><p id="coFinalCouponNote">${a.c?`Coupon <b>${esc(a.c.code)}</b> laga hua hai — bachat total me jud gayi hai.`:'Coupon lagana hai to pichhle step (Order summary) me lagao.'}</p></div></div>
             <div class="checkout-total-line"><span>Subtotal</span><b data-co-subtotal>${money(a.sub)}</b></div>
+            <div class="checkout-total-line" data-co-discount style="display:${a.c&&(a.off||a.c.type==='ship')?'flex':'none'}"><span data-co-discount-label>Coupon discount${a.c?' ('+esc(a.c.code)+')':''}</span><b class="checkout-saving">${a.off?'− '+money(a.off):'Delivery FREE'}</b></div>
             <div class="checkout-total-line" data-co-gift style="display:none"><span>Surprise gift (loyalty reward)</span><b class="checkout-saving">Free</b></div>
             <div class="checkout-total-line"><span>Delivery</span><b data-co-delivery>${a.ship?money(a.ship):'Free'}</b></div>
             <div class="checkout-total-line grand"><span>To pay</span><b data-co-total>${money(a.total)}</b></div>
             <p class="checkout-terms">By placing this order you agree to our <a href="#/page/terms">Terms & Conditions</a> and <a href="#/page/privacy">Privacy Policy</a>.</p>
-            <button class="btn btn-primary btn-lg btn-block" id="coPlaceOrder" type="submit">${checkoutPayButtonLabel(checkoutFirstPay(s),a.total)}</button>
-            <p class="checkout-microcopy" id="coPayMicrocopy">${checkoutPayMicrocopy(checkoutFirstPay(s))}</p>
+            <button class="btn btn-primary btn-lg btn-block" id="coPlaceOrder" type="submit">${checkoutPayButtonLabel(selMethod,a.total)}</button>
+            <p class="checkout-microcopy" id="coPayMicrocopy">${checkoutPayMicrocopy(selMethod)}</p>
           </aside>
         </div>
         <div class="checkout-actions"><button type="button" class="btn btn-line btn-sq" data-act="checkoutBack" data-step="3">${ic('back',14)} Order summary</button></div>
@@ -555,7 +797,10 @@ function viewCheckout(){
     </form>
   </div></main>`+footer();
 }
-function waNumber(){ if(isDummyPhone(DB.settings.phone))return ''; const n=(DB.settings.phone||'').replace(/[^0-9]/g,''); const ten=n.length===12&&n.startsWith('91')?n.slice(2):n; return /^[6-9][0-9]{9}$/.test(ten)?'91'+ten:''; }
+/* Round 11 — dukaan ka phone settings me kisi bhi roop me ho
+   (+91 / 91 / 0 / 0091 / sirf 10-digit) WhatsApp link sahi bane.
+   Pehle 0/0091 wale roop par link gayab ho jata tha. */
+function waNumber(){ if(isDummyPhone(DB.settings.phone))return ''; const ten=typeof normalizePhone==='function'?normalizePhone(DB.settings.phone):''; return ten?'91'+ten:''; }
 /* Floating WhatsApp button on every customer page. */
 function waFloatHTML(){
   if(typeof chatCfg==='function'&&chatCfg().enabled)return '';
@@ -565,7 +810,7 @@ function waFloatHTML(){
 }
 function orderWhatsAppLink(o){
   const lines=[`New order from ${location.host||'greenocean.co.in'}`,`Order #${o.id}`,'',
-    `Name: ${o.name}`,`Mobile: ${o.phone}`,`Email: ${o.email}`,`Address: ${o.address}`,'','Items:']
+    `Name: ${o.name}`,`Mobile: ${o.phone}`,`Email: ${o.email}`,`Address: ${typeof dedupeAddressDisplay==='function'?dedupeAddressDisplay(o.address,o.city,o.state):o.address}`,'','Items:']
     .concat(o.items.map(i=>`• ${i.name} × ${i.qty} = ₹${(i.price*i.qty).toLocaleString('en-IN')}`))
     .concat(['',`Total to pay: ₹${Number(o.total).toLocaleString('en-IN')}`,`Payment preference: ${o.pay}`]);
   if(o.coupon)lines.push(`Coupon used: ${o.coupon}`);
@@ -586,17 +831,31 @@ function placeOrder(f,server){
   const c=CO_COUPON&&(CO_COUPON_OBJ||DB.coupons.find(k=>String(k.code||'').toUpperCase()===CO_COUPON&&k.active));
   let off=0, ship=sub>=s.freeShipAbove?0:s.shipFee;
   if(c){ if(c.type==='percent')off=Math.round(sub*c.value/100); if(c.type==='ship')ship=0; }
-  const items=DB.cart.map(l=>{const p=prod(l.id);return{id:p.id,name:p.name,price:p.price,qty:l.qty,art:p.art,img:p.img};});
-  /* server confirmed the reward was spent — show only "Surprise gift" */
-  if(server&&server.loyaltyRewardApplied)items.push({id:'loyalty-surprise',name:'Surprise gift',price:0,qty:1,art:'',img:'',loyaltyReward:true});
+  /* Thanks screen aur WhatsApp sandesh server wali asal keemat se banein —
+     phone ki local keemat badli hui ho to item line jhoothi padti thi
+     (₹1) jabki total sahi tha. Server items bheje to wahi sach hai;
+     photo/art sirf local se jodte hain dikhane ke liye. */
+  let items;
+  if(server&&Array.isArray(server.items)&&server.items.length){
+    items=server.items.map(si=>{
+      const p=prod(si.id);
+      return {id:si.id,name:si.name,price:Number(si.price)||0,qty:Number(si.qty)||1,
+        art:p?p.art:'',img:p?p.img:'',loyaltyReward:!!si.loyaltyReward};
+    });
+  }else{
+    items=DB.cart.map(l=>{const p=prod(l.id);return{id:p.id,name:p.name,price:p.price,qty:l.qty,art:p.art,img:p.img};});
+    /* server confirmed the reward was spent — show only "Surprise gift" */
+    if(server&&server.loyaltyRewardApplied)items.push({id:'loyalty-surprise',name:'Surprise gift',price:0,qty:1,art:'',img:'',loyaltyReward:true});
+  }
   items.forEach(i=>{const p=prod(i.id); if(p)p.stock=Math.max(0,p.stock-i.qty);});
   const id=server&&server.id?server.id:String(DB.counter++);
   if(server&&server.total!=null){ off=server.discount||0; ship=server.delivery||0; }
-  DB.orders.unshift({id,name:d.name,phone:d.phone,email:d.email,state:d.state||'',address:d.address+', '+d.city+(d.state?', '+d.state:'')+' '+d.pin,
+  DB.orders.unshift({id,name:d.name,phone:d.phone,email:d.email,city:d.city||'',state:d.state||'',address:typeof composeAddress==='function'?composeAddress(d.address,d.city,d.state,d.pin):d.address+', '+d.city+(d.state?', '+d.state:'')+' '+d.pin,
     mailed:!!(server&&server.customerMailed),
     accountCreated:!!(server&&server.accountCreated),accountLinked:!!(server&&server.accountLinked),
     items,total:server&&server.total!=null?server.total:sub-off+ship,pay:d.pay||'COD',status:'Processing',date:today(),note:d.note||'',coupon:c?c.code:'',
-    via:DB.settings.orderMode==='whatsapp'?'WhatsApp':'Website'});
+    /* Round 13 — thanks screen asal haal bole: WhatsApp sirf COD+whatsapp-mode par, online payment/website COD par nahi */
+    via:(d.pay==='COD'&&DB.settings.orderMode==='whatsapp')?'WhatsApp':'Website'});
   let cust=DB.customers.find(x=>x.email===d.email);
   if(cust){cust.orders++;cust.spent+=sub-off+ship;}
   else DB.customers.unshift({id:uid('u'),name:d.name,email:d.email,phone:d.phone,city:d.city,orders:1,spent:sub-off+ship,joined:today()});
@@ -606,48 +865,90 @@ function placeOrder(f,server){
   } else {
     /* Guest order: remember details on this device for tracking/prefill,
        but never fake a signed-in session. */
-    DB.guest={name:d.name,email:d.email,phone:d.phone,address:d.address,city:d.city,state:d.state||'',pin:d.pin};
+    DB.guest={name:d.name,email:d.email,phone:normalizePhone(d.phone)||d.phone,address:d.address,city:d.city,state:d.state||'',pin:d.pin};
   }
+  /* Order ho gaya: checkout draft (address + coupon) saaf, taaki agle
+     order me purana coupon chup-chaap na lage */
+  if(typeof clearCheckoutDraft==='function')clearCheckoutDraft();
   gaEvent('purchase',{transaction_id:id,currency:'INR',value:server&&server.total!=null?server.total:sub-off+ship,shipping:ship,
     items:items.map(i=>({item_id:i.id,item_name:i.name,price:i.price,quantity:i.qty}))});
   metaEvent('Purchase',{content_ids:items.map(i=>i.id),content_type:'product',currency:'INR',value:server&&server.total!=null?server.total:sub-off+ship});
   DB.cart=[]; DB.coupon=''; CO_COUPON=''; CO_COUPON_OBJ=null; CPN_MSG=null; CO_STEP=1; CO_LOYALTY=false;
+  try{sessionStorage.removeItem('go_co_step');}catch(e){}
   if(typeof LOYALTY!=='undefined')LOYALTY.load(true); /* stamp/reward counts changed */
   save(); go('#/thanks/'+id); return id;
 }
 const THANKS_TRIED={};
+/* Round 11 — thanks screen phone ke local data par bharosa nahi karti:
+   local total/naam badal kar jhoothi thanks ban jati thi (total ₹1).
+   Order ID + email/mobile (ya sign-in) se server se milan hota hai aur
+   server wala asal order hi dikhta hai. Server na mile ya milan na ho
+   to imaandaar sandesh — jhootha total kabhi nahi. Dusre ka order
+   email/mobile mile bina nahi khulta (server jaanch). */
+const THANKS_STATE={}; /* id -> 'checking' | 'ok' | 'fail' */
+function thanksVerify(id,local){
+  if(THANKS_STATE[id])return;
+  THANKS_STATE[id]='checking';
+  const email=String((DB.session&&DB.session.email)||(local&&local.email)||(DB.guest&&DB.guest.email)||'').trim().toLowerCase();
+  const phone=String((local&&local.phone)||(DB.guest&&DB.guest.phone)||'').replace(/[^0-9]/g,'');
+  const done=(ok,serverOrder)=>{
+    THANKS_STATE[id]=ok?'ok':'fail'; THANKS_TRIED[id]=Date.now();
+    if(ok&&serverOrder){
+      const i=DB.orders.findIndex(x=>x.id===id);
+      const keep=i>=0?{via:DB.orders[i].via,mailed:DB.orders[i].mailed,
+        accountCreated:DB.orders[i].accountCreated,accountLinked:DB.orders[i].accountLinked}:{};
+      const merged={...serverOrder,...keep};
+      if(i>=0)DB.orders[i]=merged; else DB.orders.unshift(merged);
+      save();
+    }
+    if(location.pathname==='/thanks/'+id||location.hash==='#/thanks/'+id)paint();
+  };
+  if(!email){done(false);return;}
+  const call=(tok)=>API.call('/api/orders/status',{method:'POST',authToken:tok||'',
+    body:{email,ids:[id],phones:{[id]:phone}}});
+  const p=(DB.session&&typeof SB!=='undefined'&&SB.accessToken)
+    ?SB.accessToken().then(call).catch(()=>call(''))
+    :call('');
+  p.then(r=>done(!!(r&&r.ok&&r.orders&&r.orders[0]),r&&r.orders&&r.orders[0]))
+   .catch(()=>done(false));
+}
 function thanksNotFound(id,loading){
   return header()+`<div class="wrap sec"><div class="panel" style="max-width:640px;margin:0 auto;text-align:center;padding:30px">
     <span style="width:60px;height:60px;border-radius:50%;background:var(--green-100);color:var(--green-700);display:grid;place-items:center;margin:0 auto 14px">${ic(loading?'clock':'doc',28)}</span>
-    <h2 style="font-family:var(--serif);margin:0 0 6px">${loading?'Finding your order…':'We could not find this order on this device'}</h2>
-    <p style="color:var(--muted);margin:0 0 18px;line-height:1.6">${loading?'One moment please.':`Order details are saved on the device used at checkout. Please check your confirmation email, or sign in with the email you ordered with to see all your orders. Need help? We are one message away.`}</p>
-    ${loading?'':`<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><a class="btn btn-primary btn-sq" href="#/orders">My orders</a><a class="btn btn-line btn-sq" href="#/page/contact">Contact us</a><a class="btn btn-line btn-sq" href="#/shop">Keep shopping</a></div>`}
+    <h2 style="font-family:var(--serif);margin:0 0 6px">${loading?'Finding your order…':'We could not verify this order'}</h2>
+    <p style="color:var(--muted);margin:0 0 8px;line-height:1.6">${loading?'One moment please — order ka milan ho raha hai.':`Is order ka milan nahi ho paya, isliye hum yahan koi total nahi dikha rahe. Order ID <b>${esc(id||'')}</b> aur apne mobile number se order track karo, ya confirmation email dekho. Sign in karke apne saare order bhi dekh sakte ho.`}</p>
+    ${loading?'':`<p class="hinglish-help" style="margin:0 0 18px">Ghabrao mat — order ho gaya hai to wo surakshit hai. Track page par sahi mobile number dalte hi asal haal dikh jayega.</p><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><a class="btn btn-primary btn-sq" href="#/track?id=${encodeURIComponent(id||'')}">Track this order</a><a class="btn btn-line btn-sq" href="#/orders">My orders</a><a class="btn btn-line btn-sq" href="#/page/contact">Contact us</a></div>`}
   </div></div>`+footer();
 }
 function viewThanks(id){
-  const o=DB.orders.find(x=>x.id===id);
-  if(!o){
-    if(API.on&&DB.session&&DB.session.email&&id&&!THANKS_TRIED[id]){
-      THANKS_TRIED[id]=1;
-      SB.accessToken().then(tok=>API.call('/api/orders/status',{method:'POST',authToken:tok,body:{email:DB.session.email,ids:[id]}})).then(r=>{
-        if(r.ok&&r.orders&&r.orders[0]){ DB.orders.unshift({...r.orders[0]}); save(); }
-        if(location.pathname==='/thanks/'+id)paint();
-      });
-      return thanksNotFound(id,true);
-    }
-    return thanksNotFound(id,false);
+  const local=DB.orders.find(x=>x.id===id);
+  /* Server taiyaar hone tak loading — local jhooth pehle paint me bhi nahi */
+  if(typeof API!=='undefined'&&!API.initDone)return thanksNotFound(id,true);
+  if(typeof API==='undefined'||!API.on)return thanksNotFound(id,false);
+  if(THANKS_STATE[id]!=='ok'){
+    /* Milan fail ho to sandesh pakka, par 20 second baad dobara koshish
+       ho sake (net wapas aaya / sign-in ho gaya ho to) */
+    if(THANKS_STATE[id]==='fail'&&Date.now()-(THANKS_TRIED[id]||0)<20000)
+      return thanksNotFound(id,false);
+    if(THANKS_STATE[id]==='fail')delete THANKS_STATE[id];
+    thanksVerify(id,local);
+    return thanksNotFound(id,true);
   }
+  const o=DB.orders.find(x=>x.id===id);
+  if(!o)return thanksNotFound(id,false);
   return header()+`<div class="wrap sec"><div class="panel" style="max-width:640px;margin:0 auto;text-align:center;padding:30px">
     <span style="width:60px;height:60px;border-radius:50%;background:var(--green-100);color:var(--green-700);display:grid;place-items:center;margin:0 auto 14px">${ic('check',28)}</span>
     ${o.via==='WhatsApp'?`<h2 style="font-family:var(--serif);margin:0 0 6px">Order ${esc(o.id)} sent on WhatsApp</h2>
-    <p style="color:var(--muted);margin:0 0 14px">Please make sure you pressed <b>Send</b> in WhatsApp. We will reply there to confirm stock, payment and delivery date.${o.mailed?` A confirmation email is also on its way to ${esc(o.email)}.`:''}</p>
+    <p style="color:var(--muted);margin:0 0 6px">Please make sure you pressed <b>Send</b> in WhatsApp. We will reply there to confirm stock, payment and delivery date.${o.mailed?` A confirmation email is also on its way to ${esc(o.email)}.`:''}</p>
+    <p class="hinglish-help" style="margin:0 0 14px">WhatsApp me Send dabana zaroori hai — tabhi order hum tak pahunchega. Paisa plant milne par dena hai (COD).</p>
     <a class="btn btn-primary btn-sq" href="${orderWhatsAppLink(o)}" target="_blank" rel="noopener" style="margin-bottom:18px">${ic('phone',15)} Open WhatsApp again</a>`:
     `<h2 style="font-family:var(--serif);margin:0 0 6px">Order ${esc(o.id)} is placed</h2>
-    <p style="color:var(--muted);margin:0 0 18px">We will pack it fresh and dispatch within 24 hours.${o.mailed?` A confirmation email is on its way to ${esc(o.email)}.`:''}</p>`}
+    <p style="color:var(--muted);margin:0 0 6px">We will pack it fresh and dispatch within 24 hours.${o.mailed?` A confirmation email is on its way to ${esc(o.email)}.`:''}</p>
+    <p class="hinglish-help" style="margin:0 0 18px">${o.pay==='COD'?'Order mil gaya hai — paisa plant milne par dena hai (COD). WhatsApp par kuch bhejne ki zaroorat nahi.':'Payment ho gaya hai aur order mil gaya hai.'}</p>`}
     ${o.items.some(i=>i.loyaltyReward)?`<div style="background:#EFF6F1;border:1px solid #CFE3D6;border-radius:10px;padding:14px 16px;margin:0 0 14px;text-align:left"><p style="font-size:14.5px;line-height:1.65;margin:0"><b>🎁 Surprise gift! Your order comes with a free surprise — it could be a plant or plant food.</b> Your loyalty reward has been added to this order, completely free.</p></div>`:''}
     <div style="text-align:left">${o.items.map(i=>`<div class="sumrow"><span>${esc(i.name)} × ${i.qty}</span><b>${i.loyaltyReward?'Free':money(i.price*i.qty)}</b></div>`).join('')}
       <div class="sumrow total"><span>Total (${esc(o.pay)})</span><span>${money(o.total)}</span></div>
-      <p style="font-size:13px;color:var(--muted);margin-top:10px">${ic('pin',14)} ${esc(o.address)}</p></div>
+      <p style="font-size:13px;color:var(--muted);margin-top:10px">${ic('pin',14)} ${esc(typeof dedupeAddressDisplay==='function'?dedupeAddressDisplay(o.address,o.city,o.state):o.address)}</p></div>
     ${o.accountCreated?`<div style="background:#EFF6F1;border:1px solid #CFE3D6;border-radius:10px;padding:14px 16px;margin-top:14px;text-align:left">
       <p style="font-size:14px;line-height:1.65;margin:0"><b>Your account is ready 🌿</b> We have created a Green Ocean account for <b>${esc(o.email)}</b> and sent your password to that email. Sign in any time to see your orders — even if you forget the order ID. Please change the password after your first sign-in.</p>
       <p style="margin:10px 0 0"><a class="btn btn-primary btn-sq" href="#/login">Sign in</a></p></div>`
@@ -688,7 +989,7 @@ async function syncMyOrders(force){
     /* Fallback for an older server: refresh status of orders known locally. */
     const ids=DB.orders.filter(o=>String(o.email||'').toLowerCase()===String(DB.session.email||'').toLowerCase()).map(o=>o.id).filter(Boolean);
     if(!ids.length)return;
-    const phones={}; DB.orders.forEach(o=>{ if(o.phone)phones[o.id]=String(o.phone).replace(/[^0-9]/g,'').slice(-4); });
+    const phones={}; DB.orders.forEach(o=>{ if(o.phone)phones[o.id]=String(o.phone).replace(/[^0-9]/g,''); /* Round 9: poora number, aakhri 4 nahi */ });
     const r2=await API.call('/api/orders/status',{method:'POST',authToken:await SB.accessToken(),body:{email:DB.session.email,ids,phones}});
     if(r2.ok&&Array.isArray(r2.orders)){
       let changed=false;
@@ -697,6 +998,11 @@ async function syncMyOrders(force){
     }
   }finally{API.syncingOrders=false;}
 }
+/* Round 14 — return status hamesha shabd me dikhe, number (200) kabhi
+   nahi. Purane saved order me galti se HTTP number chipka ho to bhi
+   asal haal (Requested) dikhega. */
+const RETURN_STATUSES=['Requested','Under review','Approved','Refund approved','Replacement approved','Rejected','Closed'];
+function returnStatusLabel(v){const t=String(v==null?'':v).trim();return RETURN_STATUSES.includes(t)?t:(t?'Requested':'');}
 function requestReturn(id){
   const o=DB.orders.find(x=>x.id===id);if(!o)return;
   const items=(o.items||[]).filter(i=>!i.loyaltyReward).map(i=>`<label class="return-item"><input type="checkbox" name="retItem" value="${esc(i.id)}" checked style="width:16px;height:16px"><span><b>${esc(i.name)}</b><small>Ordered qty ${i.qty} · ${money(i.price)} each</small></span><select class="inp" name="qty_${esc(i.id)}" style="width:74px;padding:6px">${Array.from({length:Math.max(1,+i.qty||1)},(_,n)=>`<option value="${n+1}">${n+1}</option>`).join('')}</select></label>`).join('');
@@ -706,7 +1012,7 @@ function requestReturn(id){
     `<button class="btn btn-line btn-sq" data-close="1">Cancel</button><button class="btn btn-primary btn-sq" id="retSubmit">Submit request</button>`);
   $('#retSubmit').onclick=async()=>{const f=$('#retForm');if(!validateForm(f))return;const fd=new FormData(f),selected=[];f.querySelectorAll('input[name="retItem"]:checked').forEach(ch=>selected.push({id:ch.value,qty:+(f.querySelector('[name="qty_'+CSS.escape(ch.value)+'"]')||{value:1}).value||1}));if(!selected.length){toast('Select at least one item',true);return;}
     const btn=$('#retSubmit'),label=btn.textContent;btn.disabled=true;btn.textContent='Submitting…';
-    if(API.on){const r=await API.call('/api/returns',{method:'POST',authToken:await SB.accessToken(),body:{orderId:o.id,email:DB.session.email,phoneLast4:String(o.phone||'').replace(/[^0-9]/g,'').slice(-4),preferred:fd.get('preferred'),reason:fd.get('reason'),details:fd.get('details'),items:selected}});btn.disabled=false;btn.textContent=label;if(!r.ok){toast(r.error,true);return;}o.returnStatus=r.status||'Requested';o.returnRequestId=r.id;save();closeLayer('saved');paint();toast('Return request submitted');}
+    if(API.on){const r=await API.call('/api/returns',{method:'POST',authToken:await SB.accessToken(),body:{orderId:o.id,email:DB.session.email,phone:String(o.phone||'').replace(/[^0-9]/g,''),preferred:fd.get('preferred'),reason:fd.get('reason'),details:fd.get('details'),items:selected}});btn.disabled=false;btn.textContent=label;if(!r.ok){toast(r.error,true);return;}o.returnStatus=returnStatusLabel(r.returnStatus||r.serverStatus)||'Requested';o.returnRequestId=r.id;save();closeLayer('saved');paint();toast('Return request submitted');}
     else{o.returnStatus='Requested';o.returnRequestId='PREVIEW-'+Date.now();save();closeLayer('saved');paint();toast('Preview return request saved locally');}
   };
 }
@@ -719,16 +1025,17 @@ function viewTrack(query){
     <div style="text-align:center;margin-bottom:16px">
       <span style="width:52px;height:52px;border-radius:50%;background:var(--green-100);color:var(--green-700);display:grid;place-items:center;margin:0 auto 10px">${ic('truck',24)}</span>
       <h2 style="font-family:var(--serif);margin:0 0 6px">Track your order</h2>
-      <p style="color:var(--muted);font-size:13.5px;margin:0">No login needed. Enter your order ID (from the confirmation screen or email) and the mobile number you ordered with.</p>
+      <p style="color:var(--muted);font-size:13.5px;margin:0">${DB.session?'Enter your order ID (from the confirmation screen or email) and the mobile number you ordered with.':'No login needed. Enter your order ID (from the confirmation screen or email) and the mobile number you ordered with.'}</p>
+      <p class="hinglish-help" style="margin:10px 0 0;text-align:left">${ic('truck',13)} Order ID confirmation email me mila hoga (GO se shuru hota hai). Wahi mobile number dalo jo order karte samay diya tha${DB.session?'':' — login ki zaroorat nahi'}, poora 10-digit number chahiye.</p>
     </div>
     <form data-act="trackForm" novalidate>
-      <div class="field"><label>Order ID</label><input class="inp" name="id" required placeholder="e.g. GO261212-AB3K9XYZ" value="${esc(preId)}" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
-      <div class="field"><label>Mobile number</label><input class="inp" name="phone" required inputmode="numeric" placeholder="10-digit mobile number" value="${esc(guestPhone)}" autocomplete="tel"></div>
+      <div class="field"><label>Order ID <span class="req" aria-hidden="true">*</span></label><input class="inp" name="id" required placeholder="e.g. GO2026482917" value="${esc(preId)}" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+      <div class="field"><label>Mobile number <span class="req" aria-hidden="true">*</span></label><input class="inp" name="phone" required inputmode="tel" placeholder="10-digit mobile number (+91 chalega)" value="${esc(guestPhone)}" autocomplete="tel"></div>
       <div id="trackErr" class="cpn-msg bad" role="alert"></div>
       <button class="btn btn-primary btn-sq btn-block btn-lg" type="submit" style="margin-top:10px">Track order</button>
     </form>
     <div id="trackResult" style="margin-top:18px"></div>
-    <p style="font-size:12.5px;color:var(--muted);text-align:center;margin:16px 0 0">Ordered with an account? <a href="#/login">Sign in</a> to see all your orders. Need help? <a href="https://wa.me/${waNumber()}" target="_blank" rel="noopener">WhatsApp us</a>.</p>
+    <p class="track-links" style="font-size:12.5px;color:var(--muted);text-align:center;margin:16px 0 0">${DB.session?`Apne saare order <span class="nowrap"><a class="track-link" href="#/orders">account me dekho</a>.</span>`:`Account hai? <a class="track-link" href="#/login">Sign in</a> karke saare order dekho.`} <span class="nowrap">Madad chahiye? <a class="track-link" href="https://wa.me/${waNumber()}" target="_blank" rel="noopener">WhatsApp karo</a>.</span></p>
    </div></div>`+footer();
 }
 
@@ -759,7 +1066,7 @@ function trackResultHTML(o){
     ${(o.items||[]).map(i=>`<div class="sumrow"><span>${esc(i.name)} × ${i.qty}</span><b>${money(i.price*i.qty)}</b></div>`).join('')}
     <div class="sumrow total"><span>Total</span><span>${money(o.total)}</span></div>
     ${refundNoteHTML(o)}
-    <p style="font-size:12.5px;color:var(--muted);margin:10px 0 0">Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend. Questions about this order? <a href="https://wa.me/${waNumber()}?text=${encodeURIComponent('Hi Green Ocean, I have a question about order #'+o.id)}" target="_blank" rel="noopener">Message us on WhatsApp</a>.</p>
+    <p style="font-size:12.5px;color:var(--muted);margin:10px 0 0">Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend. Questions about this order? <a class="track-link" href="https://wa.me/${waNumber()}?text=${encodeURIComponent('Hi Green Ocean, I have a question about order #'+o.id)}" target="_blank" rel="noopener">Message us on WhatsApp</a>.</p>
   </article>`;
 }
 function viewOrders(){
@@ -776,20 +1083,22 @@ function viewOrders(){
       ${orderTimeline(o)}
       ${(o.courier||o.awb)?`<div class="customer-track"><span><b>${esc(o.courier||'Courier shipment')}</b><small>${o.awb?'Tracking / AWB: '+esc(o.awb):'Tracking details will update here.'}</small></span>${o.trackingUrl?`<a class="btn btn-line btn-sq btn-sm" href="${esc(safeLink(o.trackingUrl))}" target="_blank" rel="noopener">Track shipment ${ic('arrow',12)}</a>`:''}</div>`:''}
       ${o.items.map(i=>`<div class="crow" style="padding:7px 0">${pic(i,'thumb')}<div style="flex:1"><b style="font-size:12.5px">${esc(i.name)}${i.loyaltyReward?' 🎁':''}</b><div style="font-size:11px;color:var(--muted)">Qty ${i.qty}${i.loyaltyReward?' · loyalty reward':''}</div></div><b>${i.loyaltyReward?'Free':money(i.price*i.qty)}</b></div>`).join('')}
-      ${o.returnStatus?`<div class="return-request-note"><b>Return status:</b> ${esc(o.returnStatus)}${o.returnRequestId?' · '+esc(o.returnRequestId):''}</div>`:''}
+      ${o.returnStatus?`<div class="return-request-note"><b>Return status:</b> ${esc(returnStatusLabel(o.returnStatus))}${o.returnRequestId?' · '+esc(o.returnRequestId):''}</div>`:''}
       ${refundNoteHTML(o)}
       <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap"><b style="margin-right:auto">${money(o.total)}</b>
         ${['Processing','Packed'].includes(o.status)?`<button class="btn btn-danger btn-sq btn-sm" data-cancel="${o.id}">Cancel order</button>`:''}
         ${o.status==='Delivered'&&!o.returnStatus?`<button class="btn btn-line btn-sq btn-sm" data-request-return="${o.id}">${ic('back',13)} Request return / refund</button>`:''}
-        <a class="btn btn-line btn-sq btn-sm" target="_blank" rel="noopener" href="/invoice/${encodeURIComponent(o.id)}?email=${encodeURIComponent(o.email)}&phone=${encodeURIComponent(String(o.phone||'').replace(/[^0-9]/g,'').slice(-4))}">${ic('doc',13)} Invoice</a>
+        <a class="btn btn-line btn-sq btn-sm" target="_blank" rel="noopener" href="/invoice/${encodeURIComponent(o.id)}?email=${encodeURIComponent(o.email)}&phone=${encodeURIComponent(String(o.phone||'').replace(/[^0-9]/g,''))}">${ic('doc',13)} Invoice</a>
         <button class="btn btn-line btn-sq btn-sm" data-reorder="${o.id}">Buy again</button></div></article>`).join(''):`<div class="panel empty">${ic('bag',30)}<h3>No orders yet</h3><p>Your orders will appear here after checkout.</p><a class="btn btn-primary btn-sq" href="#/shop">Start shopping</a></div>`}</div>`+footer();
 }
 function accountHeader(u){
   const initials=(u.name||u.email||'GO').trim().split(/\s+/).map(x=>x[0]||'').join('').slice(0,2).toUpperCase()||'GO';
   return `<header class="account-topbar">
+    <button class="account-headicon account-burger" type="button" data-act="menu" aria-label="Menu kholo">${ic('menu',24)}</button>
     <a class="account-logo" href="#/" aria-label="Green Ocean home"><img src="${src('img:logo')}" alt="Green Ocean"></a>
-    <form class="account-search" data-act="search"><span class="sico">${ic('search',20)}</span><input name="q" placeholder="Search plants, pots, seeds, accessories..." aria-label="Search products"><button aria-label="Search">${ic('search',22)}</button></form>
+    <form class="account-search search-wrap" data-act="search"><span class="sico">${ic('search',20)}</span><input name="q" placeholder="Search plants, pots, seeds, accessories..." aria-label="Search products" autocomplete="off"><button aria-label="Search">${ic('search',22)}</button></form>
     <div class="account-actions">
+      <button class="account-headicon account-msearch" type="button" data-act="searchOpen" aria-label="Search kholo">${ic('search',24)}</button>
       <a class="account-headicon" href="#/wishlist" aria-label="Wishlist">${ic('heart',27)}</a>
       <button class="account-headicon" type="button" data-act="cart" aria-label="Cart">${ic('cart',28)}${cartCount()?`<span class="dot">${cartCount()}</span>`:''}</button>
       <button class="account-user" type="button" data-act="accountMenu" aria-label="Account menu"><span class="account-avatar">${esc(initials)}</span><span>${esc(u.name||u.email.split('@')[0])}</span><span class="account-user-chev">${ic('arrow',14)}</span></button>
@@ -812,7 +1121,7 @@ function viewAccount(){
   const score=Math.round((complete/5)*100);
   const latestItems=latest&&Array.isArray(latest.items)?latest.items:[];
   return accountHeader(u)+`<main class="account-page"><div class="account-shell">
-    <aside class="account-nav" aria-label="Account navigation">
+    <div class="account-nav-wrap"><aside class="account-nav" aria-label="Account navigation">
       <div class="account-nav-user"><span class="account-nav-avatar">${esc(initials)}</span><span><b>${esc(first)}</b><small>${esc(u.email)}</small></span></div>
       <div class="account-nav-label">My account</div>
       <a class="account-nav-link on" href="#/account"><span class="ni">${ic('home',16)}</span><span>Overview</span></a>
@@ -821,7 +1130,7 @@ function viewAccount(){
       <a class="account-nav-link" href="#/blog"><span class="ni">${ic('leaf',16)}</span><span>Plant care</span></a>
       <a class="account-nav-link" href="#/page/contact"><span class="ni">${ic('mail',16)}</span><span>Help & support</span></a>
       <button class="account-nav-signout" type="button" data-act="logout"><span class="ni">${ic('back',16)}</span><span>Sign out</span></button>
-    </aside>
+    </aside><button type="button" class="account-nav-more" data-act="accountNavMore" aria-label="Account menu me aage ke option dekho">›</button></div>
 
     <section class="account-main">
       <section class="account-welcome">
@@ -840,20 +1149,25 @@ function viewAccount(){
         <a class="account-stat" href="#/page/contact"><span class="account-stat-icon">${ic('shield',18)}</span><span><small>Customer support</small><b>Need help?</b><span class="mini">Contact Green Ocean</span></span></a>
       </section>
 
-      <div id="loyaltyCard"></div>
+      <div id="loyaltyCard">${(typeof LOYALTY!=='undefined'&&LOYALTY.data)?loyaltyCardHTML(LOYALTY.data)
+        :(typeof LOYALTY!=='undefined'&&LOYALTY.failed)?loyaltyFailCardHTML()
+        :`<section class="account-card loyalty-card">
+        <div class="account-card-head"><span class="acct-ico">${ic('gift',19)}</span>
+        <div><h2>Loyalty card</h2><p>Har complete order par 1 stamp, 5 stamp par FREE surprise gift (plant ya plant food). Aapke stamp yahin dikhte hain.</p></div></div>
+        <p class="loyalty-line">Stamp ginati load ho rahi hai… pehla order complete hote hi pehla stamp jud jayega.</p></section>`}</div>
 
       <div class="account-content-grid">
         <section class="account-card account-profile">
           <div class="account-card-head"><span class="acct-ico">${ic('user',19)}</span><div><h2>Profile & delivery details</h2><p>These details help us make checkout and delivery faster.</p></div><span class="head-meta">${score}% complete</span></div>
           <form id="acForm" novalidate>
             <div class="row2">
-              <div class="field"><label>Full name</label><div class="ifield"><span class="ico">${ic('user',17)}</span><input class="inp" id="accountName" name="name" type="text" data-v="name" data-label="Full name" value="${esc(u.name||'')}" placeholder="Enter your full name"></div></div>
+              <div class="field"><label>Full name</label><div class="ifield"><span class="ico">${ic('user',17)}</span><input class="inp" id="accountName" name="name" type="text" data-v="name" data-label="Full name" maxlength="60" value="${esc(u.name||'')}" placeholder="Enter your full name"></div></div>
               <div class="field"><label><span class="account-label-ico">${ic('mail',14)}</span>Email address</label><div class="account-email-wrap"><span class="mailico">${ic('mail',16)}</span><input class="inp" type="email" value="${esc(u.email)}" disabled aria-label="Account email address"><span class="account-verified">${ic('check',12)} Verified</span></div></div>
             </div>
             <div class="field"><label><span class="account-label-ico">${ic('phone',14)}</span>Mobile number</label><div class="account-phone-wrap"><span class="account-phone-prefix"><b>+91</b></span><input class="inp" name="phone" type="tel" data-v="phone" data-label="Mobile number" inputmode="numeric" value="${esc(ph)}" placeholder="Enter 10-digit mobile number"></div></div>
-            <div class="field"><label><span class="account-label-ico">${ic('pin',14)}</span>Delivery address</label><textarea class="inp" name="address" data-v="address" data-label="Address" placeholder="House number, street, area, landmark">${esc(u.address||'')}</textarea></div>
+            <div class="field"><label><span class="account-label-ico">${ic('pin',14)}</span>Delivery address</label><textarea class="inp" name="address" data-v="address" data-label="Address" maxlength="300" placeholder="House number, street, area, landmark">${esc(u.address||'')}</textarea><small class="hint">Pata 300 akshar ke andar rakho — <span data-char-count="300" data-count-trim="1"${String(u.address||'').trim().length>300?' class="over"':''}>${String(u.address||'').trim().length}</span>/300</small></div>
             <div class="row2">
-              <div class="field"><label><span class="account-label-ico">${ic('home',14)}</span>City</label><div class="ifield"><span class="ico">${ic('home',16)}</span><input class="inp" name="city" type="text" data-v="city" data-label="City" value="${esc(u.city||'')}" placeholder="Enter your city"></div></div>
+              <div class="field"><label><span class="account-label-ico">${ic('home',14)}</span>City</label><div class="ifield"><span class="ico">${ic('home',16)}</span><input class="inp" name="city" type="text" data-v="city" data-label="City" maxlength="60" value="${esc(u.city||'')}" placeholder="Enter your city"></div></div>
               <div class="field"><label><span class="account-label-ico">${ic('pin',14)}</span>Pincode</label><div class="ifield"><span class="ico">${ic('pin',16)}</span><input class="inp" name="pin" type="tel" data-v="pin" data-label="Pincode" inputmode="numeric" value="${esc(u.pin||'')}" placeholder="Enter 6-digit pincode"></div></div>
             </div>
             <div class="account-form-actions"><button class="btn btn-primary account-save" type="submit">${ic('check',15)} Save profile</button><div class="account-safe">${ic('shield',15)}<span>Your account data is used for your Green Ocean orders and support.</span></div></div>
@@ -922,7 +1236,7 @@ function loyaltyCardHTML(l){
       : l.stamps
         ? `You have <b>${l.stamps} of ${l.stampsPerReward} stamps</b> — ${l.remaining===1?'just <b>1 more order</b>':`<b>${l.remaining} more orders</b>`} to unlock your free surprise gift.`
         : `Your first completed order earns your first stamp.`}</p>
-    <p class="loyalty-surprise">🎁 <b>${esc(l.message||'Surprise gift! Your order comes with a free surprise — it could be a plant or plant food.')}</b></p>
+    <p class="loyalty-surprise">🎁 <b>${esc(l.message||(ready?'Surprise gift! Your order comes with a free surprise — it could be a plant or plant food.':l.stampsPerReward+' stamp poore hone par surprise gift milega — plant ya plant food, kuch bhi ho sakta hai.'))}</b></p>
     ${ready?`<a class="btn btn-primary btn-sq" href="#/shop">Shop & claim my gift ${ic('arrow',13)}</a>`:''}
   </section>`;
 }
@@ -934,13 +1248,29 @@ function loyaltyGiftBoxHTML(l){
   if(l.stamps>0)return `<div class="checkout-loyalty-note">${ic('gift',15)}<span>Loyalty card: <b>${l.stamps} of ${l.stampsPerReward} stamps</b> — ${l.remaining===1?'1 more completed order':l.remaining+' more completed orders'} to unlock a free surprise gift.</span></div>`;
   return '';
 }
+function loyaltyFailCardHTML(){
+  return `<section class="account-card loyalty-card">
+    <div class="account-card-head"><span class="acct-ico">${ic('gift',19)}</span>
+    <div><h2>Loyalty card</h2><p>Har complete order par 1 stamp, 5 stamp par FREE surprise gift.</p></div></div>
+    <p class="loyalty-line">Stamp ki ginati abhi load nahi ho payi — net ki dikkat lagti hai. Tumhare stamp surakshit hain, kuch gaya nahi.</p>
+    <button type="button" class="btn btn-line btn-sq" data-act="loyaltyRetry">Dobara try karo</button></section>`;
+}
 async function fillLoyaltyUI(){
   if(typeof LOYALTY==='undefined'||!DB.session)return;
   const card=document.getElementById('loyaltyCard'), box=document.getElementById('loyaltyGiftBox');
   if(!card&&!box)return;
   const l=await LOYALTY.load(false);
-  if(!l)return;
   const cardNow=document.getElementById('loyaltyCard'), boxNow=document.getElementById('loyaltyGiftBox');
+  if(!l){
+    /* Data fail ho to "load ho rahi hai…" atka na rahe — saaf sandesh aur
+       dobara try ka button. Stamp ghate nahi hain, bas abhi dikh nahi rahe. */
+    if(cardNow)cardNow.innerHTML=loyaltyFailCardHTML();
+    if(boxNow)boxNow.innerHTML=`<div class="loyalty-gift"><span>${ic('tag',16)}</span><div>
+      <b>Loyalty stamp abhi load nahi hue</b>
+      <p>Free gift wala hissa abhi nahi dikh raha — stamp surakshit hain. Dobara try karo, ya order kar do, gift agle order me bhi mil jayega.</p>
+      <button type="button" class="btn btn-line btn-sq" data-act="loyaltyRetry" style="margin-top:8px">Dobara try karo</button></div></div>`;
+    return;
+  }
   if(cardNow)cardNow.innerHTML=loyaltyCardHTML(l);
   if(boxNow){ boxNow.innerHTML=loyaltyGiftBoxHTML(l); if(typeof updateCheckoutSummary==='function')updateCheckoutSummary(); }
 }
@@ -1113,7 +1443,7 @@ function viewStoryPage(p){
   const paras=(p.body||'').split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean);
   const cats=DB.categories.filter(c=>c && c.name).slice(0,3);
   const catImgs=['cat_indoor','cat_flowering','cat_planters'];
-  return header('story')+`<main class="story-premium"><div class="story-shell">
+  return header('story')+`<main class="story-premium"><div class="story-shell">${backBar('Back to home','#/')}
     <section class="story-hero-v2">
       <div class="story-hero-copy">
         <span class="story-kicker">${ic('leaf',13)} Our Story · Green Ocean</span>
@@ -1172,7 +1502,7 @@ function viewStoryPage(p){
 }
 function viewReturnsPage(p){
   setGreenOceanPageSEO('returns'); ensureGreenOceanSchema();
-  return header('returns')+`<main class="brand-page"><div class="brand-wrap">
+  return header('returns')+`<main class="brand-page"><div class="brand-wrap">${backBar('Back to home','#/')}
     <section class="brand-hero returns"><div class="brand-hero-inner"><span class="brand-kicker">${ic('shield',14)} Returns & Refunds</span><h1>Plant support that is clear and practical.</h1><p>Plants are living products, so our returns process focuses first on transit damage, unhealthy arrival and genuine order issues. Read the steps below before submitting a request.</p><div class="brand-badges"><span>${ic('shield',14)} 7-Day Healthy Plant Guarantee</span><span>${ic('mail',14)} Support by email</span><span>${ic('wallet',14)} Refund or replacement after approval</span></div></div></section>
     <div class="brand-grid"><div class="brand-main">
       <section class="brand-card"><div class="brand-icon-title"><span class="bi">${ic('shield',19)}</span><div><h2>7-Day Healthy Plant Guarantee</h2></div></div><p>If a plant or eligible product reaches you damaged or unhealthy, contact <b>${esc(DB.settings.email)}</b> within 7 days of delivery. Please include your order details and clear photos of the plant or product and outer packaging so we can review the issue quickly.</p></section>
@@ -1186,7 +1516,7 @@ function viewReturnsPage(p){
 function viewContactPage(p){
   setGreenOceanPageSEO('contact'); ensureGreenOceanSchema();
   const phone=DB.settings.phone||'+91 97189 85034', email=DB.settings.email||'support@greenocean.co.in';
-  return header('contact')+`<main class="brand-page"><div class="brand-wrap">
+  return header('contact')+`<main class="brand-page"><div class="brand-wrap">${backBar('Back to home','#/')}
     <section class="brand-hero contact"><div class="brand-hero-inner"><span class="brand-kicker">${ic('mail',14)} Contact Green Ocean</span><h1>Questions about plants or an order? Talk to us.</h1><p>Contact our nursery team for plant shopping questions, delivery support, order issues, planters, plant gifts and general Green Ocean help.</p><div class="brand-badges"><span>${ic('home',14)} Balihari, Dhanbad</span><span>${ic('phone',14)} Mon–Sat · 9 AM–7 PM</span><span>${ic('mail',14)} ${esc(email)}</span></div></div></section>
     <div class="brand-grid"><div class="brand-main">
       <div class="contact-cards"><article class="contact-card"><span class="ci">${ic('phone',19)}</span><div><b>Call us</b><a href="tel:${esc(phone.replace(/[^0-9+]/g,''))}">${esc(phone)}</a><p>Monday to Saturday, 9 AM to 7 PM</p></div></article><article class="contact-card"><span class="ci">${ic('mail',19)}</span><div><b>Email support</b><a href="mailto:${esc(email)}">${esc(email)}</a><p>Useful for order, return and policy questions.</p></div></article><article class="contact-card"><span class="ci">${ic('phone',19)}</span><div><b>WhatsApp</b><a href="https://wa.me/${esc(waNumber())}" target="_blank" rel="noopener">Chat with Green Ocean</a><p>Share your order number when asking about an existing order.</p></div></article><article class="contact-card"><span class="ci">${ic('home',19)}</span><div><b>Nursery</b><p>${esc(DB.settings.address||'Balihari, Dhanbad, Jharkhand 828116')}</p><p>Green Ocean plant nursery, Jharkhand.</p></div></article></div>
@@ -1198,7 +1528,7 @@ function viewContactPage(p){
 }
 
 function viewPage(slug){
-  const p=DB.pages.find(x=>x.slug===slug&&x.active);
+  const p=DB.pages.find(x=>x.slug===slug&&x.active!==false);
   if(!p)return header()+`<div class="wrap sec panel empty"><h3>Page not found</h3><a class="btn btn-primary btn-sq" href="#/">Go home</a></div>`+footer();
   if(slug==='faq')return viewFaq(p);
   if(slug==='shipping'||slug==='privacy'||slug==='terms')return viewPolicyPage(slug,p);
@@ -1238,9 +1568,12 @@ function ensureBlogSchema(b){
 }
 function blogReadTime(b){const words=String((b&&b.body)||'').trim().split(/\s+/).filter(Boolean).length;return Math.max(1,Math.ceil(words/180));}
 function viewBlog(id){
-  const active=DB.blogs.filter(b=>b.active);
+  const active=DB.blogs.filter(b=>b.active!==false);
   if(id){
-    const b=active.find(x=>x.id===id); if(!b)return viewBlog();
+    const b=active.find(x=>x.id===id);
+    /* Band/hataya blog seedha link se list par chup-chaap nahi —
+       saaf sandesh, band blog ka naam/body kahin nahi */
+    if(!b)return header('blog')+`<div class="wrap sec empty panel"><h3>That article has moved</h3><p>Ye article ab uplabdh nahi hai. Dusre plant-care guide yahan dekho:</p><a class="btn btn-primary btn-sq" href="#/blog">All plant care articles</a></div>`+footer();
     setBlogSEO(b); ensureBlogSchema(b);
     const rel=active.filter(x=>x.id!==b.id).slice(0,3);
     const paras=String(b.body||'').split(/\n\s*\n|\n/).map(x=>x.trim()).filter(Boolean);
@@ -1255,14 +1588,34 @@ function viewBlog(id){
   setBlogSEO(null); ensureBlogSchema(null);
   const list=active, pc=siteContent().plantCare, featured=list.find(x=>x.featured)||list[0], rest=list.filter(x=>!featured||x.id!==featured.id);
   return header('blog')+`<main class="care-home-v3"><div class="care-v3-wrap">
+    ${backBar('Back to home','#/')}
     <section class="care-v3-hero">
       <div class="care-v3-copy"><span class="care-v3-kicker">${ic('leaf',14)} ${esc(pc.kicker)}</span><h1>${esc(pc.title)}</h1><p>${esc(pc.sub)}</p><div class="care-v3-topics">${(pc.topics||[]).map(t=>`<span class="care-v3-topic">${ic(t[0]||'leaf',13)} ${esc(t[1])}</span>`).join('')}</div></div>
-      ${featured?`<article class="care-v3-feature"><a class="care-v3-feature-img" href="#/blog/${featured.id}" aria-label="Read ${esc(featured.title)}">${pic(featured)}</a><div class="care-v3-feature-card"><span class="care-v3-badge">${ic('star',12)} Featured guide</span><h2>${esc(featured.title)}</h2><div class="care-v3-meta"><span>${ic('doc',12)} ${esc(featured.date||'')}</span><span>${ic('clock',12)} ${blogReadTime(featured)} min read</span></div><p>${esc(featured.excerpt||'Practical plant care guidance from Green Ocean.')}</p><a class="care-v3-read" href="#/blog/${featured.id}">Read the guide ${ic('arrow',13)}</a></div></article>`:`<div class="care-v3-feature"><a class="care-v3-feature-img" href="#/shop"><img src="${src('img:hero')}" alt="Healthy indoor plants from Green Ocean" loading="eager" fetchpriority="high" decoding="async"></a><div class="care-v3-feature-card"><span class="care-v3-badge">Plant care</span><h2>Practical guidance for healthier plants.</h2><a class="care-v3-read" href="#/shop">Explore plants ${ic('arrow',13)}</a></div></div>`}
+      ${featured?`<article class="care-v3-feature"><a class="care-v3-feature-img" href="#/blog/${featured.id}" aria-label="Read ${esc(featured.title)}">${pic(featured)}</a><div class="care-v3-feature-card"><span class="care-v3-badge">${ic('star',12)} Featured guide</span><h2><a href="#/blog/${featured.id}">${esc(featured.title)}</a></h2><div class="care-v3-meta"><span>${ic('doc',12)} ${esc(featured.date||'')}</span><span>${ic('clock',12)} ${blogReadTime(featured)} min read</span></div><p>${esc(featured.excerpt||'Practical plant care guidance from Green Ocean.')}</p><a class="care-v3-read" href="#/blog/${featured.id}">Read the guide ${ic('arrow',13)}</a></div></article>`:`<div class="care-v3-feature"><a class="care-v3-feature-img" href="#/shop"><img src="${src('img:hero')}" alt="Healthy indoor plants from Green Ocean" loading="eager" fetchpriority="high" decoding="async"></a><div class="care-v3-feature-card"><span class="care-v3-badge">Plant care</span><h2>Practical guidance for healthier plants.</h2><a class="care-v3-read" href="#/shop">Explore plants ${ic('arrow',13)}</a></div></div>`}
     </section>
-    <div class="care-v3-section-head"><div><h2>${esc(pc.latestTitle)}</h2><p>${esc(pc.latestSub)}</p></div><a class="care-v3-shop" href="${esc(pc.latestLink)}">${esc(pc.latestCta)} ${ic('arrow',12)}</a></div>
+    <div class="care-v3-section-head"><div><h2>${esc(pc.latestTitle)}</h2><p>${esc(pc.latestSub)}</p></div><a class="care-v3-shop" href="${esc(safeLink(pc.latestLink))}">${esc(pc.latestCta)} ${ic('arrow',12)}</a></div>
     <section class="care-v3-guides">${(rest.length?rest:list).map(b=>`<a class="care-v3-guide" href="#/blog/${b.id}"><div class="care-v3-guide-img">${pic(b)}</div><div class="care-v3-guide-copy"><span class="blog-label">Plant care</span><h3>${esc(b.title)}</h3><div class="care-v3-meta"><span>${esc(b.date||'')}</span><span>${blogReadTime(b)} min read</span></div><p>${esc(b.excerpt||'')}</p><span class="care-v3-more">Read article ${ic('arrow',13)}</span></div></a>`).join('')}</section>
     <div class="blog-title-row"><div><h2>${esc(pc.basicsTitle)}</h2><p>${esc(pc.basicsSub)}</p></div></div>
     <section class="blog-basics">${(pc.basics||[]).map(t=>`<article class="blog-basic"><span class="bi">${ic(t[0]||'leaf',18)}</span><b>${esc(t[1])}</b><p>${esc(t[2]||'')}</p></article>`).join('')}</section>
-    <div class="blog-cta"><div><h3>${esc(pc.ctaTitle)}</h3><p>${esc(pc.ctaSub)}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-line btn-sq" style="background:#fff" href="${esc(pc.contactLink)}">${esc(pc.contactText)}</a><a class="btn btn-primary btn-sq" href="${esc(pc.shopLink)}">${esc(pc.shopText)}</a></div></div>
+    <div class="blog-cta"><div><h3>${esc(pc.ctaTitle)}</h3><p>${esc(pc.ctaSub)}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-line btn-sq" style="background:#fff" href="${esc(safeLink(pc.contactLink))}">${esc(pc.contactText)}</a><a class="btn btn-primary btn-sq" href="${esc(safeLink(pc.shopLink))}">${esc(pc.shopText)}</a></div></div>
   </div></main>`+footer();
+}
+
+/* Round 9 — account patti ka › asal button hai: tap par patti aage
+   scroll hoti hai (pehle tap neeche wale Plant care link par ja kar
+   galat page khol deta tha), aur end par pahunchte hi arrow + fade
+   gayab ho jate hain. Scroll haath se karo tab bhi yahi haal. */
+function syncAccountNavMore(){
+  const nav=document.querySelector('.account-nav'),wrap=document.querySelector('.account-nav-wrap');
+  if(!nav||!wrap)return;
+  const atEnd=nav.scrollLeft+nav.clientWidth>=nav.scrollWidth-4;
+  wrap.classList.toggle('nav-end',atEnd);
+}
+function initAccountNavMore(){
+  const nav=document.querySelector('.account-nav');
+  if(!nav||nav.dataset.moreWired)return;
+  nav.dataset.moreWired='1';
+  nav.addEventListener('scroll',syncAccountNavMore,{passive:true});
+  syncAccountNavMore();
+  requestAnimationFrame(syncAccountNavMore);
 }

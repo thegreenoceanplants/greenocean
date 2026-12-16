@@ -227,6 +227,8 @@ textarea.inp{min-height:90px;resize:vertical}
 .err{display:none;color:var(--red);font-size:12px;margin-top:4px;line-height:1.35}
 .err.on{display:block}
 .hint{color:var(--muted);font-size:11.5px;margin-top:4px;display:block}
+/* Counter seema se upar jaye to laal me asal ginati */
+[data-char-count].over{color:var(--red);font-weight:800}
 .authbox{max-width:420px;margin:0 auto}
 .authbox h2{font-family:var(--serif);font-size:24px;margin:0 0 4px;font-weight:600}
 .switch{text-align:center;font-size:13.5px;color:var(--muted);margin-top:14px}
@@ -451,9 +453,13 @@ textarea.inp{min-height:90px;resize:vertical}
 .ifield{position:relative}
 .ifield>.ico{position:absolute;left:13px;top:12px;color:#5B6B62;pointer-events:none}
 .ifield>.inp{padding-left:40px;height:46px}
-.ifield>.inp.has-eye{padding-right:44px}
-.ifield>.eye{position:absolute;right:6px;top:4px;width:38px;height:38px;border-radius:8px;display:grid;place-items:center;color:#5B6B62}
+.ifield>.inp.has-eye{padding-right:50px}
+/* Aankh button ungli ke liye 44x44 pakka (pehle 38 tha, tap chookta
+   tha). Khana 46 uncha hai, button beech me 1px kinare se baitha hai,
+   dikhawat waisi hi rehti hai. */
+.ifield>.eye{position:absolute;right:1px;top:1px;width:44px;height:44px;border-radius:8px;display:grid;place-items:center;color:#5B6B62}
 .ifield>.eye:hover{background:var(--green-50)}
+.account-profile .ifield>.inp.has-eye{height:46px}
 .auth-row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:2px 0 16px;font-size:13px}
 .auth-row label{display:flex;gap:8px;align-items:center;cursor:pointer;color:var(--ink)}
 .auth-row input{width:16px;height:16px}
@@ -1215,3 +1221,1001 @@ body.is-checkout #goChat{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
   .go-crop-f .btn{width:100%}
   .go-crop-chip{flex:1 1 auto}
 }
+
+/* ==========================================================
+   15 Dec human-like jaanch fixes (phone-first, desktop-safe)
+   ========================================================== */
+/* Admin sidebar: desktop sticky; phone = off-canvas drawer (never in-flow,
+   so the dashboard is the first thing seen after login). */
+@media(min-width:861px){.side{position:sticky;top:0;height:100vh}}
+@media(max-width:860px){
+  .adm{grid-template-columns:1fr}
+  .side{position:fixed;left:0;top:0;bottom:0;height:100dvh;width:min(272px,84vw);z-index:190;
+    transform:translateX(-105%);transition:transform .22s ease;overflow-y:auto}
+  .side.open{transform:none;box-shadow:18px 0 44px rgba(5,25,18,.35)}
+  .adm-main{min-width:0;width:100%}
+  .abar{padding:0 10px;gap:8px}
+  .abar .admin-search{max-width:52px;flex:0 1 52px}
+  .abar .admin-search:focus-within{max-width:none;flex:1 1 auto}
+  .admin-profile-meta,.admin-top-status{display:none}
+  .acontent{padding:16px 12px 48px}
+  .ahead h1{font-size:21px}
+  .ahead>div:last-child{width:100%}
+  .ahead .btn{flex:1;justify-content:center}
+  .adm .panel{padding:13px}
+  .adm .tbl th,.adm .tbl td{padding:9px 8px}
+  .ops-stats{grid-template-columns:1fr 1fr}
+  .admin-mini-stats{grid-template-columns:1fr 1fr}
+  .mgrid{grid-template-columns:1fr 1fr}
+  .two,.setgrid{grid-template-columns:1fr}
+}
+/* Wide admin tables: sideways scroll inside the card + a visible hint,
+   never pushing Edit/View/Refund off the phone screen. */
+.scroll-x{overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:thin;position:relative}
+.adm .scroll-x::after{content:'Swipe sideways for more →';display:none}
+@media(max-width:860px){
+  .adm .tbl{min-width:560px}
+  .adm .scroll-x{margin:0 -13px;padding:0 13px 6px}
+  .adm .scroll-x::after{display:block;position:sticky;left:0;font-size:10.5px;color:var(--muted);padding:6px 2px 0}
+  .order-actions{flex-wrap:wrap}
+}
+/* Modals/drawers always fit the phone, title + close never cut. */
+.ov{padding:10px}
+.modal{width:min(520px,calc(100vw - 20px));max-height:calc(100dvh - 20px)}
+.modal-h h3{min-width:0;overflow-wrap:anywhere}
+.modal-h .icon-btn{flex:none}
+.modal-f{flex-wrap:wrap}
+.modal-f .btn{flex:1;justify-content:center;min-height:46px}
+.drawer{width:min(400px,94vw)}
+@media(max-width:560px){
+  .ov{align-items:flex-end;padding:0}
+  .modal{width:100vw;max-width:100vw;max-height:96dvh;border-radius:18px 18px 0 0}
+  .modal-b{padding:15px}
+  .row2{grid-template-columns:1fr}
+}
+/* Crop tool: header stays visible, buttons never cut, stage fits. */
+.go-crop-card{width:min(640px,calc(100vw - 16px));max-height:calc(100dvh - 16px)}
+.go-crop-h{position:sticky;top:-16px;background:#fff;padding:10px 0 6px;z-index:2}
+.go-crop-f .btn{flex:1;justify-content:center}
+@media(max-width:560px){
+  .go-crop-ov{align-items:center;padding:8px}
+  .go-crop-card{max-height:calc(100dvh - 16px)}
+  .go-crop-f{flex-direction:column-reverse}
+  .go-crop-presets .go-crop-chip{flex:1 1 44%}
+}
+/* Cart page: summary below items on phone + sticky checkout bar. */
+.cart-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+.cart-summary{position:sticky;top:84px}
+.cart-sticky-bar{display:none}
+@media(max-width:860px){
+  .cart-layout{grid-template-columns:1fr}
+  .cart-summary{position:static}
+  .cart-sticky-bar{display:flex;align-items:center;gap:12px;position:fixed;left:0;right:0;bottom:0;z-index:125;
+    background:#fff;border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));
+    box-shadow:0 -8px 24px rgba(15,70,50,.12)}
+  .cart-sticky-bar .cs-total{flex:1;min-width:0}
+  .cart-sticky-bar .cs-total small{display:block;color:var(--muted);font-size:11px}
+  .cart-sticky-bar .cs-total b{font-size:17px}
+  .cart-sticky-bar .btn{min-height:48px;padding:0 22px}
+  body.has-cart-bar{padding-bottom:86px}
+  body.has-cart-bar #goChat{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+}
+/* Checkout steps fit phone without sideways cut. */
+@media(max-width:600px){
+  .checkout-progress{grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible}
+  .checkout-step{min-width:0;padding:8px 6px;gap:6px}
+  .checkout-step b{font-size:10.5px;white-space:normal;line-height:1.2}
+  .checkout-step-dot{width:24px;height:24px;font-size:10px}
+}
+/* Chat bubble must not hide prices/text: smaller, page gets bottom room,
+   toasts sit above it. */
+@media(max-width:700px){
+  body{padding-bottom:76px}
+  .gochat-btn{width:48px;height:48px}
+  #toasts{bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:220}
+  .toast{max-width:92vw;text-align:center;overflow-wrap:anywhere}
+}
+.toast .toast-act{margin-left:10px;font-weight:800;text-decoration:underline;color:#F4C24A;background:none;border:0;cursor:pointer;font-size:13.5px}
+/* Long coupon/search text never breaks layout. */
+.cpn-msg,.checkout-coupon-ok,.shop-head-term{overflow-wrap:anywhere;word-break:break-word}
+#cpn{text-overflow:ellipsis}
+.empty h3,.sec-head h2{overflow-wrap:anywhere}
+/* Required mark + inline form error */
+.req{color:var(--red);font-weight:800}
+.form-err-box{background:#FCECEA;color:#9F3329;border:1px solid #F3C6C0;border-radius:10px;padding:11px 13px;font-size:13px;line-height:1.5;margin:0 0 12px}
+.form-err-box:empty{display:none}
+.hinglish-help{font-size:12.5px;color:var(--muted);line-height:1.55;margin:8px 0 0}
+.loyalty-home-band{display:flex;gap:12px;align-items:center;background:linear-gradient(115deg,#0C3A28,#176B4B);color:#fff;border-radius:16px;padding:16px 18px;margin:0 0 6px}
+.loyalty-home-band b{font-size:15px;display:block}
+.loyalty-home-band small{opacity:.88;font-size:12.5px;line-height:1.5;display:block;margin-top:2px}
+.loyalty-home-band .btn{margin-left:auto;flex:none;background:#fff;color:#0C3A28;border-color:#fff}
+@media(max-width:560px){.loyalty-home-band{flex-wrap:wrap}.loyalty-home-band .btn{margin-left:0;width:100%;justify-content:center}}
+.search-suggest{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.search-suggest a{border:1.5px solid var(--green-700);color:var(--green-800);border-radius:999px;padding:7px 13px;font-size:13px;font-weight:600;background:#fff}
+.mline{display:flex;align-items:center;gap:10px;padding:13px 4px;border-bottom:1px solid var(--line);font-size:15px;font-weight:600;color:var(--ink)}
+/* wrap+sec ek hi element par ho to side padding bacha rahe (cart/checkout
+   heading kinare se kata tha) */
+.wrap.sec{padding-left:16px;padding-right:16px}
+@media(max-width:350px){.wrap.sec{padding-left:10px;padding-right:10px}}
+/* Offer strip: pehla sandesh poora dikhe, fir dheere chale */
+@keyframes stripScroll{0%,7%{transform:translate3d(0,0,0)}100%{transform:translate3d(-50%,0,0)}}
+.strip-track{animation-duration:38s}
+@media(max-width:760px){.strip-track{animation-duration:30s}.strip-set{justify-content:flex-start;padding-left:16px}}
+
+/* ================= Round 2 human-jaanch fixes (15 Dec) ================= */
+/* Glitch 2 — toast upar, button ke raaste me kabhi nahi. Pehle neeche
+   Checkout/Add button ke theek upar baithta tha aur pehla tap kha jata tha.
+   Ab header ke neeche aata hai, aur toast khud tap nahi rokta (sirf uske
+   andar wala action button rokta hai). */
+#toasts{top:calc(64px + env(safe-area-inset-top,0px));bottom:auto;pointer-events:none;align-items:center}
+.toast{pointer-events:none;max-width:92vw;text-align:center}
+.toast .toast-act{pointer-events:auto}
+@media(max-width:700px){#toasts{top:calc(58px + env(safe-area-inset-top,0px))}}
+
+/* Glitch 16 — ticker: ghumne wala band. Ek sandesh poora dikhta hai, kuch
+   der ruk kar fade se agla aata hai (JS initTicker). Lamba sandesh bhi
+   kata nahi — do line tak wrap ho jata hai. */
+.strip{height:auto;min-height:36px}
+.strip::before,.strip::after{display:none}
+.strip-one{display:flex;align-items:center;justify-content:center;text-align:center;
+  min-height:36px;padding:6px 14px;line-height:1.35;transition:opacity .35s ease}
+.strip-one span{display:inline-flex;gap:7px;align-items:center;flex-wrap:wrap;justify-content:center}
+.strip-one b{color:#F4C24A;font-weight:700;letter-spacing:.02em}
+.strip-one.fading{opacity:0}
+
+/* Glitch 3 — chat bubble chhota, rakam/button na dhake:
+   - phone par 46px (checkout/cart par 42px)
+   - page ke ant me pakki jagah taaki aakhri line/total scroll karke
+     bubble se upar aa sake
+   - drawer/modal khula ho to bubble chhupa (cart Checkout ka dahina
+     hissa, coupon Remove, password aankh — kuch nahi dhakega) */
+@media(max-width:700px){
+  .gochat-btn{width:46px;height:46px}
+  body.is-checkout .gochat-btn,body.has-cart-bar .gochat-btn{width:42px;height:42px}
+  .ft{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+  .checkout-page{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
+}
+body.layer-open #goChat{display:none}
+
+/* Glitch 7 — order timeline phone par poori dikhe, Delivered samet.
+   Pehle har step 112px chauda tha, 5 step screen se bahar chale jate the. */
+@media(max-width:700px){
+  .order-timeline{overflow-x:visible}
+  .order-step{min-width:0;flex:1 1 0;font-size:9px;line-height:1.3;padding:23px 2px 0;overflow-wrap:break-word}
+}
+
+/* Glitch 8 — checkout steps phone par saaf fit: number upar, naam neeche,
+   chaaro dabbe barabar, "Summary"/"Payment" dabbe ke andar. */
+@media(max-width:600px){
+  .checkout-progress{grid-template-columns:repeat(4,1fr);overflow-x:visible;gap:6px}
+  .checkout-step{min-width:0;flex-direction:column;align-items:center;text-align:center;gap:5px;padding:9px 3px}
+  .checkout-step b{font-size:11px;white-space:normal}
+  .checkout-step-dot{width:26px;height:26px}
+}
+
+/* Glitch 18 — saved heart bhara hua dikhe */
+.wish.on svg{fill:currentColor}
+.wish-remove{margin-top:7px;color:var(--red)!important;border-color:#EFC4BF!important;background:#FFF7F6!important}
+.pdp-save-on svg{fill:currentColor;color:var(--red)}
+
+/* Glitch 22 — admin phone: search dabba khali gol ghaira nahi, placeholder
+   dikhe; Edit/Hide/Delete tap button kam se kam 44px unche. */
+@media(max-width:720px){
+  .abar .admin-search{max-width:none;flex:1 1 auto}
+  .abar .admin-search input{font-size:12.5px}
+  .abar .admin-search input::placeholder{color:#8A988F}
+  .adm .tbl .btn{min-height:44px;padding:10px 13px}
+  .adm .btn-sm{min-height:44px}
+}
+
+/* Glitch 25 — account header phone par: hamburger + search pehli nazar me */
+.account-burger,.account-msearch{display:none}
+@media(max-width:800px){
+  .account-burger,.account-msearch{display:grid}
+}
+
+/* Glitch 9 — search sujhav dropdown (likhte hi) */
+.search-wrap{position:relative}
+.search-sugg{position:absolute;left:0;right:0;top:calc(100% + 8px);z-index:90;background:#fff;
+  border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-lg);overflow:hidden;text-align:left}
+.search-sugg a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid #EFF3F0;color:var(--ink)}
+.search-sugg a:last-child{border-bottom:0}
+.search-sugg a:active,.search-sugg a:hover{background:var(--green-50)}
+.search-sugg img,.search-sugg svg{width:38px;height:38px;border-radius:9px;object-fit:cover;flex:none;background:var(--green-50)}
+.search-sugg b{display:block;font-size:13.5px;line-height:1.3}
+.search-sugg small{display:block;color:var(--muted);font-size:11.5px}
+.search-sugg .ss-price{margin-left:auto;font-weight:700;font-size:13px;white-space:nowrap}
+.search-sugg .ss-none{padding:12px;font-size:13px;color:var(--muted);line-height:1.5}
+.drawer .search-sugg{position:static;box-shadow:none;margin-top:8px}
+
+/* Glitch 13 — loyalty fail haal */
+.loyalty-fail{margin:10px 18px 0;font-size:13.5px;line-height:1.6;color:#7A3B2E}
+
+/* Glitch 3 (aur pakka): checkout/cart par bubble baayein-neeche — rakam
+   hamesha dahine taraf hoti hai, bubble use kabhi nahi dhakega. Panel
+   bhi baayein se khule. */
+body.is-checkout #goChat,body.has-cart-bar #goChat{right:auto;left:12px;align-items:flex-start}
+body.is-checkout .gochat-panel,body.has-cart-bar .gochat-panel{transform-origin:bottom left}
+/* Glitch 9: drawer me sujhav form ke neeche poori chaudi line par */
+.drawer .search-sugg{margin-top:8px}
+
+/* ================= Round 3 human-jaanch fixes (15 Dec) ================= */
+/* Glitch 1 — laal error toast kabhi dikhta hi nahi tha: .err{display:none}
+   (form field error) toast ki err class ko bhi chhupa deta tha. Toast
+   hamesha dikhe, form wala .err apni jagah chhupa rahe. */
+.toast.err{display:block}
+/* Glitch 5 — admin dashboard phone par 600px: Recent orders table
+   (min-width 560) grid item ka min-content ban kar poora page chauda kar
+   deta tha, browser page sikod kar fit karta tha. Grid ke bacche sikud
+   sakte hain, table apne scroll dabbe ke andar ghumegi. */
+.admin-grid-main>*,.admin-section-grid>*,.admin-metric-grid>*,
+.admin-action-row>*,.admin-storefront-grid>*,.adm .panel{min-width:0}
+.adm .scroll-x{max-width:100%}
+/* Glitch 11 — "Swipe sideways" hint table ke UPAR, pehli nazar me
+   (pehle table ke neeche tha, 12 row ke baad). Pill ek line me saaf
+   ("First order only" teen line tuta tha). */
+.adm .scroll-x::after{content:none}
+@media(max-width:860px){
+  .adm .scroll-x::before{content:'Swipe sideways for more →';display:block;
+    position:sticky;left:0;font-size:10.5px;color:var(--muted);padding:0 2px 6px}
+}
+.pill{white-space:nowrap}
+/* Glitch 9 — header icon tap-naap kam se kam 44px, phone par icon
+   daayein kinare (pehle beech me simte, daayein ~116px khali). */
+.icon-btn{width:44px;height:44px}
+.account-headicon{width:44px;height:44px}
+@media(max-width:940px){.hdr .icons{margin-left:auto}}
+@media(max-width:430px){.icon-btn{width:44px;height:44px}.usermenu{min-height:44px}}
+@media(max-width:350px){.icon-btn{width:44px;height:44px}}
+/* Glitch 14 — account patti: Wishlist ginati gola kinare kata tha.
+   Phone par patti ke button thode compact, gola poora andar, agla
+   button jhalakta hai = scroll ka ishara. */
+@media(max-width:800px){
+  .account-nav{gap:4px;padding:6px;scroll-padding-right:12px}
+  .account-nav-link{padding:7px 7px;gap:5px;font-size:12px}
+  .account-nav-link .ni{width:24px;height:24px}
+  .account-nav-link .count{min-width:20px;height:20px;padding:0 5px}
+}
+/* Glitch 6 — chat bubble label na dhake: checkout/cart par bubble
+   baayein hai, isliye content ke baayein bubble jitni pakki jagah
+   (gutter) — koi label/rakam/button bubble ke neeche kabhi nahi aayega,
+   pehli nazar me bhi nahi aur scroll par bhi nahi. Product page par
+   bubble daayein hai, wahan daayein gutter. */
+@media(max-width:700px){
+  body.is-checkout .checkout-flow{padding-left:64px;padding-right:12px}
+  body.has-cart-bar .wrap.sec{padding-left:64px;padding-right:12px}
+  body.is-product .wrap.sec{padding-right:64px}
+}
+@media(max-width:700px){
+  body.is-checkout .ft .wrap,body.has-cart-bar .ft .wrap{padding-left:64px}
+  body.is-product .ft .wrap{padding-right:64px}
+}
+/* Round 4 G2 — khali table ka sandesh phone par kata tha ("No orders in
+   this vi…"): .empty 560px chaudi table ke beech centered tha. Khali
+   haal me table phone chaudi ki ho, header chhupe, swipe hint bhi na
+   aaye — sandesh poora dikhe. Orders/Customers/Products-search/
+   Newsletter/Loyalty sab isi ek niyam se. Desktop jaisa tha waisa. */
+@media(max-width:860px){
+  .adm .tbl:has(>tbody>tr>td>.empty){min-width:0;width:100%}
+  .adm .tbl:has(>tbody>tr>td>.empty) thead{display:none}
+  .adm .scroll-x:has(.tbl .empty)::before{content:none}
+  .adm .tbl td .empty{padding:28px 12px;overflow-wrap:anywhere}
+  /* td:last-child nowrap lambe sandesh (Loyalty) ko ek line me kheench
+     kar table phone se chaudi kar deta tha */
+  .adm .tbl td:has(>.empty){white-space:normal}
+}
+/* Round 4 G3 — tap-naap kam se kam 44×44: signed-in account chip
+   37px chauda tha (naam phone par chhupa), RS avatar button 61×38,
+   wishlist heart 30×30. Desktop header jaisa tha waisa (chip wahan
+   naam ke saath pehle se chauda hai, unchai hi 44 hogi). */
+@media(max-width:940px){
+  .usermenu{min-width:44px;min-height:44px;justify-content:center}
+  .account-user{min-width:44px;min-height:44px}
+  .wish{width:44px;height:44px}
+}
+
+/* ================= Round 5 human-jaanch fixes (15 Dec) ================= */
+/* G4 — signed-in chip phone par naam chhupa tha, guest jaisa lagta tha.
+   Phone par initials gola saaf dikhe (wahi account khula hai), desktop
+   par icon + naam jaisa tha waisa. Chip 44x44 bana rahe. */
+.usermenu{min-height:44px}
+.usermenu-initials{display:none}
+@media(max-width:940px){
+  .usermenu>svg{display:none}
+  .usermenu .usermenu-name{display:none}
+  .usermenu .usermenu-initials{display:grid;place-items:center;width:30px;height:30px;
+    border-radius:50%;background:var(--green-800);color:#fff;font-size:12px;font-weight:800;letter-spacing:.02em}
+}
+/* G5 — tap naap: account patti link 38px, Back button 36px the. */
+.account-nav-link{min-height:44px}
+.back-bar-btn{min-height:44px}
+/* G6 — chat bubble daayein-neeche text dhakta tha (Returns/loyalty).
+   Page ke neeche bubble jitni pakki jagah: aakhri line scroll karke
+   bubble ke upar poori padhi jaye. Account page par footer nahi hai,
+   isliye wahan ye jagah sabse zaroori hai. */
+@media(max-width:700px){
+  .brand-wrap{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+  .account-page{padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))}
+}
+/* G7 — checkout guest-note icon flex me sikud kar 2.7px reh gaya tha. */
+.checkout-guest-note>svg{flex:none}
+.checkout-security>svg{flex:none}
+/* G8 — home trust patti kinare se chipki thi: .trust-in ka padding
+   .wrap ke 16px ko kaat deta tha. Baaki section jaisa hi margin. */
+.trust-in{padding:16px}
+@media(max-width:350px){.trust-in{padding:16px 10px}}
+/* G11 — admin Orders tab phone par kate the, swipe ka ishara nahi tha
+   (table wala "Swipe sideways" hint tab par nahi lagta tha). */
+.ops-tabs-hint{display:none}
+@media(max-width:860px){
+  .ops-tabs-hint{display:block;width:100%;font-size:10.5px;color:var(--muted)}
+}
+
+/* ================= Round 7 human-jaanch fixes (15 Dec) ================= */
+/* G5 — kata hua khana: chetaavni note laal, saaf dikhe */
+.trunc-note{display:block;color:var(--red);font-size:12px;font-weight:600;margin-top:4px;line-height:1.4}
+/* G6 — tap-naap 44px: card Add button, qty +/−, Remove */
+.card .btn{min-height:44px}
+.qty button{width:44px;height:44px}
+.qty span{min-width:30px}
+.crow [data-rm]{min-height:44px;padding:10px 8px}
+/* G8 — khali admin table: header gayab ho to upar akeli patli line
+   (td border) bhi na rahe. Orders/Customers/Newsletter/Loyalty/
+   Products sab isi niyam se, har chaudi par. */
+.adm .tbl:has(>tbody>tr>td>.empty) thead{display:none}
+.adm .tbl:has(>tbody>tr>td>.empty) td{border-top:0}
+/* G10 — tap-naap 44px: home View all, blog Read the guide aur saathi link */
+.link-more{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:10px 6px}
+.care-v3-feature-card .care-v3-read{min-height:44px;padding:12px 14px}
+.care-v3-shop{min-height:44px;padding:12px 14px}
+.blog-page .blog-title-row .link-more{min-height:44px}
+@media(max-width:700px){
+  /* View all daayein kinare chat bubble ke neeche aa jata tha —
+     sec-head me bubble jitni pakki jagah, link ka tap-area saaf */
+  .sec-head{padding-right:58px}
+  .care-v3-section-head{padding-right:58px}
+  /* G11 — signup/login: password eye daayein kinare bubble ke peeche
+     aadha chhupa tha, pehla tap chat par jata tha. Auth page par
+     daayein bubble-jitna gutter — eye hamesha saaf milega. */
+  body.is-auth .auth .wrap{padding-right:66px}
+  body.is-auth .ft .wrap{padding-right:66px}
+}
+/* G12 — search sujhav me lamba bina-space shabd box se bahar kata tha */
+.search-sugg .ss-none{overflow-wrap:anywhere}
+/* G15 — checkout guest-note icon text ke beech chipka tha: line ki
+   shuruaat par, pehli line ke saath */
+.checkout-guest-note{align-items:flex-start}
+.checkout-guest-note>svg{margin-top:2px}
+
+/* ================= Round 8 human-jaanch fixes (15 Dec) ================= */
+/* G6/G7 — toast heading/title na dhake: upar ki jagah neeche, chat
+   bubble aur cart bar ke upar. Toast khud tap nahi rokta (sirf uska
+   action button), isliye neeche wala button bhi nahi rukta. */
+#toasts{top:auto;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:220}
+body.has-cart-bar #toasts{bottom:calc(150px + env(safe-area-inset-bottom,0px))}
+@media(min-width:701px){#toasts{bottom:calc(24px + env(safe-area-inset-bottom,0px))}}
+/* G8 — Undo/action button tap-naap 44px uncha */
+.toast{display:flex;align-items:center;gap:4px}
+.toast .toast-act{min-height:44px;min-width:44px;padding:10px 8px;margin:-8px -6px -8px 2px}
+/* G9 — qty +/− har jagah 44×44: flex me sikudna band (checkout
+   step-1 par 32px reh gaya tha), drawer/cart/product sab ek niyam */
+.qty{flex:none}
+.qty button{flex:0 0 44px;min-width:44px;width:44px;height:44px}
+/* G11 — track page link saaf dikhe + 44px tap */
+.track-link{color:var(--green-700);font-weight:700;text-decoration:underline;text-underline-offset:3px;
+  display:inline-flex;align-items:center;min-height:44px;padding:10px 4px}
+/* G16 — admin media: square/portrait photo (avatar) wide tile me
+   chehra kata tha; poori photo sahi anupaat me dikhe */
+.media-card-img{height:auto;max-height:260px;width:100%}
+.media-card.square .media-card-img img{object-fit:contain;padding:10px}
+.media-upload-preview .preview{height:auto;max-height:240px;width:100%}
+.media-upload-preview.square .preview img{object-fit:contain;padding:10px}
+@media(max-width:620px){.media-card-img{height:auto;max-height:240px}}
+/* G17 — admin photo file khana kata na dikhe, thumbnail bada */
+.field>div:has(>input[type="file"]){flex-wrap:wrap}
+input[type="file"].inp{min-width:0;flex:1 1 200px}
+.modal .thumb{width:72px;height:72px;flex:none;object-fit:cover}
+/* G20 — account patti side-scroll ka saaf ishara: kinare fade + ›,
+   aakhri link fade se bahar scroll ho sake isliye end padding */
+.account-nav-wrap{position:relative;min-width:0}
+.account-nav-more{display:none}
+@media(max-width:800px){
+  .account-nav{padding-right:48px}
+  .account-nav-wrap::after{content:'';position:absolute;top:0;right:0;bottom:0;width:52px;
+    background:linear-gradient(to right,rgba(255,255,255,0),#fff 72%);border-radius:0 13px 13px 0;pointer-events:none}
+  .account-nav-more{display:grid;place-items:center;position:absolute;top:50%;right:4px;transform:translateY(-50%);
+    width:26px;height:26px;border-radius:50%;background:var(--green-800);color:#fff;font-size:17px;font-weight:800;
+    pointer-events:none;z-index:1}
+}
+/* G21 — chhoti card photo dhundhli na phailе: 1.5x tak hi badi,
+   poori dikhe, peeche halka rang */
+.card .ph img.img-small,.pdp .big img.img-small,.mtile .ph img.img-small{
+  width:min(100%,calc(var(--nat-w,92px)*1.5));height:auto;max-height:100%;
+  object-fit:contain;display:block;margin:auto}
+.card .ph:has(img.img-small),.mtile .ph:has(img.img-small){display:grid;place-items:center}
+
+/* ================= Round 9 human-jaanch fixes (15 Dec) ================= */
+/* G7 — account patti ka › asal 44×44 button: tap par patti scroll,
+   end par arrow + fade gayab. Pehle pointer-events:none tha, tap
+   neeche wale Plant care link par ja kar galat page khol deta tha. */
+@media(max-width:800px){
+  .account-nav{padding-right:56px}
+  .account-nav-more{display:grid;place-items:center;position:absolute;top:50%;right:2px;transform:translateY(-50%);
+    width:44px;height:44px;border-radius:50%;background:var(--green-800);color:#fff;font-size:20px;font-weight:800;
+    border:0;cursor:pointer;pointer-events:auto;z-index:2;padding:0}
+  .account-nav-wrap.nav-end .account-nav-more{display:none}
+  .account-nav-wrap.nav-end::after{display:none}
+}
+/* G9 — cart/checkout footer ke neeche bubble-jitni pakki jagah:
+   scroll-end par footer ka text/logo bubble se upar poora dikhe. */
+@media(max-width:700px){
+  body.is-checkout .ft,body.has-cart-bar .ft{padding-bottom:calc(152px + env(safe-area-inset-bottom,0px))}
+}
+/* G10 — chhoti photo bade frame me: peeche usi photo ka halka dhundhla
+   bharav, asal photo beech me badi aur saaf. Combo/category card ke
+   safed kinare/letterbox bhi photo ke rang se mel khate hain. */
+.ph-fill{position:relative;overflow:hidden}
+.ph-fill::before{content:'';position:absolute;inset:-24px;background-image:var(--ph-bg);
+  background-size:cover;background-position:center;filter:blur(22px) saturate(1.15) brightness(1.04);
+  opacity:.55;pointer-events:none}
+.ph-fill>img.img-small{position:relative;z-index:1}
+.pdp .big:has(img.img-small){display:grid;place-items:center}
+.pdp .big img.img-small{width:min(100%,calc(var(--nat-w,139px)*2));max-height:100%;
+  border-radius:14px;box-shadow:0 10px 28px rgba(15,70,50,.16)}
+.card .ph img.img-small,.mtile .ph img.img-small{border-radius:10px}
+/* G11 — toast mukhya button/label na dhake: checkout par toast upar
+   (header ke neeche, State/Pincode label aur Continue button se door),
+   drawer/modal khula ho to toast uske footer (Checkout button) ke upar. */
+body.is-checkout #toasts{top:calc(112px + env(safe-area-inset-top,0px));bottom:auto}
+body.layer-open #toasts{top:auto;bottom:calc(150px + env(safe-area-inset-bottom,0px))}
+@media(min-width:701px){body.layer-open #toasts{bottom:calc(110px + env(safe-area-inset-bottom,0px))}}
+/* G15 — admin upar wali patti: burger/bell/sign-out teeno 44×44,
+   flex me sikudna band (37/37/29 reh jate the). */
+.abar .icon-btn{flex:0 0 44px;width:44px;height:44px}
+.abar .adm-out{flex:none;height:44px;min-height:44px}
+@media(max-width:860px){
+  .abar .adm-out{flex:0 0 44px;width:44px;height:44px;min-height:44px}
+  .abar .admin-search{min-width:0}
+}
+
+/* ================= Round 10 human-jaanch fixes (15 Dec) ================= */
+/* G3/G4 — admin phone: Live/saved badge dikhe (chhota roop), sign-out
+   shabd+icon ke saath (sirf ↗ nahi), tap 44 uncha. Jagah ke liye
+   profile gola phone par chhupa (naam/email side menu me hai). */
+.pub-short{display:none}
+.adm-out{display:inline-flex;align-items:center;gap:6px}
+@media(max-width:860px){
+  .admin-top-status{display:flex}
+  .pub-full{display:none}
+  .pub-short{display:inline}
+  .admin-top-status .pill{font-size:10px;padding:5px 8px}
+  .abar .adm-out{flex:none;width:auto;min-width:44px;height:44px;min-height:44px;
+    padding:0 10px!important;font-size:11.5px;font-weight:700}
+  .abar .adm-out::after{content:none}
+  .abar{gap:6px}
+}
+@media(max-width:620px){
+  .admin-profile{display:none}
+  .abar .admin-search{max-width:46px;flex:0 1 46px}
+  .abar .admin-search:focus-within{max-width:150px;flex:1 1 150px}
+}
+/* G5 — select tap-naap 44, lamba shabd kata nahi (ellipsis + jagah) */
+select.inp{min-height:44px;padding-right:34px;text-overflow:ellipsis}
+/* G6 — media card: asal size note; chhoti photo 2x se zyada na phaile,
+   peeche halka rang-mel (ph-fill). Blog/combo bhi isi niyam me. */
+.media-actual{display:block;font-size:11px;color:var(--muted);margin-top:3px;line-height:1.45}
+.media-card-img,.media-upload-preview .preview{display:grid;place-items:center;background:var(--green-50)}
+.media-card-img img.img-small,.media-upload-preview .preview img.img-small,
+.blog-card-pro .img img.img-small,.promo-img img.img-small,.article-cover img.img-small,
+.care-v3-feature-img img.img-small,.care-v3-guide-img img.img-small{
+  width:min(100%,calc(var(--nat-w,120px)*2));height:auto;max-height:100%;
+  object-fit:contain;display:block;margin:auto;border-radius:10px;position:relative;z-index:1}
+.blog-card-pro .img:has(img.img-small),.promo-img:has(img.img-small),
+.article-cover:has(img.img-small),.care-v3-feature-img:has(img.img-small),
+.care-v3-guide-img:has(img.img-small){display:grid;place-items:center}
+/* G7/G11 — toast gola nahi, compact dabba; jagah page ke hisaab se:
+   checkout/cart par daayein-neeche (Back to basket / Delivery shabd
+   baayein-beech me saaf), auth par upar (signup line neeche saaf),
+   admin me upar-daayein (Message khana neeche saaf), product par
+   baayein-neeche (bubble daayein hai). */
+.toast{border-radius:16px;padding:10px 14px;font-size:13px;line-height:1.45;
+  max-width:min(340px,88vw);text-align:left}
+#toasts{width:min(352px,92vw);max-width:92vw}
+.toast{width:fit-content}
+@media(max-width:700px){
+  body.is-checkout #toasts,body.has-cart-bar #toasts{
+    top:auto;bottom:calc(150px + env(safe-area-inset-bottom,0px));
+    left:auto;right:12px;transform:none;align-items:flex-end}
+  body.is-product #toasts{left:12px;right:auto;transform:none;align-items:flex-start}
+  body.is-auth #toasts{top:calc(64px + env(safe-area-inset-top,0px));bottom:auto}
+  body.is-admin #toasts{top:calc(70px + env(safe-area-inset-top,0px));bottom:auto;
+    left:auto;right:12px;transform:none;align-items:flex-end}
+  body.layer-open #toasts{top:auto;bottom:calc(150px + env(safe-area-inset-bottom,0px));left:50%;right:auto;transform:translateX(-50%);align-items:center}
+}
+/* G8 — crop: "Use this photo" hamesha dikhe (sticky footer), file
+   khane ka jhootha "No file chosen" chhupa, taiyaar-note saaf. */
+.go-crop-card{display:flex;flex-direction:column}
+.go-crop-card>*{flex:none} /* stage sikud kar canvas kata na dikhe */
+.go-crop-f{position:sticky;bottom:-18px;background:#fff;padding:12px 0 4px;
+  margin-top:14px;box-shadow:0 -10px 18px rgba(255,255,255,.92);z-index:2}
+.go-crop-x{width:44px;height:44px;flex:none}
+.go-crop-presets{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
+.go-crop-presets::-webkit-scrollbar{display:none}
+.go-crop-chip{flex:none;min-height:44px}
+input[type="file"].crop-file{color:transparent}
+input[type="file"].crop-file::file-selector-button{color:var(--ink);font:inherit;
+  font-size:13px;font-weight:600;padding:8px 12px;margin-right:4px;
+  border:1px solid var(--line);border-radius:8px;background:var(--green-50);cursor:pointer}
+.crop-ready-note{display:block;flex-basis:100%;font-size:12.5px;font-weight:650;
+  color:var(--green-700);line-height:1.5;margin-top:2px}
+/* G12 — Forgot password + chat ke chhote button 44 tap-jagah */
+.auth-link{display:inline-flex;align-items:center;min-height:44px;padding:10px 4px}
+.auth-foot a{display:inline-flex;align-items:center;min-height:44px;padding:10px 2px}
+.gochat-x{width:44px;height:44px;flex:none;display:grid;place-items:center;
+  margin:-8px -10px -8px 0;border-radius:50%}
+.gochat-chip{min-height:44px;padding:9px 13px}
+.gochat-form button{width:44px;height:44px}
+.gochat-wa{min-height:44px;display:flex;align-items:center;justify-content:center}
+.gochat-head{padding-right:14px}
+/* G13 — account patti: arrow ka gola chhota (tap 44 hi), link compact
+   taaki Wishlist badge shuru me poora dikhe */
+@media(max-width:800px){
+  .account-nav{gap:3px;padding:6px;padding-right:50px}
+  .account-nav-link{padding:7px 6px;gap:4px;font-size:11.5px}
+  .account-nav-link .ni{width:22px;height:22px}
+  .account-nav-more{width:44px;height:44px;background:transparent;font-size:0}
+  .account-nav-more::before{content:'›';display:grid;place-items:center;
+    width:30px;height:30px;border-radius:50%;background:var(--green-800);
+    color:#fff;font-size:18px;font-weight:800;box-shadow:0 3px 10px rgba(15,70,50,.3)}
+  .account-nav-wrap::after{width:44px}
+}
+/* G14 — track link: full-stop chipka, link tap 44 hi rahe */
+.nowrap{white-space:nowrap}
+.track-link{padding:10px 1px}
+/* G15 — 64px khali patti kam + santulit: bubble 42px kinare se 8px,
+   gutter 56, dusri taraf 20. Bubble kuch nahi dhakta (6px saaf gap). */
+@media(max-width:700px){
+  body.is-checkout #goChat,body.has-cart-bar #goChat{left:8px}
+  body.is-product #goChat,body.is-auth #goChat{right:8px}
+  body.is-product .gochat-btn,body.is-auth .gochat-btn{width:42px;height:42px}
+  body.is-checkout .checkout-flow{padding-left:56px;padding-right:20px}
+  body.has-cart-bar .wrap.sec{padding-left:56px;padding-right:20px}
+  body.is-product .wrap.sec{padding-left:20px;padding-right:56px}
+  body.is-checkout .ft .wrap,body.has-cart-bar .ft .wrap{padding-left:56px;padding-right:20px}
+  body.is-product .ft .wrap{padding-left:20px;padding-right:56px}
+  body.is-auth .auth .wrap{padding-left:20px;padding-right:56px}
+  body.is-auth .ft .wrap{padding-left:20px;padding-right:56px}
+}
+/* G16 — footer gear: bada khali gola nahi, chhota saaf gear;
+   tap-jagah 36px bani rahe, admin raasta waisa hi */
+.ft .admin-link{width:36px;height:36px;border:0;border-radius:50%;
+  color:#5E7267;opacity:.65;margin:-8px 0 -8px 2px;vertical-align:-12px}
+.ft .admin-link:hover,.ft .admin-link:focus-visible{opacity:1;background:rgba(15,70,50,.08)}
+
+/* ================= Round 11 human-jaanch fixes (15 Dec) ================= */
+/* G1/G10 — toast ke liye upar pakki jagah: toast screen ke sabse upar
+   apni strip me rehta hai aur page/header/drawer/modal/crop sab utna
+   neeche khisak jata hai. Toast koi shabd/button/khana dhakta nahi —
+   drawer khula ho to drawer strip ke neeche se shuru hota hai, checkout/
+   shop par heading aur khane strip ke neeche saaf dikhte hain, crop ke
+   preset chips bhi. Ek samay par kul ek toast (store-data.js). */
+:root{--toast-h:0px}
+#toasts{top:calc(6px + env(safe-area-inset-top,0px));bottom:auto;left:50%;right:auto;
+  transform:translateX(-50%);align-items:center;z-index:230}
+body.is-checkout #toasts,body.has-cart-bar #toasts,body.is-product #toasts,
+body.is-auth #toasts,body.is-admin #toasts,body.layer-open #toasts{
+  top:calc(6px + env(safe-area-inset-top,0px));bottom:auto;left:50%;right:auto;
+  transform:translateX(-50%);align-items:center}
+body.has-toast #root{padding-top:var(--toast-h)}
+@media(min-width:861px){.side{top:var(--toast-h);height:calc(100vh - var(--toast-h))}}
+.hdr{top:calc(env(safe-area-inset-top,0px) + var(--toast-h))}
+.abar{top:var(--toast-h)}
+.account-topbar{top:var(--toast-h)}
+.shop-mobile-tools{top:calc(64px + var(--toast-h))}
+.filters{top:calc(84px + var(--toast-h))}
+.checkout-side-card{top:calc(92px + var(--toast-h))}
+.cart-summary{top:calc(84px + var(--toast-h))}
+body.has-toast .drawer{top:var(--toast-h)}
+body.has-toast .ov{padding-top:calc(16px + var(--toast-h))}
+.modal{max-height:calc(88dvh - var(--toast-h))}
+body.has-toast .go-crop-ov{padding-top:calc(12px + var(--toast-h))}
+.go-crop-card{max-height:calc(94dvh - var(--toast-h))}
+@media(max-width:700px){.go-crop-card{max-height:calc(96dvh - var(--toast-h))}}
+/* G13 — blog featured title link jaisa dikhe, tap par guide khule */
+.care-v3-feature-card h2 a{color:inherit;text-decoration:none}
+.care-v3-feature-card h2 a:hover{text-decoration:underline;text-underline-offset:3px}
+/* Seed photo (139×141) phailav aur kam: card 1.2x, PDP/blog/media 1.5x
+   tak hi badi ho — isse zyada par dhundhli padti thi. Asal badi photo
+   par ye niyam lagta hi nahi (img-small sirf chhoti photo par). */
+.card .ph img.img-small,.mtile .ph img.img-small{
+  width:min(100%,calc(var(--nat-w,139px)*1.2))}
+.pdp .big img.img-small{width:min(100%,calc(var(--nat-w,139px)*1.5))}
+.media-card-img img.img-small,.media-upload-preview .preview img.img-small,
+.blog-card-pro .img img.img-small,.promo-img img.img-small,.article-cover img.img-small,
+.care-v3-feature-img img.img-small,.care-v3-guide-img img.img-small{
+  width:min(100%,calc(var(--nat-w,120px)*1.5))}
+
+/* ================= Round 12 human-jaanch fixes (15 Dec) ================= */
+/* G4 — toast scroll ki haal me kuch na dhake: strip aane par page
+   content utna hi neeche khisakta hai, lekin browser ka scroll-anchor
+   scrollY badha kar us khisak ko kaat deta tha — heading/keemat/Back
+   toast+header ke peeche chhup jata tha. Anchor band: jo dikh raha
+   tha wo strip ke neeche dikhta rahega. Modal/drawer/crop ke andar
+   bhi yahi niyam. */
+html:has(body.has-toast){overflow-anchor:none}
+.modal,.drawer-b,.go-crop-card{overflow-anchor:none}
+/* G4 crop — sticky footer ki safed dhundhli parchhai chips aur
+   Width/Height label aadha dhak deti thi. Parchhai band, saaf kinari;
+   scroll-padding se chips/label footer ke upar poore aa sakte hain,
+   toast ho ya na ho. */
+.go-crop-f{box-shadow:none;border-top:1px solid var(--line);background:#fff}
+.go-crop-card{scroll-padding-bottom:180px;scroll-padding-top:64px}
+.go-crop-presets,.go-crop-grid,.go-crop-row{scroll-margin-bottom:180px}
+body.has-toast .go-crop-ov{padding-bottom:12px}
+.go-crop-card{max-height:calc(100dvh - var(--toast-h) - 24px)}
+@media(max-width:700px){.go-crop-card{max-height:calc(100dvh - var(--toast-h) - 16px)}}
+/* G6 — chetaavni toast amber, laal nahi (draft/photo chetaavni);
+   coupon remove sandesh aam rang, laal nahi */
+.toast.warn{background:#7A5200;color:#FFF6E0}
+.cpn-msg.neutral{color:var(--muted)}
+/* G6 — galat khane ki kinari har jagah laal: admin/account/checkout
+   ke .inp niyam .inp.bad ko kaat dete the (settings phone samet) */
+.inp.bad,.adm .inp.bad,.account-profile .inp.bad,.account-security .inp.bad,
+.checkout-address-card .inp.bad{border-color:var(--red);background:#FFF8F7}
+.inp.bad:focus,.adm .inp.bad:focus{border-color:var(--red);box-shadow:0 0 0 3px rgba(190,40,40,.14)}
+/* G6 — pin-sheher chetaavni: amber patti, order rokne wali laal nahi */
+.pin-city-warn{margin-top:8px;padding:9px 12px;border:1px solid #E7CF9A;background:#FFF8E6;
+  color:#6B4E00;border-radius:10px;font-size:12.5px;line-height:1.55}
+/* G6 — account patti arrow Plant care icon na dhake: link arrow ke
+   peeche rukne ki jagah (scroll-margin/padding), fade patla */
+@media(max-width:800px){
+  .account-nav{scroll-padding-right:58px}
+  .account-nav-link{scroll-margin-right:58px}
+  .account-nav-wrap::after{width:36px}
+  .account-nav-more::before{width:28px;height:28px}
+}
+
+/* ================= Round 13 human-jaanch fixes (15 Dec) ================= */
+/* A1/E12 — toast scroll haal me heading/khana na dhake: strip ab
+   apaardarshi (opaque) patti hai, header ka badha hua hissa. Scroll
+   kiya content strip+header ke neeche se saaf guzarta hai — aadha
+   kata heading/khana toast ke peeche jhalakta nahi. Jo content pehle
+   header ke neeche dikh raha tha wo strip ke kaaran utna hi neeche
+   khisak kar poora dikhta rehta hai. */
+body.has-toast::before{content:'';position:fixed;top:0;left:0;right:0;
+  height:var(--toast-h);background:#fff;z-index:229;pointer-events:none}
+/* A2 — account patti arrow ke liye pakki gutter jagah: patti arrow se
+   pehle rukti hai, koi link/icon arrow ke neeche aata hi nahi.
+   Arrow tap area 44x44 bana rehta hai. */
+@media(max-width:800px){
+  .account-nav{margin-right:48px;padding-right:8px;scroll-padding-right:8px}
+  .account-nav-link{scroll-margin-right:8px}
+  .account-nav-wrap::after{right:48px;width:32px}
+  .account-nav-more{right:2px;width:44px;height:44px}
+}
+/* B5 — admin search tap area kam se kam 44x44 (46x41 tha) */
+.abar .admin-search{min-height:44px;min-width:44px}
+/* B3 — crop phone par compact: chips ek kataar me poore (44px unche,
+   kata nahi), Width/Height label+khane aur Use button pehli screen
+   par, sticky footer kuch na dhake. */
+@media(max-width:700px){
+  .go-crop-help{font-size:12px;margin:4px 0 8px;line-height:1.45}
+  .go-crop-stage{padding:6px}
+  .go-crop-presets{flex-wrap:nowrap;overflow-x:auto;margin:8px 0 0;padding-bottom:4px}
+  .go-crop-chip{flex:0 0 auto;white-space:nowrap;min-height:44px;padding:8px 12px;font-size:12.5px}
+  .go-crop-grid{margin-top:8px;gap:8px}
+  .go-crop-grid label{gap:3px;font-size:12.5px}
+  .go-crop-lock{min-height:44px}
+  .go-crop-row{margin-top:6px}
+  .go-crop-info{margin-top:8px;font-size:11.5px}
+  .go-crop-f{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 0 2px}
+  .go-crop-f [data-crop="apply"]{grid-column:1/-1;grid-row:1}
+  .go-crop-f [data-crop="cancel"]{grid-row:2}
+  .go-crop-f [data-crop="skip"]{grid-row:2}
+}
+
+/* ================= Round 14 human-jaanch fixes (15 Dec) ================= */
+/* P1 — graahak wali har jagah photo frame bhare, dhundhli patti na
+   dikhe. Chhoti seed photo bhi cover se poora frame bharti hai
+   (anupaat waisa hi, kheench kar bigaadi nahi — kinare kat-te hain
+   jaise baaki cards me). Admin media card par purana contain niyam
+   bana rehta hai (avatar/chehra kata na ho). */
+.card .ph img.img-small,.pdp .big img.img-small,.mtile .ph img.img-small,
+.blog-card-pro .img img.img-small,.promo-img img.img-small,
+.article-cover img.img-small,.care-v3-feature-img img.img-small,
+.care-v3-guide-img img.img-small{
+  width:100%;height:100%;max-height:none;object-fit:cover;object-position:center;
+  display:block;margin:0;border-radius:0}
+.card .ph:has(img.img-small),.pdp .big:has(img.img-small),.mtile .ph:has(img.img-small),
+.blog-card-pro .img:has(img.img-small),.promo-img:has(img.img-small),
+.article-cover:has(img.img-small),.care-v3-feature-img:has(img.img-small),
+.care-v3-guide-img:has(img.img-small){display:block}
+.card .ph.ph-fill::before,.pdp .big.ph-fill::before,.mtile .ph.ph-fill::before,
+.blog-card-pro .img.ph-fill::before,.promo-img.ph-fill::before,
+.article-cover.ph-fill::before,.care-v3-feature-img.ph-fill::before,
+.care-v3-guide-img.ph-fill::before{display:none}
+/* P4 — phone par banner uncha frame: photo ki kaat baayein taraf se,
+   headline/sub-line bade aur poore, dahine wala chhota note frame se
+   poora bahar (aadha kata nahi). Asal 44px button photo ke upar. */
+.home-slide-cta span{display:none}
+@media(max-width:760px){
+  .home-slider-stage{aspect-ratio:979/520}
+  .home-slide-img{object-position:left center}
+  .home-slide-cta{left:14px;bottom:18px;width:auto;height:44px;min-height:44px;
+    padding:0 16px;display:inline-flex;align-items:center;gap:7px;
+    background:var(--green-800);color:#fff;border:1.5px solid rgba(255,255,255,.85);
+    border-radius:999px;font-size:13px;font-weight:750;line-height:1;
+    box-shadow:0 6px 18px rgba(10,45,30,.35);z-index:3}
+  .home-slide-cta span{display:inline}
+}
+/* W4 — return modal: naam aur Ordered qty alag kataar me, chipka nahi */
+.return-item{min-height:44px}
+.return-item>span:nth-child(2) b{display:block}
+.return-item>span:nth-child(2) small{display:block;color:var(--muted);margin-top:2px}
+/* W5/A3 — chhote button bhi 44px tap-jagah (orders Invoice/Buy again/
+   Request return, media Replace, baaki btn-sm) */
+.btn-sm{min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+.media-actions .btn{min-height:44px;min-width:44px;padding:10px 14px}
+/* W3 — account patti link compact: agla item (Plant care) icon samet
+   saaf aadha jhalke, arrow ke neeche na aaye. Gutter bana rehta hai. */
+@media(max-width:800px){
+  .account-nav{gap:2px}
+  .account-nav-link{padding:7px 5px;gap:3px;font-size:11px}
+  .account-nav-link .ni{width:20px;height:20px}
+  .account-nav-link .count{min-width:18px;height:18px;padding:0 4px}
+  .account-nav-wrap::after{display:none}
+}
+/* A1 — phone par admin search: icon/box tap karte hi khana poori
+   chaudi me khule (upar wali patti ke upar), placeholder poora
+   dikhe, type ho. Band haal me sirf icon-jitna dabba. */
+@media(max-width:700px){
+  .abar .admin-search{cursor:pointer}
+  .abar .admin-search input{min-width:0}
+  .abar .admin-search:focus-within{position:absolute;left:10px;right:10px;top:50%;
+    transform:translateY(-50%);max-width:none;width:auto;flex:none;height:46px;
+    z-index:6;background:#fff}
+  .abar .admin-search:focus-within input{font-size:14px}
+  .abar .admin-search:focus-within input::placeholder{color:#8A988F}
+}
+/* A2 — crop chips saare pehli screen par poore (do kataar chalegi),
+   phone + desktop. Side-scroll band, kata chip band. */
+.go-crop-presets{flex-wrap:wrap;overflow-x:visible}
+.go-crop-chip{flex:1 1 auto;min-height:44px;text-align:center}
+@media(max-width:700px){
+  .go-crop-presets{gap:6px;margin-top:6px;padding-bottom:0}
+  .go-crop-chip{flex:1 1 30%;padding:7px 5px;font-size:12px;line-height:1.25}
+  .go-crop-chip span{display:block;font-size:10.5px;margin-top:1px}
+  .go-crop-help{font-size:11.5px;margin:2px 0 6px}
+  .go-crop-grid{margin-top:6px}
+}
+/* A5 — crop footer/header apaardarshi aur poori chaudi ka: peeche
+   kata khana kinaron se na jhalke. Modal me bhi scroll-jagah pakki
+   taaki aakhri khana footer ke upar poora mile. */
+.go-crop-f{margin:14px -18px -18px;padding:12px 18px;bottom:-18px;background:#fff}
+.go-crop-h{margin:0 -18px;padding:10px 18px 6px}
+@media(max-width:560px){
+  .go-crop-f{margin:12px -14px calc(-14px - env(safe-area-inset-bottom,0px));
+    padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px));
+    bottom:calc(-14px - env(safe-area-inset-bottom,0px))}
+  .go-crop-h{margin:0 -14px;padding:10px 14px 6px;top:-14px}
+}
+.modal{scroll-padding-bottom:92px;scroll-padding-top:64px}
+.modal-b{padding-bottom:30px}
+.modal-f{background:#fff;z-index:2}
+/* A2 sudhaar — phone par chips 3-col grid: 5 chip 2 kataar me poore */
+@media(max-width:700px){
+  .go-crop-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .go-crop-chip{min-width:0;padding:7px 4px}
+}
+/* A5 — sticky footer ke upar halki safed fade: peeche wala khana kata
+   kinare ke saath na jhalke, scroll ka naram ishara lage. Scroll
+   karne par har khana footer ke upar poora milta hai (scroll-padding
+   pehle se pakki hai). */
+.go-crop-f{position:sticky}
+.go-crop-f::before,.modal-f::before{content:'';position:absolute;left:0;right:0;top:-30px;height:30px;
+  background:linear-gradient(to bottom,rgba(255,255,255,0),#fff);pointer-events:none}
+.modal-f{position:sticky}
+
+/* ================= Round 15 human-jaanch fixes (15 Dec) ================= */
+/* P2 — 92px gol-ghare wali seed photo (Desk Buddy) bade frame me:
+   crop-zoom se gol rekha frame se bahar, frame bhara rahe. Dhundhlapan
+   asset ka hai (92px) — asal badi photo lagte hi ye niyam band. */
+.pdp .big img.img-tiny,.card .ph img.img-tiny{transform:scale(1.4)}
+@media(hover:hover) and (pointer:fine){
+  .pdp .big:hover img.img-tiny{transform:scale(1.46)}
+  .card:hover .ph img.img-tiny{transform:scale(1.44)}
+}
+@media(prefers-reduced-motion:reduce){
+  .pdp .big img.img-tiny,.card .ph img.img-tiny{transform:scale(1.4)!important;transition:none!important}
+}
+/* P3 — chat khula ho to peeche ka page aadha na jhalke: panel ke
+   peeche poori screen par halki kaali patti, panel apaardarshi.
+   Bubble/chips apni jagah bane rehte hain. */
+#goChat:has(.gochat-panel)::before{content:'';position:fixed;inset:0;
+  background:rgba(8,32,22,.55);z-index:-1}
+.gochat-panel{background:#fff}
+/* A1/A2 — admin search: X button 44px, khula ho ya kuch likha ho tab
+   dikhe; band haal me jagah nahi gherta. */
+.adm-search-x{display:none;flex:0 0 44px;width:44px;height:44px;margin:-8px -8px -8px 0;
+  border:0;background:transparent;color:var(--adm-muted,#5B6B60);cursor:pointer;
+  place-items:center;border-radius:999px}
+.abar .admin-search:focus-within .adm-search-x,
+.abar .admin-search.has-q .adm-search-x{display:grid}
+.abar .admin-search input{min-width:0;flex:1}
+@media(max-width:700px){
+  /* Search laga ho aur band ho: naam + X dikhe, par upar ke button
+     dhake nahi — sab turant tap layak. */
+  .abar .admin-search.has-q:not(:focus-within){max-width:178px;flex:1 1 178px}
+  .abar .admin-search.has-q:not(:focus-within) input{font-size:12.5px}
+}
+/* P1 — no-result vaakya ka link kataar wala flex nahi, vaakya ke
+   andar hi behta rahe; bindu link ke saath chipka. */
+.search-sugg .ss-none a{display:inline;padding:0;background:none}
+
+/* ================= Round 16 human-jaanch fixes ================= */
+/* A6 — icon-only delete button 44x44 tap-jagah (banner 37px tha) */
+.adm-icon-btn{min-width:44px;min-height:44px}
+/* A8 — band product ka inventory pill grey, Low nahi */
+.stock-status.hidden{background:#EDF0EE;color:#5E6D64}
+.stock-status.hidden::before{background:#9AA79E}
+/* A5 — naya order ishara patti: neeche, modal ke neeche (form na dhake) */
+#goNewOrderBar{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));
+  z-index:140;display:flex;gap:8px;align-items:stretch;max-width:560px;margin:0 auto}
+#goNewOrderBar .go-new-order-main{flex:1;min-height:52px;border:0;border-radius:14px;cursor:pointer;
+  background:#0F4632;color:#fff;font-size:15px;font-weight:700;padding:12px 16px;
+  box-shadow:0 10px 28px rgba(10,40,28,.35);text-align:center}
+#goNewOrderBar .go-new-order-x{flex:0 0 52px;min-height:52px;border:0;border-radius:14px;cursor:pointer;
+  background:#fff;color:#33473C;font-size:17px;font-weight:700;box-shadow:0 10px 28px rgba(10,40,28,.25)}
+
+/* ================= Round 18 human-jaanch fixes =================
+   Customer side har button/link/input kam se kam 44px uncha tap-area.
+   Account page ke 32–42px wale button/input + poora sweep (home, shop,
+   product, cart, checkout, orders, track, blog, FAQ, contact, policy,
+   story, sitemap, login/signup, drawer/modal/chat, footer). Admin
+   (body.is-admin) is sweep se bahar hai — wahan ki ghani kataar nahi
+   chhedi. Checkbox/radio ka asal dabba chhota rehta hai, par uski
+   poori label-kataar 44px hai (wahi asal tap-jagah hai); filter/payment
+   radio to pehle se adrishya hain, label hi dikhta/tap hota hai. */
+
+/* --- Buniyaadi: har .btn aur har .inp khana 44 --- */
+body:not(.is-admin) .btn{min-height:44px}
+body:not(.is-admin) input.inp,body:not(.is-admin) select.inp{min-height:44px}
+/* Account ke khaas chhote size (height:32–42px wale niyam) — min-height
+   un sab par jeet-ta hai; phone wala ghira dabba bhi 44 ka ho gaya taaki
+   andar ka khana kata na dikhe. Verified badge/mail icon beech me. */
+.account-phone-wrap{height:auto;min-height:44px}
+.account-email-wrap .mailico{top:50%;transform:translateY(-50%)}
+.account-verified{top:50%;transform:translateY(-50%)}
+.account-security .ifield>.eye{top:0}
+a.head-meta{display:inline-flex;align-items:center;min-height:44px}
+
+/* --- Header: logo, nav link, search khana+button --- */
+.hdr .logo{min-height:44px}
+.nav a{display:inline-flex;align-items:center;justify-content:center;
+  min-height:44px;min-width:44px}
+.search{min-height:44px;padding-top:0;padding-bottom:0}
+.search input{min-height:44px}
+.account-search{min-height:44px}
+.account-search input{min-height:44px}
+.account-search button{height:44px;min-height:44px}
+
+/* --- Home slider dots: dikhne wala bindu waisa hi, tap-jagah 44x44 --- */
+.home-dots{gap:0}
+.home-dot{position:relative;width:44px;height:44px;background:transparent}
+.home-dot::after{content:'';position:absolute;left:50%;top:50%;
+  transform:translate(-50%,-50%);width:10px;height:10px;border-radius:999px;
+  background:#CFD9D1;transition:width .22s ease,background .22s ease}
+.home-dot.is-active{width:44px;background:transparent}
+.home-dot.is-active::after{width:28px;background:var(--green-700)}
+@media(max-width:760px){
+  .home-dot::after{width:8px;height:8px}
+  .home-dot.is-active::after{width:22px}
+  .home-slider-nav{margin-top:2px}
+}
+
+/* --- Card/cart ke naam wale link: poori 44 kataar --- */
+.card h3 a{display:inline-flex;align-items:center;min-height:44px}
+.crow a:not(.btn):not(.thumb){display:inline-flex;align-items:center;min-height:44px}
+.crumbs a{display:inline-flex;align-items:center;justify-content:center;
+  min-height:44px;min-width:44px;padding:0 4px}
+.crumbs{margin-top:-10px}
+.contact-card a:not(.btn){display:inline-flex;align-items:center;min-height:44px}
+.story-section-head a{display:inline-flex;align-items:center;min-height:44px}
+
+/* --- Vaakya ke beech wale link: padding se 44 tap-jagah, kataar ki
+   unchai waisi ki waisi (negative margin layout bachata hai) --- */
+p a:not(.btn),
+.checkout-guest-note a,
+label:has(>input[type="checkbox"]) a,
+.search-sugg .ss-none a{padding-top:15px;padding-bottom:15px;
+  margin-top:-15px;margin-bottom:-15px}
+
+/* --- Checkout/shop/FAQ/policy ke chhote hisse --- */
+.checkout-back-link{min-height:44px}
+.checkout-text-btn{min-height:44px;min-width:44px;padding-left:10px;padding-right:10px}
+.shop-filter-chip{min-height:44px}
+.filter-close{width:44px;height:44px;min-width:44px;min-height:44px}
+.filter-option{min-height:44px}
+.checkout-payment-option{min-height:44px}
+.search-suggest a{display:inline-flex;align-items:center;min-height:44px}
+.faq-side-link{min-height:44px;align-items:center}
+.faq-light-btn,.faq-ghost-btn{min-height:44px}
+.policy-related a{min-height:44px}
+
+/* --- Checkbox wali kataar poori 44 (remember/agree/loyalty/return) --- */
+body:not(.is-admin) label:has(>input[type="checkbox"]){min-height:44px}
+
+/* --- Wishlist dil (desktop 30px tha), chat gol button (42px tha) --- */
+.card .wish{width:44px;height:44px;min-width:44px;min-height:44px}
+.gochat-btn{min-width:44px;min-height:44px}
+
+/* --- Footer: text link padding se 44 kataar, social/admin gol 44 --- */
+.ft-in a{display:flex;align-items:center;min-height:44px;padding-top:4px;padding-bottom:4px}
+.ft .soc a{width:44px;height:44px;min-width:44px;min-height:44px;justify-content:center}
+.ft-bot a{display:inline-flex!important;align-items:center;min-height:44px;
+  padding:0 4px}
+.ft .admin-link{width:44px;height:44px;min-width:44px;min-height:44px}
+
+/* ================= Round 19 human-jaanch fixes =================
+   R18 ke bache hue tap44: chat jawab ke andar ke link (18px unche),
+   checkout/wishlist vaakya wala "Sign in" (chaudi 42–43.8), product
+   pincode label kataar (19.4). Saath me customer dynamic content
+   sweep — chat jawab, toast link/button, modal/drawer link, pin/
+   coupon sandesh ke link. 404 page ka fix usi file ke andar hai
+   (wahan alag style hai). Admin (body.is-admin) modal/drawer is
+   sweep se bahar hai. */
+
+/* --- Chat jawab ke link: vaakya ke beech chhota shabd nahi, jawab
+   ke neeche saaf gol button-kataar (44 unchi). Bubble ki chaudi/
+   kataar waisi, sirf link apni kataar me aata hai — list wale jawab
+   me har plant ke neeche uska button saaf dikhta hai. WhatsApp
+   button, chip, X, bhejne wala button aur likhne ka khana bhi
+   44 pakke. --- */
+.gochat-bubble a:not(.gochat-wa){display:flex;width:fit-content;max-width:100%;
+  align-items:center;justify-content:center;gap:6px;min-height:44px;min-width:44px;
+  margin:8px 0 2px;padding:10px 16px;border:1.5px solid #0F4632;border-radius:999px;
+  background:#EAF4EE;color:#0F4632;font-weight:700;text-decoration:none}
+.gochat-bubble a:not(.gochat-wa)::after{content:'→';font-weight:800}
+.gochat-bubble a:not(.gochat-wa):active{background:#DCEFE3}
+.gochat-wa{min-height:44px;min-width:44px}
+.gochat-chip{min-height:44px;min-width:44px}
+.gochat-x{width:44px;height:44px;min-width:44px;min-height:44px}
+.gochat-form input{min-height:44px}
+.gochat-form button{width:44px;height:44px;min-width:44px;min-height:44px}
+
+/* --- Vaakya ke beech wale link ki chaudi bhi 44 paar: R18 ne unchai
+   padding se di thi, ab daayein-baayein 5px padding + utna hi
+   negative margin — "Sign in" (42.1/43.8 chauda tha) ab 52+ chauda,
+   vaakya ki jagah/line waisi ki waisi. Pin/coupon sandesh ke
+   dynamic link bhi isi niyam me. --- */
+p a:not(.btn),
+.checkout-guest-note a,
+.hinglish-help a,
+label:has(>input[type="checkbox"]) a,
+.search-sugg .ss-none a,
+.pin-msg a:not(.btn),
+.cpn-msg a:not(.btn){padding-left:5px;padding-right:5px;
+  margin-left:-5px;margin-right:-5px}
+.pin-msg a:not(.btn),.cpn-msg a:not(.btn){padding-top:15px;padding-bottom:15px;
+  margin-top:-15px;margin-bottom:-15px}
+
+/* --- Product pincode label kataar 44: label dabane par input focus
+   pehle se hota tha, ab poori kataar tap-jagah hai. Padding se
+   kataar 44 unchi, negative margin se dabbe ki kul unchai aur
+   shabd ki jagah pehle jaisi (layout nahi hilta). --- */
+.pin-check label{min-height:44px;padding:12px 0;margin:-12px 0 -4px;cursor:pointer}
+
+/* --- Dynamic content sweep: modal/drawer ke link aur toast ke
+   link/button bhi kam se kam 44x44 (customer side). Modal ke
+   vaakya wala link inline-flex hota hai taaki chaudi bhi 44 mile;
+   drawer ke kataar wale link (menu/basket/search) ki unchai pakki. --- */
+body:not(.is-admin) .modal-b a:not(.btn){display:inline-flex;align-items:center;
+  justify-content:center;min-height:44px;min-width:44px}
+body:not(.is-admin) .drawer-b a:not(.btn):not(.thumb){min-height:44px;min-width:44px}
+.toast a,.toast button{min-height:44px;min-width:44px}
+/* Usi class ka sweep: login/signup/OTP ke label[for] bhi 19.4 unche
+   the aur dabane par khana focus hota hai — kataar 44, padding/
+   negative margin se form ki unchai aur shabd ki jagah waisi.
+   Bina for= wale label tap-target nahi hain, woh nahi chhede. */
+body:not(.is-admin) .field label[for]{display:flex;align-items:center;gap:4px;min-height:44px;
+  padding:12px 0;margin:-12px 0 -8px;cursor:pointer}

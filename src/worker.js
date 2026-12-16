@@ -40,13 +40,137 @@ const MAX_MEDIA_BYTES = 6 * 1024 * 1024;
 // The Worker verifies a customer's access token against Supabase before marking an account Registered.
 const SUPABASE_URL = "https://kkuxyrwklyszargqfgzw.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrdXh5cndrbHlzemFyZ3FmZ3p3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAwNjg5MDMsImV4cCI6MjEwNTY0NDkwM30.mgUkIgAU51nTgua8TxDmJ8gOwXOQQ4acDLpv1diQGYY";
+/* Indian mobile normaliser: +91 / 91 / 0 / 0091 prefix hata kar sahi
+   10-digit number, warna '' — galat number server par kabhi save nahi. */
+/* Customer ko dikhne wale order items — server wali asal keemat ke saath,
+   taaki Thanks screen/WhatsApp sandesh phone ki badli hui keemat na dikhaye.
+   Loyalty gift ka asal naam kabhi bahar nahi jata, sirf "Surprise gift". */
+function publicOrderItems(items) {
+  return (items || []).map((i) => i.loyaltyReward
+    ? { id: "loyalty-surprise", name: "Surprise gift", price: 0, qty: 1, loyaltyReward: true }
+    : { id: i.id, name: i.name, price: Number(i.price) || 0, qty: Number(i.qty) || 1 });
+}
+function normalizePhone(v) {
+  let d = String(v || "").replace(/[^0-9]/g, "");
+  if (d.length === 14 && d.startsWith("0091")) d = d.slice(4);
+  else if (d.length === 13 && d.startsWith("091")) d = d.slice(3);
+  else if (d.length === 12 && d.startsWith("91")) d = d.slice(2);
+  else if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
+  return /^[6-9][0-9]{9}$/.test(d) ? d : "";
+}
+/* Round 13 — pata/sheher/gift-note ki majboot jaanch (client jaisi hi,
+   server aakhri faisla): sirf-ank pata, ek hi akshar/shabd dohraaya
+   kachra, sirf-number sheher, aur <script> jaisi cheez save hi na ho.
+   Asal pata kabhi na ruke: Devanagari, hyphen/slash/comma, chhota asal
+   pata ("Near Temple, Baliapur"), chhota sheher (Goa/Leh) sab chale. */
+/* Round 15 — pate me sheher ek hi baar (client validation.js jaisa hi niyam). */
+const CITY_ALIASES={'धनबाद':'dhanbad','बोकारो':'bokaro','रांची':'ranchi','राँची':'ranchi',
+ 'जमशेदपुर':'jamshedpur','हजारीबाग':'hazaribagh','गिरिडीह':'giridih','देवघर':'deoghar',
+ 'दुमका':'dumka','पटना':'patna','दिल्ली':'delhi','नई दिल्ली':'new delhi','मुंबई':'mumbai',
+ 'कोलकाता':'kolkata','बेंगलुरु':'bengaluru','बैंगलोर':'bengaluru','bangalore':'bengaluru',
+ 'हैदराबाद':'hyderabad','चेन्नई':'chennai','पुणे':'pune','अहमदाबाद':'ahmedabad',
+ 'जयपुर':'jaipur','लखनऊ':'lucknow','कानपुर':'kanpur','वाराणसी':'varanasi','बनारस':'varanasi',
+ 'प्रयागराज':'prayagraj','इलाहाबाद':'prayagraj','allahabad':'prayagraj','आसनसोल':'asansol',
+ 'दुर्गापुर':'durgapur','सिलीगुड़ी':'siliguri','गुवाहाटी':'guwahati','भुवनेश्वर':'bhubaneswar',
+ 'इंदौर':'indore','भोपाल':'bhopal','नागपुर':'nagpur','सूरत':'surat','वडोदरा':'vadodara',
+ 'लुधियाना':'ludhiana','चंडीगढ़':'chandigarh','देहरादून':'dehradun','रायपुर':'raipur',
+ 'गया':'gaya','मुजफ्फरपुर':'muzaffarpur','भागलपुर':'bhagalpur','कोटा':'kota','आगरा':'agra',
+ 'मेरठ':'meerut','गाजियाबाद':'ghaziabad','नोएडा':'noida','गुरुग्राम':'gurugram','gurgaon':'gurugram',
+ 'फरीदाबाद':'faridabad','कोयंबटूर':'coimbatore','कोच्चि':'kochi','तिरुवनंतपुरम':'thiruvananthapuram',
+ 'विशाखापत्तनम':'visakhapatnam','विजयवाड़ा':'vijayawada','मैसूर':'mysuru','mysore':'mysuru'};
+function cityKey(v){
+  const t=String(v||'').trim().toLowerCase().replace(/\s+/g,' ').replace(/[.\u0964]+$/,'').trim();
+  return CITY_ALIASES[t]||t;
+}
+function sameCity(a,b){ const x=cityKey(a),y=cityKey(b); return !!x&&x===y; }
+/* Naya order: pata + sheher + state + pin ek saaf line me. */
+function composeAddress(address,city,state,pin){
+  let line=String(address||'').trim().replace(/,\s*$/,'');
+  const c=String(city||'').trim(), st=String(state||'').trim(), pn=String(pin||'').trim();
+  const tail=line.split(',').map(x=>x.trim()).filter(Boolean);
+  /* Pate ke aakhir me state pehle se ho ("…, Jharkhand") to use hata
+     kar sheher ke baad sahi jagah par wapas lagao — kram na bigde. */
+  if(st&&tail.length&&sameCity(tail[tail.length-1].replace(/\b[1-9][0-9]{5}\b/g,'').trim(),st)){
+    tail.pop();line=tail.join(', ');}
+  /* Round 16 — pate me khud dohra sheher likha ho ("…, Dhanbad,
+     Dhanbad" + sheher khana bhi Dhanbad) to save par hi ek baar ho
+     jaye, sirf display par nahi. Sirf aakhir ke lagataar hisse jo
+     sheher-khane se mel khayein; beech wala ya alag sheher kabhi
+     nahi katega. */
+  if(c){let cut=false;
+    while(tail.length>=2&&sameCity(tail[tail.length-1].replace(/\b[1-9][0-9]{5}\b/g,'').trim(),c)
+      &&sameCity(tail[tail.length-2].replace(/\b[1-9][0-9]{5}\b/g,'').trim(),c)){tail.pop();cut=true;}
+    if(cut)line=tail.join(', ');}
+  const last=tail.length?tail[tail.length-1]:'';
+  /* Aakhri hissa "Dhanbad 828116" jaisa ho to pin alag karke sheher parakho */
+  const lastCity=last.replace(/\b[1-9][0-9]{5}\b/g,'').trim();
+  let out=line;
+  if(c&&!sameCity(lastCity,c))out+=(out?', ':'')+c;
+  if(st)out+=(out?', ':'')+st;
+  if(pn&&!new RegExp('\\b'+pn+'\\b').test(out))out+=(out?' ':'')+pn;
+  return out;
+}
+/* Purana saved pata dikhate samay: lagataar do hisse ek hi sheher/state
+   hon ("Dhanbad, Dhanbad" ya "धनबाद, Dhanbad") to ek hata do. Beech
+   wala hissa kabhi nahi katega — sirf aakhir ki dohraai saaf hogi. */
+function dedupeAddressDisplay(address,city,state){
+  let parts=String(address||'').split(',').map(x=>x.trim()).filter(Boolean);
+  if(parts.length<2)return String(address||'').trim();
+  /* Aakhri hisse se pin alag rakho: "Jharkhand 828116" */
+  let pin='';
+  const m=parts[parts.length-1].match(/^(.*?)\s*\b([1-9][0-9]{5})\s*$/);
+  if(m&&m[1].trim()){pin=m[2];parts[parts.length-1]=m[1].trim();}
+  else if(m&&!m[1].trim()){pin=m[2];parts.pop();}
+  let changed=true;
+  while(changed&&parts.length>=2){
+    changed=false;
+    const a=parts[parts.length-2],b=parts[parts.length-1];
+    if(sameCity(a,b)){parts.splice(parts.length-2,1);changed=true;continue;}
+    /* "…, Dhanbad, Jharkhand" par sheher khana bhi Dhanbad ho aur usse
+       pehle bhi Dhanbad ho — upar wala niyam use pakad lega. Sirf
+       sheher-khana mel par kuch nahi kaatna: wo asal pata ho sakta hai. */
+    if(state&&sameCity(b,state)&&parts.length>=3&&sameCity(parts[parts.length-3],parts[parts.length-2])){
+      parts.splice(parts.length-3,1);changed=true;}
+  }
+  return parts.join(', ')+(pin?' '+pin:'');
+}
+const hasScriptyText = (v) => /[<>]/.test(String(v || "")) || /javascript\s*:/i.test(String(v || ""));
+function junkPlaceText(t, minLetters) {
+  const s = String(t || "").trim();
+  const letters = s.match(/\p{L}/gu) || [];
+  if (letters.length < (minLetters || 4)) return true;
+  if (new Set(letters.map((c) => c.toLowerCase())).size < 2) return true;
+  if (/(.)\1{5,}/u.test(s.replace(/\s+/g, ""))) return true;
+  const tokens = s.toLowerCase().split(/[^\p{L}\p{M}0-9]+/u).filter(Boolean);
+  if (tokens.length >= 4) {
+    const freq = {}; tokens.forEach((w) => freq[w] = (freq[w] || 0) + 1);
+    if (Math.max(...Object.values(freq)) >= Math.ceil(tokens.length * 0.8)) return true;
+  }
+  return false;
+}
 const RULES = {
-  name: (v) => /^[A-Za-z][A-Za-z .']{1,39}$/.test(String(v || "").trim()),
+  name: (v) => /^[\p{L}][\p{L}\p{M} .'-]{1,59}$/u.test(String(v || "").trim()),
   email: (v) => /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/.test(String(v || "").trim()),
-  phone: (v) => /^[6-9][0-9]{9}$/.test(String(v || "").replace(/[^0-9]/g, "")),
+  phone: (v) => !!normalizePhone(v),
   pin: (v) => /^[1-9][0-9]{5}$/.test(String(v || "").trim()),
   text: (v, min = 3, max = 4000) => { const s = String(v || "").trim(); return s.length >= min && s.length <= max; },
+  address: (v) => { const s = String(v || "").trim();
+    return s.length >= 10 && s.length <= 300 && !hasScriptyText(s) && !junkPlaceText(s); },
+  city: (v) => { const s = String(v || "").trim();
+    return /^[\p{L}][\p{L}\p{M} .-]{1,59}$/u.test(s) && !hasScriptyText(s) && !junkPlaceText(s, 2); },
+  note: (v) => !hasScriptyText(v),
 };
+/* Saaf wajah ke saath error — graahak ko pata chale kya theek karna hai */
+function placeError(d) {
+  if (hasScriptyText(d && d.address)) return "Pata me < > wale nishan nahi chalenge — saada pata likho, jaise 12, MG Road, Dhanbad.";
+  if (d && String(d.address || "").trim().length >= 10 && junkPlaceText(d.address))
+    return "Sahi pata likho — ghar number ke saath gali/area ka naam aksharon me likho. Sirf number wala ya ek hi akshar dohraaya pata nahi chalega.";
+  if (hasScriptyText(d && d.city)) return "Sheher ke naam me < > wale nishan nahi chalenge — saada naam likho.";
+  if (d && String(d.city || "").trim() && !RULES.city(d.city))
+    return "Sahi sheher ka naam likho — aksharon me, jaise Dhanbad. Sirf number wala ya ek hi akshar dohraaya naam nahi chalega.";
+  if (hasScriptyText(d && d.note)) return "Gift note me < > wale nishan nahi chalenge — saada sandesh likho.";
+  return "";
+}
 
 const json = (data, status = 200, extra = {}) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...extra } });
@@ -72,14 +196,14 @@ async function supabaseUserFromRequest(req) {
     const u = await r.json(); const email = String(u && u.email || "").trim().toLowerCase();
     if (!u || !u.id || !RULES.email(email)) return null;
     const meta = u.user_metadata || {};
-    return { id: String(u.id), email, name: String(meta.name || meta.full_name || email.split("@")[0]).slice(0, 80), phone: String(meta.phone || u.phone || "").replace(/[^0-9]/g, "").slice(-10), provider: String((u.app_metadata && u.app_metadata.provider) || "email") };
+    return { id: String(u.id), email, name: String(meta.name || meta.full_name || email.split("@")[0]).slice(0, 80), phone: normalizePhone(meta.phone || u.phone || ""), provider: String((u.app_metadata && u.app_metadata.provider) || "email") };
   } catch (e) { return null; }
 }
 async function rememberRegisteredAccount(env, user) {
   if (!user || !RULES.email(user.email)) return null;
   const key = "account:" + user.email; const now = new Date().toISOString();
   const old = (await env.DATA.get(key, "json")) || {};
-  const account = { ...old, id: user.id, email: user.email, name: user.name || old.name || "", phone: user.phone || old.phone || "", provider: user.provider || old.provider || "email", registered: true, firstSeenAt: old.firstSeenAt || now, lastSeenAt: now };
+  const account = { ...old, id: user.id, email: user.email, name: user.name || old.name || "", phone: normalizePhone(user.phone) || normalizePhone(old.phone) || "", provider: user.provider || old.provider || "email", registered: true, firstSeenAt: old.firstSeenAt || now, lastSeenAt: now };
   await env.DATA.put(key, JSON.stringify(account)); return account;
 }
 
@@ -100,7 +224,7 @@ const wishlistKey = (userId) => "wishlist:" + String(userId || "");
    forever). Returns null when the shape itself is invalid. */
 function cleanWishlistIds(input, store) {
   if (!Array.isArray(input) || input.length > WISHLIST_MAX) return null;
-  const real = new Set(((store && store.products) || []).map((p) => String(p && p.id)));
+  const real = new Set(((store && store.products) || []).filter((p) => p && p.active !== false).map((p) => String(p.id)));
   const out = [], seen = new Set();
   for (const raw of input) {
     if (typeof raw !== "string") return null;
@@ -140,6 +264,11 @@ async function saveAccountWishlist(env, userId, items) {
    Settings live in their own KV record, never in the published store, so
    the reward item cannot leak through /api/store or be wiped by a publish. */
 const LOYALTY_SURPRISE_MSG = "Surprise gift! Your order comes with a free surprise — it could be a plant or plant food.";
+/* Reward ready nahi hai to shabd aise hon ki gift stamp poore hone par
+   milega — 3/5 stamp par "is order ke saath gift" ulta padta tha. */
+const loyaltySurpriseMsg = (ready, per) => ready
+  ? LOYALTY_SURPRISE_MSG
+  : `${per} stamp poore hone par surprise gift milega — plant ya plant food, kuch bhi ho sakta hai.`;
 const loyaltyKey = (email) => "loyalty:" + String(email || "").trim().toLowerCase();
 async function loyaltySettings(env) {
   const s = (await env.DATA.get("loyalty:settings", "json")) || {};
@@ -187,11 +316,12 @@ function loyaltyConvert(rec, settings) {
 /* Customer-safe view: counts and the surprise message only — never the item. */
 function loyaltyCustomerView(rec, settings) {
   const stamps = rec.pending.length;
+  const ready = loyaltyReadyRewards(rec).length;
   return { stamps, stampsPerReward: settings.stampsPerReward,
     remaining: Math.max(0, settings.stampsPerReward - stamps),
-    rewardsReady: loyaltyReadyRewards(rec).length,
+    rewardsReady: ready,
     rewardsUsed: rec.rewards.filter((r) => r && r.status === "used").length,
-    message: LOYALTY_SURPRISE_MSG };
+    message: loyaltySurpriseMsg(ready > 0, settings.stampsPerReward) };
 }
 /* Stamp / reward emails go through the same Brevo path as every other
    customer email. A missing key or a Brevo failure must never block the
@@ -202,7 +332,7 @@ async function loyaltyEmail(env, { email, name, kind, view, origin }) {
     if (!RULES.email(email)) return { sent: false };
     const first = esc(String(name || email.split("@")[0]).trim().split(" ")[0] || "friend");
     const accountLink = origin ? `<p style="margin:16px 0 0"><a href="${esc(origin)}/#/account" style="display:inline-block;background:#0F4632;color:#fff;text-decoration:none;padding:10px 14px;border-radius:8px">See my loyalty card</a></p>` : "";
-    const giftBox = `<div style="background:#EFF6F1;border:1px solid #CFE3D6;border-radius:10px;padding:16px;margin:16px 0"><p style="font-size:15px;line-height:1.65;margin:0"><b>🎁 ${esc(LOYALTY_SURPRISE_MSG)}</b></p></div>`;
+    const giftBox = `<div style="background:#EFF6F1;border:1px solid #CFE3D6;border-radius:10px;padding:16px;margin:16px 0"><p style="font-size:15px;line-height:1.65;margin:0"><b>🎁 ${esc(view.message || loyaltySurpriseMsg(kind === "reward", view.stampsPerReward || 5))}</b></p></div>`;
     if (kind === "reward") {
       const many = view.rewardsReady > 1 ? ` You now have ${view.rewardsReady} surprise gifts ready in your account.` : "";
       return await mailCustomer(env, { to: email, name, subject: "Your free surprise gift is ready 🎁",
@@ -418,7 +548,7 @@ async function ensureGuestAccount(env, { email, name, phone, address }) {
     if (found.user) {
       const meta = found.user.user_metadata || {};
       await rememberRegisteredAccount(env, { id: String(found.user.id), email,
-        name: String(meta.name || meta.full_name || name || ""), phone: String(meta.phone || phone || ""),
+        name: String(meta.name || meta.full_name || name || ""), phone: normalizePhone(meta.phone || phone || ""),
         provider: String((found.user.app_metadata && found.user.app_metadata.provider) || "email") });
       await env.DATA.put(marker, "1");
       return { state: "existing", userId: String(found.user.id) };
@@ -429,7 +559,7 @@ async function ensureGuestAccount(env, { email, name, phone, address }) {
       method: "POST",
       headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json" },
       body: JSON.stringify({ email, password, email_confirm: true,
-        user_metadata: { name: String(name || "").slice(0, 80), phone: String(phone || "").replace(/[^0-9]/g, "").slice(-10), auto_created: true } }),
+        user_metadata: { name: String(name || "").slice(0, 80), phone: normalizePhone(phone), auto_created: true } }),
     });
     if (!r.ok) {
       const txt = await r.text().catch(() => "");
@@ -448,7 +578,7 @@ async function ensureGuestAccount(env, { email, name, phone, address }) {
         method: "POST",
         headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json", prefer: "resolution=merge-duplicates" },
         body: JSON.stringify({ id: userId, name: String(name || "").slice(0, 80), email,
-          phone: String(phone || "").replace(/[^0-9]/g, "").slice(-10), address: String(address || "").slice(0, 300) }),
+          phone: normalizePhone(phone), address: String(address || "").slice(0, 300) }),
       });
     } catch (e) {}
     await rememberRegisteredAccount(env, { id: userId, email, name, phone, provider: "email" });
@@ -458,6 +588,8 @@ async function ensureGuestAccount(env, { email, name, phone, address }) {
 }
 
 async function readJSON(req, limit = 200000) {
+  const declared = Number(req.headers.get("content-length") || 0);
+  if (declared > limit) throw new Error("too big");
   const text = await req.text();
   if (text.length > limit) throw new Error("too big");
   return JSON.parse(text || "{}");
@@ -536,8 +668,19 @@ function pushOrderEvent(order, status, note = "") {
   order.events.push({ status, note: String(note || "").slice(0, 180), at: new Date().toISOString() });
   if (order.events.length > 40) order.events = order.events.slice(-40);
 }
+/* Ek hi product ki duplicate lines jod do — warna stock/return ki jaanch
+   har line par alag hokar kul quantity se zyada nikal jata tha. */
+function mergeItemLines(list) {
+  const byId = new Map();
+  for (const it of (Array.isArray(list) ? list : [])) {
+    const id = String((it && it.id) || "");
+    if (!byId.has(id)) byId.set(id, { ...it });
+    else byId.get(id).qty = (Number(byId.get(id).qty) || 0) + (Number(it.qty) || 0);
+  }
+  return [...byId.values()];
+}
 function orderItemsAmount(order, reqItems) {
-  const wanted = Array.isArray(reqItems) ? reqItems : [];
+  const wanted = mergeItemLines(reqItems);
   let total = 0;
   const items = [];
   for (const w of wanted) {
@@ -547,7 +690,7 @@ function orderItemsAmount(order, reqItems) {
     items.push({ id: oi.id, name: oi.name, qty, price: Number(oi.price || 0) });
     total += Number(oi.price || 0) * qty;
   }
-  return { items, total };
+  return { items, total: Math.min(total, Number(order.total || total)) };
 }
 
 /* ---------- managed admin media ---------- */
@@ -566,7 +709,15 @@ function decodeDataUrl(dataUrl) {
   const bin = atob(m[2].replace(/\s+/g, ""));
   if (bin.length > MAX_MEDIA_BYTES) throw new Error("Image is too large");
   const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return { bytes, type: m[1].toLowerCase() };
+  /* Ghoshit type par bharosa nahi — asal bytes bhi wahi image hon */
+  const type = m[1].toLowerCase();
+  const magicOk =
+    (type === "image/png" && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) ||
+    (type === "image/jpeg" && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) ||
+    (type === "image/gif" && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) ||
+    (type === "image/webp" && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50);
+  if (!magicOk) throw new Error("Unsupported image format");
+  return { bytes, type };
 }
 async function serveManagedMedia(env, id) {
   const key = "media:" + id;
@@ -617,7 +768,7 @@ function withSecurity(resp) {
   h.set("cross-origin-opener-policy", "same-origin-allow-popups");
   return new Response(resp.body, { status: resp.status, statusText: resp.statusText, headers: h });
 }
-const clientIp = (req) => req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for") || "local";
+const clientIp = (req) => req.headers.get("cf-connecting-ip") || "local";
 function randomCode(len = 8) {
   const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O/1/I/L look-alikes
   const bytes = new Uint8Array(len); crypto.getRandomValues(bytes);
@@ -649,26 +800,70 @@ async function uniqueOrderId(env) {
   throw new Error("Could not allocate a unique order id");
 }
 
-/* Admin-content URL hygiene: a stored javascript:/data:text link or image must never reach a browser. */
-const LINK_KEYS = new Set(["link", "href", "url", "primaryLink", "secondaryLink", "instagram", "facebook", "youtube", "trackingUrl", "domain"]);
+/* Admin-content URL hygiene: a stored javascript:/data:text link or image must never reach a browser.
+   Round 15 — khana gin kar nahi, niyam se: *Link/*Url/href jaisa har
+   khana (bottomPrimaryLink, ctaLink, promoCombosLink, shopLink…)
+   ek jaise saaf hoga; *LinkText sirf dikhne wala shabd hai, link nahi.
+   Footer ke [naam, link] jode bhi saaf honge. Tab/newline ghusa kar
+   "java\tscript:" jaisa chhupaya roop bhi pakda jayega (browser use
+   waisa hi padhta hai). Asal link (https, #/shop, wa.me, tel:,
+   mailto:) bilkul bane rahenge. */
+const LINK_KEYS = new Set(["link", "href", "url", "instagram", "facebook", "youtube", "domain"]);
 const IMG_KEYS = new Set(["img", "av", "photo", "image", "logo", "hero"]);
+/* Round 16 — khane ka naam jo bhi ho: naam me link/url/href aaye
+   (ctaHref, link1, buttonUrl2, primary_link…) to wo link hai.
+   *LinkText/*UrlLabel jaisa dikhne-wala shabd link nahi hai. */
+const isLinkKey = (key) => LINK_KEYS.has(key) ||
+  (/(link|url|href)/i.test(key) && !/(link|url|href)(text|label|title)$/i.test(key));
+/* Asal text khane: inme "javascript" shabd vaakya me likha ho to wo
+   text hai, link nahi — bilkul bana rahega. */
+const TEXT_KEYS = new Set(["name", "sub", "desc", "description", "title", "body", "text",
+  "label", "greeting", "address", "store", "tag", "keywords", "q", "a", "hoursText",
+  "excerpt", "cta", "badge", "alt", "reason", "note", "adminNote", "city", "state"]);
+function dangerousScheme(t) {
+  const flat = String(t || "").replace(/[\u0000-\u0020]+/g, "");
+  return /^(javascript|vbscript):/i.test(flat) || /^data:text/i.test(flat);
+}
 function safeStoredUrl(v, isImg) {
-  const t = String(v || "").trim();
+  let t = String(v || "").trim();
   if (!t) return t;
-  if (/^(javascript|vbscript|data\s*:\s*text)/i.test(t)) return isImg ? "" : "#/shop";
-  if (isImg && /^data:/i.test(t) && !/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);/i.test(t)) return "";
+  const flat = t.replace(/[\u0000-\u0020]+/g, "");
+  if (dangerousScheme(flat)) return isImg ? "" : "#/shop";
+  if (isImg && /^data:/i.test(flat) && !/^data:image\/(png|jpeg|jpg|webp|gif);/i.test(flat)) return "";
+  if (!isImg && /^data:/i.test(flat)) return "#/shop";
+  /* Quote/angle wala "link" asal link nahi hota — attribute tod kar
+     onclick ghusane ki koshish public data me kabhi na jaye. */
+  if (/["<>`]/.test(t)) return isImg ? "" : "#/shop";
+  /* Beech ka space asal link me %20 ban jaye, control akshar hatein. */
+  t = t.replace(/[\u0000-\u001f\u007f]/g, "").replace(/ /g, "%20");
   return t;
 }
 function sanitizeStoreUrls(value, key = "") {
   if (typeof value === "string") {
-    if (LINK_KEYS.has(key)) return safeStoredUrl(value, false);
-    if (IMG_KEYS.has(key)) return safeStoredUrl(value, true);
+    if (isLinkKey(key)) return safeStoredUrl(value, false);
+    if (IMG_KEYS.has(key) || /(img|image|photo|avatar)$/i.test(key)) return safeStoredUrl(value, true);
+    /* Naam anjaan ho tab bhi: poori value hi khatarnak scheme ho
+       (javascript:/vbscript:/data:text…) to public JSON me na jaye.
+       Text khane me vaakya (space wala) bana rahega — wo shabd hai,
+       link nahi. Bina-space wali akeli scheme text bhi nahi hoti. */
+    if (dangerousScheme(value) && !(TEXT_KEYS.has(key) && /\s/.test(value.trim())))
+      return "#/shop";
     return value;
   }
-  if (Array.isArray(value)) return value.map((x) => sanitizeStoreUrls(x, key));
+  if (Array.isArray(value)) {
+    /* Footer jaisi [naam, link, …] kataar: dusre hisse se aage jo
+       bhi khatarnak scheme ho wo saaf; naam aur asal text bane rahein.
+       Hissa 3, 4… bhi (pehle sirf theek-2 wali kataar saaf hoti thi). */
+    if (value.length >= 2 && value.every((x) => typeof x === "string") &&
+        value.slice(1).some((x) => dangerousScheme(x) || /^(#|https?:|tel:|mailto:)/i.test(x.trim())))
+      return value.map((x, i) => i === 0 ? x
+        : (dangerousScheme(x) || /^(#|https?:|tel:|mailto:)/i.test(x.trim()) ? safeStoredUrl(x, false) : x));
+    return value.map((x) => sanitizeStoreUrls(x, key));
+  }
   if (value && typeof value === "object") {
     const out = {};
-    for (const [k, v] of Object.entries(value)) out[k] = sanitizeStoreUrls(v, k);
+    for (const [k, v] of Object.entries(value))
+      out[k] = (key === "media" && typeof v === "string") ? safeStoredUrl(v, true) : sanitizeStoreUrls(v, k);
     return out;
   }
   return value;
@@ -681,8 +876,11 @@ function publicStore(s) {
   const out = {};
   for (const k of ["products", "categories", "banners", "coupons", "blogs", "pages", "reviews", "hiddenCustomers"]) if (Array.isArray(s[k])) out[k] = s[k];
   if (s.settings && typeof s.settings === "object") {
-    const { adminPass, adminEmail, ...rest } = s.settings;
-    out.settings = rest;
+    /* Allowlist: settings me galti se koi secret field aa jaye to public
+       /api/store par kabhi na jaye. Sirf ye jaane-pehchane khane bahar. */
+    const allowed = ["store","domain","email","phone","address","gst","metaTitle","metaDesc","theme","content","chat","media","homeSlides","freeShipAbove","shipFee","codEnabled","razorpayEnabled","cashfreeEnabled","orderMode","pinBlocked","pinZones","stampsPerReward","rewardProductId","tag","currency","instagram","facebook","youtube","whatsapp","social"];
+    out.settings = {};
+    for (const k of allowed) if (k in s.settings) out.settings[k] = s.settings[k];
   }
   if (out.reviews) out.reviews = out.reviews.filter((r) => r && r.status === "Published");
   const clean = scrubStoreData(sanitizeStoreUrls(out));
@@ -690,14 +888,24 @@ function publicStore(s) {
   return clean;
 }
 /* Store as SHOWN to the public: no hidden-customer emails, only coupons the owner
-   chose to display (homePromo) — secret coupons are validated server-side only. */
+   chose to display (homePromo) plus FREESHIP — the first-order free-delivery
+   code the site itself advertises everywhere (ticker, chat, product page), so
+   the basket/cart/checkout hint can truthfully show only while it is active.
+   Every other coupon stays secret and is validated server-side only; the
+   FREESHIP row carries no value beyond free delivery and first-order is
+   still re-checked by the Worker at validate/order time. */
 function publicViewStore(s) {
   if (!s || typeof s !== "object") return null;
   const out = {};
-  for (const k of ["products", "categories", "banners", "blogs", "pages"]) if (Array.isArray(s[k])) out[k] = s[k];
+  /* Round 12 — band (inactive) cheez public data me bilkul nahi:
+     product/category/banner/blog/page ka naam, keemat, stock, body
+     kuch leak na ho. Admin ko poora store /api/admin/store se milta
+     hai, isliye admin me band cheez dikhna/badalna bana rehta hai. */
+  for (const k of ["products", "categories", "banners", "blogs", "pages"])
+    if (Array.isArray(s[k])) out[k] = s[k].filter((x) => x && x.active !== false);
   out.coupons = (Array.isArray(s.coupons) ? s.coupons : [])
-    .filter((c) => c && c.active && c.homePromo)
-    .map((c) => ({ id: c.id, code: c.code, type: c.type, value: c.value, min: c.min, active: true, homePromo: true, firstOrderOnly: firstOrderOnly(c) }));
+    .filter((c) => c && c.active && (c.homePromo || String(c.code || "").toUpperCase() === "FREESHIP"))
+    .map((c) => ({ id: c.id, code: c.code, type: c.type, value: c.value, min: c.min, active: true, homePromo: !!c.homePromo, firstOrderOnly: firstOrderOnly(c) }));
   out.reviews = (Array.isArray(s.reviews) ? s.reviews : []).filter((r) => r && r.status === "Published");
   if (s.settings && typeof s.settings === "object") {
     const { adminPass, adminEmail, ...rest } = s.settings;
@@ -881,7 +1089,7 @@ async function limited(env, req, bucket, n, sec) {
    passwords still locks at 5. (Cloudflare WAF rate-limiting should ALSO be
    enabled in the dashboard — code alone cannot stop a distributed attack.) */
 async function adminGuard(req, env) {
-  if (!env.ADMIN_PASSWORD) return bad("ADMIN_PASSWORD secret is not set in Cloudflare yet.", 503);
+  if (!env.ADMIN_PASSWORD) return bad("Admin login wala hissa abhi on nahi hai — jisne website banayi hai, use bata do, wo on kar dega.", 503);
   const key = `rl:adminfail:${clientIp(req)}`;
   const now = Date.now();
   let rec = null;
@@ -929,16 +1137,29 @@ async function verifyTurnstile(env, token, req) {
     return { configured: true, ok: !!(r.ok && data.success) };
   } catch (e) { return { configured: true, ok: false }; }
 }
-/* Order ownership: matching email PLUS either a verified sign-in token for that
-   email, or the last 4 digits of the order's phone number. Email + order id alone
-   (the old rule) is no longer enough. */
-async function orderOwnership(req, env, order, email, phoneLast4) {
+/* Order ownership (Round 9): matching email PLUS either a verified sign-in
+   token for that email, or the FULL 10-digit mobile number used at checkout
+   (+91/0 prefix theek hai). Sirf aakhri 4 digit se poora order (naam, poora
+   mobile, poora pata) khul jata tha — Track page poora number mangta tha,
+   ye raaste bhi ab wahi mangte hain. */
+async function orderOwnership(req, env, order, email, phone) {
   const em = String(email || "").trim().toLowerCase();
   if (!order || !RULES.email(em) || String(order.email || "").toLowerCase() !== em) return false;
-  const last4 = String(phoneLast4 || "").replace(/[^0-9]/g, "").slice(-4);
-  if (last4.length === 4 && String(order.phone || "").replace(/[^0-9]/g, "").slice(-4) === last4) return true;
+  const full = normalizePhone(phone);
+  if (full && normalizePhone(order.phone) === full) return true;
   const user = await supabaseUserFromRequest(req);
   return !!(user && user.email === em);
+}
+/* Invoice link ka signed token: email wala link bina mobile number URL me
+   daale khule, aur andaze se na bane. Secret ka naam/value kabhi bahar nahi. */
+async function invoiceToken(env, order) {
+  /* Token ki chaabi admin password se KABHI nahi — warna koi bhi customer
+     apne invoice link se offline password guess karke admin panel khol
+     sakta tha. Alag INVOICE_SECRET secret set ho tabhi token banta hai;
+     na ho to invoice sirf email+mobile se khulta hai. */
+  if (!env.INVOICE_SECRET || !order) return "";
+  const hex = await hmacHex(env.INVOICE_SECRET, "invoice:" + order.id + ":" + String(order.email || "").toLowerCase());
+  return hex.slice(0, 40);
 }
 async function hmacBytes(secret, msg) {
   const enc = new TextEncoder();
@@ -954,12 +1175,13 @@ const cleanState = (v) => { const t = String(v || "").trim(); return INDIAN_STAT
    still create the order if the customer's browser closes after paying. */
 function checkoutDraft(d) {
   if (!d || !RULES.name(d.name) || !RULES.phone(d.phone) || !RULES.email(d.email) ||
-      !RULES.text(d.address, 10, 300) || !RULES.pin(d.pin) || !RULES.text(d.city, 2, 60) ||
-      !Array.isArray(d.items) || !d.items.length || d.items.length > 50) return null;
-  return { name: String(d.name).trim(), phone: String(d.phone).replace(/[^0-9]/g, ""), email: String(d.email).trim().toLowerCase(),
+      !RULES.address(d.address) || !RULES.pin(d.pin) || !RULES.city(d.city) || !RULES.note(d.note) ||
+      !Array.isArray(d.items) || !d.items.length || d.items.length > 50 ||
+      d.items.some((i) => !i || validQty(i.qty) === null)) return null;
+  return { name: String(d.name).trim(), phone: normalizePhone(d.phone), email: String(d.email).trim().toLowerCase(),
     address: String(d.address).trim(), city: String(d.city).trim(), state: cleanState(d.state), pin: String(d.pin).trim(),
     note: String(d.note || "").slice(0, 200), coupon: String(d.coupon || ""), via: d.via === "WhatsApp" ? "WhatsApp" : "Website",
-    items: d.items.map((i) => ({ id: String(i.id), qty: Math.max(1, Math.min(99, parseInt(i.qty, 10) || 1)) })) };
+    items: d.items.map((i) => ({ id: String(i.id), qty: validQty(i.qty) })) };
 }
 async function savePendingDraft(env, gateway, ref, d, loyaltyEmail = "") {
   const draft = checkoutDraft(d);
@@ -1012,7 +1234,7 @@ async function mailOwner(env, { subject, html, text, replyTo }) {
   } catch (e) { return { sent: false, reason: String(e && e.message || e) }; }
 }
 async function mailCustomer(env, { to, name, subject, html }) {
-  if (!env.BREVO_API_KEY) return { sent: false, reason: "no BREVO_API_KEY" };
+  if (!env.BREVO_API_KEY) return { sent: false, reason: "email bhejne wala hissa abhi on nahi hai" };
   try {
     const r = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
@@ -1044,7 +1266,7 @@ async function mailOrderUpdate(env, order, title, message) {
 
 
 async function supabaseAdminUsers(env) {
-  if (!env.SUPABASE_SERVICE_ROLE_KEY) return { ok: false, status: 503, error: "Add SUPABASE_SERVICE_ROLE_KEY as a Worker secret to manage Supabase Auth users." };
+  if (!env.SUPABASE_SERVICE_ROLE_KEY) return { ok: false, status: 503, error: "Customer login wala hissa abhi on nahi hai." };
   const key = env.SUPABASE_SERVICE_ROLE_KEY;
   const headers = { apikey: key, authorization: `Bearer ${key}` };
   const out = [];
@@ -1058,7 +1280,7 @@ async function supabaseAdminUsers(env) {
         const meta = u.user_metadata || {};
         const bannedUntil = u.banned_until || null;
         const blocked = !!(bannedUntil && new Date(bannedUntil).getTime() > Date.now());
-        out.push({ id: String(u.id || ""), email: String(u.email || "").toLowerCase(), phone: String(meta.phone || u.phone || ""),
+        out.push({ id: String(u.id || ""), email: String(u.email || "").toLowerCase(), phone: normalizePhone(meta.phone || u.phone || ""),
           name: String(meta.name || meta.full_name || (u.email || "").split("@")[0] || "Customer").slice(0, 100),
           provider: String((u.app_metadata && u.app_metadata.provider) || "email"), createdAt: u.created_at || "", lastSignInAt: u.last_sign_in_at || "", blocked, bannedUntil });
       }
@@ -1068,7 +1290,7 @@ async function supabaseAdminUsers(env) {
   } catch (e) { return { ok: false, status: 502, error: "Could not reach Supabase Auth." }; }
 }
 async function supabaseAdminUserAction(env, id, action) {
-  if (!env.SUPABASE_SERVICE_ROLE_KEY) return { ok: false, status: 503, error: "Add SUPABASE_SERVICE_ROLE_KEY as a Worker secret to manage Supabase Auth users." };
+  if (!env.SUPABASE_SERVICE_ROLE_KEY) return { ok: false, status: 503, error: "Customer login wala hissa abhi on nahi hai." };
   id = String(id || "").trim(); if (!/^[A-Za-z0-9-]{20,80}$/.test(id)) return { ok: false, status: 400, error: "A valid Supabase user id is required." };
   const key = env.SUPABASE_SERVICE_ROLE_KEY, headers = { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json" };
   const url = `${SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(id)}`;
@@ -1093,21 +1315,95 @@ async function sendNewsletterCampaign(env, campaign, subscribers) {
   await env.DATA.put(campaign._key, JSON.stringify(campaign));
 }
 
+/* Round 12 — qty saaf jaanch: 0 / negative / dashamlav / akshar wala
+   qty chup-chaap 1 nahi banega, saaf error milega. 1–99 poora number
+   hi chalega (string "2" chalega, "2.5" nahi). */
+function validQty(v) {
+  if (typeof v === "number") return Number.isInteger(v) && v >= 1 && v <= 99 ? v : null;
+  const t = String(v == null ? "" : v).trim();
+  if (!/^\d+$/.test(t)) return null;
+  const n = parseInt(t, 10);
+  return n >= 1 && n <= 99 ? n : null;
+}
+const QTY_ERROR = "Basket me kisi plant ki quantity galat hai — quantity 1 se 99 ke beech ka poora number rakho (0, minus ya dashamlav nahi chalega), fir dobara try karo.";
+/* Coupon minimum error har jagah ek jaisa Hinglish (validate / payment
+   / order teeno) — GREEN10 par English wala purana sandesh band. */
+function couponMinError(code, min, sub) {
+  return `“${String(code).slice(0, 14)}” ${inr(min || 0)} ya usse bade order par lagta hai — ${inr(Math.max(0, Number(min || 0) - Number(sub || 0)))} ka aur jodo, fir lag jayega.`;
+}
+
+/* Round 12 — order idempotency (double-submit par duplicate order band).
+   Client har checkout koshish ke liye ek orderKey bhejta hai (draft me
+   bachta hai, safal order par draft ke saath saaf ho jata hai — isliye
+   asal dusra order nayi key se kabhi nahi rukta). Key na ho (seedha API
+   double-submit) to payload ke fingerprint se 10 minute tak wahi order
+   wapas milta hai, naya nahi banta; payload badla (qty/pata/note/coupon)
+   to fingerprint badal jata hai aur asal alag order ban jata hai.
+   Record me sirf hash + order id + email rehta hai, payload nahi. */
+async function sha256Hex(msg) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(msg));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function orderFingerprint(d) {
+  const items = (Array.isArray(d.items) ? d.items : [])
+    .map((i) => String(i && i.id) + ":" + String(i && i.qty)).sort().join(",");
+  return [String(d.email || "").trim().toLowerCase(), normalizePhone(d.phone),
+    String(d.name || "").trim().toLowerCase(), String(d.address || "").trim().toLowerCase(),
+    String(d.city || "").trim().toLowerCase(), cleanState(d.state), String(d.pin || "").trim(),
+    String(d.pay || ""), String(d.coupon || "").trim().toUpperCase(),
+    String(d.note || ""), d.loyaltyReward === true ? "loyalty" : "", items].join("|");
+}
+async function orderIdemRecord(env, d) {
+  const fp = await sha256Hex(orderFingerprint(d));
+  const clientKey = /^[A-Za-z0-9-]{16,80}$/.test(String(d.orderKey || "")) ? String(d.orderKey) : "";
+  const email = String(d.email || "").trim().toLowerCase();
+  const key = "idem:" + await sha256Hex(clientKey ? "key:" + email + ":" + clientKey : "fp:" + fp);
+  let rec = null;
+  try { rec = await env.DATA.get(key, "json"); } catch (e) {}
+  /* Round 17 — same client key par BADLA payload chup-chaap naya order
+     nahi banayega (ping-pong me teesra bhi ban jata tha). Record
+     conflict ke roop me wapas milega; caller graahak se pakka puchhega,
+     haan par nayi key se naya order, mana par koi naya nahi. */
+  const conflict = clientKey && rec && rec.fp !== fp ? rec : null;
+  return { key, fp, clientKey, rec: rec && rec.fp === fp ? rec : null, conflict };
+}
+function orderKeyConflictResponse(rec) {
+  if (rec && rec.state === "done" && rec.orderId)
+    return json({ ok: false, code: "order_key_conflict", conflict: true, needsConfirm: true,
+      existingOrderId: rec.orderId,
+      error: `Pehla order ban chuka hai (order ${rec.orderId}). Ye naya order usse alag hai — naya order pakka bhejun?` }, 409);
+  return json({ ok: false, code: "order_pending", conflict: true, needsConfirm: false,
+    existingOrderId: (rec && rec.orderId) || "",
+    error: "Tumhara pehla order abhi ban raha hai — thoda ruko, dobara dabane ki zaroorat nahi. Order ID email par aa jayega." }, 409);
+}
+function duplicateOrderResponse(o) {
+  return json({ ok: true, id: o.id, total: o.total, subtotal: o.subtotal, discount: o.discount,
+    delivery: o.delivery, coupon: o.coupon, items: publicOrderItems(o.items),
+    ownerMailed: false, customerMailed: false, duplicate: true });
+}
+
 /* ---------- Payments (Razorpay / Cashfree) ---------- */
 // Shared cart pricing used both to size the payment-gateway charge and, again, to record the
 // final order — so a race (price/stock/coupon changing mid-checkout) can never let the two drift apart.
 async function computeCartPricing(d, store, env) {
   const pinErr = pinBlockedError(store, d && d.pin);
   if (pinErr) return { error: pinErr };
-  const prods = new Map((store.products || []).map((x) => [x.id, x]));
+  /* Gift note seema se lamba ho to pata ki tarah saaf error — chup-chaap
+     200 par kat kar save kabhi nahi (paisa lagne se pehle hi ruk jaye) */
+  if (d && String(d.note || "").length > 200)
+    return { error: `Gift note bahut lamba hai — 200 akshar ke andar rakho (abhi ${String(d.note).length} akshar hai), thoda chhota karo.` };
+  const pErr = placeError(d);
+  if (pErr) return { error: pErr };
+  if (!Array.isArray(store.products) || !store.products.length) return { error: "Store abhi taiyaar nahi hai — thodi der baad try karo." };
+  const prods = new Map(store.products.map((x) => [x.id, x]));
   const items = [];
-  for (const it of (d.items || [])) {
-    const qty = Math.max(1, Math.min(99, parseInt(it.qty, 10) || 1));
+  for (const it of mergeItemLines(d.items || [])) {
+    const qty = validQty(it && it.qty);
+    if (qty === null) return { error: QTY_ERROR };
     const pr = prods.get(it.id);
-    const price = pr ? Number(pr.price) : Number(it.price);
-    if (!pr && !store.products) { /* store not published yet — accept browser price */ }
-    else if (!pr) return { error: `“${String(it.name || it.id).slice(0, 40)}” is no longer available.` };
-    if (pr && pr.active === false) return { error: `“${String(pr.name || it.id).slice(0, 40)}” is currently unavailable.` };
+    if (!pr) return { error: `“${String(it.name || it.id).slice(0, 40)}” is no longer available.` };
+    const price = Number(pr.price);
+    if (pr && pr.active === false) return { error: "Basket ka ek plant ab uplabdh nahi hai — use hata kar dobara try karo." };
     if (!(price > 0)) return { error: "A product in your basket has no price." };
     if (pr && Number(pr.stock || 0) < qty) return { error: `Only ${Math.max(0, Number(pr.stock || 0))} of “${String(pr.name || it.id).slice(0, 40)}” is left in stock.` };
     items.push({ id: String(it.id), name: pr ? pr.name : String(it.name || "").slice(0, 80), price, qty, art: pr ? pr.art : it.art || "", img: pr && pr.img && pr.img.startsWith("img:") ? pr.img : "" });
@@ -1119,12 +1415,13 @@ async function computeCartPricing(d, store, env) {
   if (d.coupon) {
     const code = String(d.coupon).trim().toUpperCase();
     const c = (store.coupons || []).find((k) => k && String(k.code || "").toUpperCase() === code);
-    if (!c) return { error: `“${code}” is not a valid coupon code.` };
-    if (!c.active) return { error: `“${code}” is not active right now.` };
-    if (sub < Number(c.min || 0)) return { error: `“${code}” works on orders of ${inr(c.min || 0)} or more.` };
-    if (firstOrderOnly(c) && env && await hasPriorOrder(env, String(d.email || "").trim().toLowerCase())) return { error: `“${code}” is a one-time first-order offer and cannot be used again.` };
+    /* Galat aur band coupon par ek hi aam sandesh — guess karke pata
+       na chale ki code asal me hai (jaankari leak nahi) */
+    if (!c || !c.active) return { error: `“${code.slice(0, 14)}” is order par nahi lag sakta. Code check karke dobara try karo.` };
+    if (sub < Number(c.min || 0)) return { error: couponMinError(code, c.min, sub) };
+    if (firstOrderOnly(c) && env && await hasPriorOrder(env, String(d.email || "").trim().toLowerCase())) return { error: `“${code}” nahi lagega — is email se pehla order ho chuka hai, aur “${code}” sirf pehle order par hai.` };
     coupon = String(c.code || code).toUpperCase();
-    if (c.type === "percent") off = Math.round((sub * Number(c.value || 0)) / 100);
+    if (c.type === "percent") off = Math.min(Math.round((sub * Math.min(90, Math.max(0, Number(c.value || 0)))) / 100), sub);
     if (c.type === "ship") ship = 0;
   }
   return { items, sub, off, ship, coupon, total: Math.max(0, sub - off + ship) };
@@ -1135,7 +1432,7 @@ async function verifyRazorpaySignature(orderId, paymentId, signature, secret) {
     const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
     const sig = await crypto.subtle.sign("HMAC", key, enc.encode(orderId + "|" + paymentId));
     const hex = [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
-    return hex === String(signature || "");
+    return safeEqual(hex, String(signature || ""));
   } catch (e) { return false; }
 }
 async function razorpayOrderStatus(orderId, env) {
@@ -1282,7 +1579,7 @@ async function gatewayCreateRefund(env, order, entry) {
   try {
     if (gateway === "Razorpay") {
       if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET)
-        return { error: "Razorpay keys are not configured on the Worker, so the refund cannot be sent automatically." };
+        return { error: "Razorpay se paisa wapas bhejne wala hissa abhi on nahi hai, isliye refund apne aap nahi gaya. Jisne website banayi hai use bata do — tab tak customer ko haath se refund karna hoga." };
       const paymentId = String(order.payment && order.payment.ref || "");
       const existing = entry.attempts > 1 ? await razorpayFindRefund(env, paymentId, entry.reference) : null;
       if (existing) return { gatewayRefundId: String(existing.id || ""),
@@ -1298,7 +1595,7 @@ async function gatewayCreateRefund(env, order, entry) {
       return { gatewayRefundId: String(data.id), status: refundStatusMap(gateway, data.status) };
     }
     if (!env.CASHFREE_APP_ID || !env.CASHFREE_SECRET_KEY)
-      return { error: "Cashfree keys are not configured on the Worker, so the refund cannot be sent automatically." };
+      return { error: "Cashfree se paisa wapas bhejne wala hissa abhi on nahi hai, isliye refund apne aap nahi gaya. Jisne website banayi hai use bata do — tab tak customer ko haath se refund karna hoga." };
     const cfOrderId = String(order.payment && order.payment.orderRef || "");
     if (entry.attempts > 1) {
       const existing = await cashfreeFindRefund(env, cfOrderId, entry.reference);
@@ -1528,7 +1825,7 @@ async function applyGatewayRefundUpdate(env, { gateway, reference, gatewayRefund
 async function api(req, env, url, ctx, internal = false) {
   const p = url.pathname.replace(/\/+$/, "");
   const m = req.method;
-  if (!env.DATA) return bad("Storage is not connected yet (KV binding DATA missing).", 503);
+  if (!env.DATA) return bad("Website ka data wala hissa abhi juda nahi hai — jisne website banayi hai, use bata do.", 503);
 
   if (p === "/api/health") return json({ ok: true }); // no config detail for strangers
 
@@ -1567,6 +1864,70 @@ async function api(req, env, url, ctx, internal = false) {
     let body; try { body = await readJSON(req, MAX_STORE_BYTES); } catch { return bad("Store data is too large or broken."); }
     const pub = publicStore(body);
     if (!Array.isArray(pub.products)) return bad("Store data is missing products.");
+    /* Round 15 — settings ki server jaanch (UI jaisi hi): dukaan ka
+       phone galat (12345) API se save hokar public me aa gaya tha.
+       Galat phone/email/social link par poora save rukega, purani
+       sahi value bani rahegi. Sahi phone +91/91/0/0091 se normalize
+       hokar saaf roop me save hoga; asal sahi value kabhi nahi rukegi. */
+    /* Round 16 — zaroori khana gayab ho to bhi save rukega, purana
+       bana rahega: pehle phone/email khana hi hata kar bhejne par
+       save ho jata tha aur public me null aa jata tha. Zaroori khane
+       wahi jo Settings form me * lage hain: store, email, phone,
+       freeShipAbove, shipFee. Social link khali/gayab chalega (icon
+       chhup jata hai), par galat link nahi chalega. */
+    if (!pub.settings || typeof pub.settings !== "object")
+      return bad("Dukaan ki settings adhuri hain — kuch save nahi hua, purani settings waisi hi rakhi hain.");
+    {
+      const st = pub.settings;
+      if (!String(st.store || "").trim())
+        return bad("Dukaan ka naam khali hai — naam likho. Kuch save nahi hua, purana naam waisa hi rakha hai.");
+      {
+        const ten = normalizePhone(st.phone);
+        if (!ten) return bad("Dukaan ka phone number sahi nahi hai — 10-digit mobile number likho (6, 7, 8 ya 9 se shuru). +91, 0 ya 0091 aage ho to chalega. Purana number waisa hi rakha hai, kuch save nahi hua.");
+        st.phone = "+91 " + ten.slice(0, 5) + " " + ten.slice(5);
+      }
+      {
+        const em = String(st.email || "").trim();
+        if (!RULES.email(em)) return bad("Dukaan ka email sahi nahi hai — sahi email likho, jaise support@greenocean.co.in. Purana email waisa hi rakha hai, kuch save nahi hua.");
+        st.email = em;
+      }
+      for (const [key, label] of [["instagram", "Instagram"], ["facebook", "Facebook"], ["youtube", "YouTube"], ["domain", "Website address"]]) {
+        if (!(key in st)) continue;
+        const v = String(st[key] || "").trim();
+        if (!v) { st[key] = ""; continue; }
+        /* Round 16 — HTTPS:// bade akshar me likha asal link bhi
+           chalega; scheme + website-naam chhote akshar me normalize
+           hoga, aage ka raasta (username) jaisa likha waisa rahega. */
+        let u = null;
+        try { u = new URL(v); } catch (e) {}
+        if (!u || !/^https?:$/.test(u.protocol) || !u.hostname.includes(".") || /\s/.test(v))
+          return bad(label + " ka link sahi nahi hai — poora link https:// se shuru karke likho, ya khana khali chhod do. Kuch save nahi hua.");
+        st[key] = u.protocol + "//" + u.host + u.pathname + u.search + u.hash;
+      }
+      /* Keemat wale khane: UI number mangta hai; galat/negative/gayab
+         server par bhi na save ho (delivery hisaab bigad jayega). */
+      for (const [key, label] of [["freeShipAbove", "Free delivery ki seema"], ["shipFee", "Delivery fee"]]) {
+        const n = (st[key] === "" || st[key] == null) ? NaN : Number(st[key]);
+        if (!Number.isFinite(n) || n < 0 || n > 100000)
+          return bad(label + " sahi number me likho (0 ya usse zyada). Kuch save nahi hua.");
+        st[key] = n;
+      }
+    }
+    /* Server-side coupon guard: percent 0–90, no duplicate codes — browser
+       checks alone are not enough. */
+    if (Array.isArray(pub.coupons)) {
+      const seen = new Set();
+      for (const k of pub.coupons) {
+        if (!k) continue;
+        const code = String(k.code || "").trim().toUpperCase();
+        if (!code) return bad("A coupon has no code. Please fix it in Admin → Coupons.");
+        if (seen.has(code)) return bad(`Duplicate coupon code “${code}” — each code can exist only once. Please fix it in Admin → Coupons.`);
+        seen.add(code);
+        if (k.type === "percent" && (!Number.isInteger(Number(k.value)) || Number(k.value) < 0 || Number(k.value) > 90))
+          return bad(`Coupon “${code}” has ${k.value}% off — percent must be between 0 and 90. Please fix it in Admin → Coupons.`);
+        if (Number(k.min || 0) < 0) return bad(`Coupon “${code}” has a negative minimum order.`);
+      }
+    }
     const oldStore = await getStore(env);
     await env.DATA.put("store", JSON.stringify(pub));
     await env.DATA.put("ver", pub.updatedAt);
@@ -1584,17 +1945,20 @@ async function api(req, env, url, ctx, internal = false) {
     if (await limited(env, req, "coupon", 20, 600)) return bad("Too many coupon tries. Please wait a few minutes.", 429);
     let d; try { d = await readJSON(req); } catch { return bad("Could not read the coupon request."); }
     const store = (await getStore(env)) || {};
-    const code = String(d.code || "").trim().toUpperCase();
+    const code = String(d.code || "").trim().toUpperCase().slice(0, 40);
+    /* Error me poora lamba code wapas nahi — chhota karke dikhao. */
+    const shown = code.length > 14 ? code.slice(0, 14) + "…" : code;
     const coupon = (store.coupons || []).find((c) => c && String(c.code || "").toUpperCase() === code);
-    if (!code) return bad("Please enter a coupon code.");
-    if (!coupon) return bad(`“${code}” is not a valid coupon code.`);
-    if (!coupon.active) return bad(`“${code}” is not active right now.`);
+    if (!code) return bad("Pehle coupon code likho, fir Apply dabao.");
+    /* Galat aur band dono par ek jaisa aam sandesh — band code guess
+       karne par pata na chale ki code asal hai. Rate-limit upar hai. */
+    if (!coupon || !coupon.active) return bad(`“${shown}” is order par nahi lag sakta. Code check karke dobara try karo.`);
     const sub = Math.max(0, Number(d.subtotal || 0));
-    if (sub < Number(coupon.min || 0)) return bad(`“${code}” works on orders of ${inr(coupon.min || 0)} or more.`);
+    if (sub < Number(coupon.min || 0)) return bad(couponMinError(shown, coupon.min, sub));
     if (firstOrderOnly(coupon)) {
       const email = String(d.email || "").trim().toLowerCase();
-      if (!RULES.email(email)) return bad("Enter your delivery email before applying this first-order coupon.");
-      if (await hasPriorOrder(env, email)) return bad(`“${code}” is a one-time first-order offer and cannot be used again.`);
+      if (!RULES.email(email)) return bad("Ye pehle order wala coupon hai — pehle Address step me apna email likho, fir coupon lagao.");
+      if (await hasPriorOrder(env, email)) return bad(`“${shown}” nahi lagega — is email se pehla order ho chuka hai, aur “${shown}” sirf pehle order par hai.`);
     }
     return json({ ok: true, code: coupon.code, type: coupon.type, value: Number(coupon.value || 0), min: Number(coupon.min || 0), firstOrderOnly: firstOrderOnly(coupon) });
   }
@@ -1658,12 +2022,12 @@ async function api(req, env, url, ctx, internal = false) {
      profiles directly and depended entirely on RLS being configured right). */
   if (p === "/api/auth/phone-signin" && m === "POST") {
     let d; try { d = await readJSON(req); } catch { return bad("Could not read that request."); }
-    const phone = String(d.phone || "").replace(/[^0-9]/g, "").slice(-10);
+    const phone = normalizePhone(d.phone);
     const generic = "That mobile number or password is not right";
     if (!RULES.phone(phone) || !d.pass) return bad(generic, 401);
     if (await limited(env, req, "phonesignin", 8, 600) || await limitedKey(env, "rl:phonesignin:" + phone, 8, 600))
       return bad("Too many sign-in attempts. Please wait a few minutes.", 429);
-    const lookupKey = env.SUPABASE_SERVICE_ROLE_KEY || SUPABASE_ANON_KEY;
+    const lookupKey = env.SUPABASE_SERVICE_ROLE_KEY; if (!lookupKey) return bad(generic, 401);
     let email = "";
     try {
       const r = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=email&phone=eq.${encodeURIComponent(phone)}&limit=1`,
@@ -1685,18 +2049,27 @@ async function api(req, env, url, ctx, internal = false) {
   /* orders */
   if (p === "/api/payment/razorpay/order" && m === "POST") {
     if (await limited(env, req, "payorder", 20, 600)) return bad("Too many attempts. Please try again in a few minutes.", 429);
-    if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) return bad("Online payment is not configured yet.", 503);
+    if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) return bad("Online payment wala hissa abhi on nahi hai — Cash on Delivery chun lo, ya thodi der me dobara try karo.", 503);
     let d; try { d = await readJSON(req); } catch { return bad("Could not read the request."); }
     const store = (await getStore(env)) || {};
     if (!paymentEnabled(store, "Razorpay")) return bad("Online payment is not available right now. Please choose another payment method.", 409);
     /* State is required before any money moves: refuse to even create the
        gateway order without it. (After payment, /api/orders recovery still
        never loses a paid order over a missing state — see there.) */
-    if (!cleanState(d.state)) return bad("Please select your state.");
+    if (!cleanState(d.state)) return bad("Apna state chuno — list me se ek select karo.");
     const pricing = await computeCartPricing(d, store, env);
     if (pricing.error) return bad(pricing.error);
     const loyaltyEmail = await loyaltyGateForPayment(req, env, d, store);
     if (loyaltyEmail && loyaltyEmail.error) return bad(loyaltyEmail.error);
+    /* Paisa katne se PEHLE order-key jaanch: same key par pehla order
+       ban chuka ho (wahi ya badla payload) to dusri payment shuru hi
+       nahi hogi — dohra charge kabhi nahi. */
+    const payIdem = await orderIdemRecord(env, d);
+    if (payIdem.conflict) return orderKeyConflictResponse(payIdem.conflict);
+    if (payIdem.rec && payIdem.rec.state === "done" && payIdem.rec.orderId)
+      return json({ ok: false, code: "order_already_placed", existingOrderId: payIdem.rec.orderId,
+        error: `Ye order pehle hi ban chuka hai (order ${payIdem.rec.orderId}) — dobara payment nahi liya gaya.` }, 409);
+    if (payIdem.rec && payIdem.rec.state === "pending") return orderKeyConflictResponse(payIdem.rec);
     const amountPaise = Math.round(pricing.total * 100);
     if (amountPaise < 100) return bad("Order total is too small to pay online.");
     const auth = btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`);
@@ -1711,16 +2084,22 @@ async function api(req, env, url, ctx, internal = false) {
   }
   if (p === "/api/payment/cashfree/order" && m === "POST") {
     if (await limited(env, req, "payorder", 20, 600)) return bad("Too many attempts. Please try again in a few minutes.", 429);
-    if (!env.CASHFREE_APP_ID || !env.CASHFREE_SECRET_KEY) return bad("Online payment is not configured yet.", 503);
+    if (!env.CASHFREE_APP_ID || !env.CASHFREE_SECRET_KEY) return bad("Online payment wala hissa abhi on nahi hai — Cash on Delivery chun lo, ya thodi der me dobara try karo.", 503);
     let d; try { d = await readJSON(req); } catch { return bad("Could not read the request."); }
     const store = (await getStore(env)) || {};
     if (!paymentEnabled(store, "Cashfree")) return bad("Online payment is not available right now. Please choose another payment method.", 409);
     /* Same pre-payment state gate as Razorpay above. */
-    if (!cleanState(d.state)) return bad("Please select your state.");
+    if (!cleanState(d.state)) return bad("Apna state chuno — list me se ek select karo.");
     const pricing = await computeCartPricing(d, store, env);
     if (pricing.error) return bad(pricing.error);
     const loyaltyEmail = await loyaltyGateForPayment(req, env, d, store);
     if (loyaltyEmail && loyaltyEmail.error) return bad(loyaltyEmail.error);
+    const payIdem = await orderIdemRecord(env, d);
+    if (payIdem.conflict) return orderKeyConflictResponse(payIdem.conflict);
+    if (payIdem.rec && payIdem.rec.state === "done" && payIdem.rec.orderId)
+      return json({ ok: false, code: "order_already_placed", existingOrderId: payIdem.rec.orderId,
+        error: `Ye order pehle hi ban chuka hai (order ${payIdem.rec.orderId}) — dobara payment nahi liya gaya.` }, 409);
+    if (payIdem.rec && payIdem.rec.state === "pending") return orderKeyConflictResponse(payIdem.rec);
     if (pricing.total < 1) return bad("Order total is too small to pay online.");
     if (!RULES.email(d.email)) return bad("A valid email is required.");
     if (!RULES.phone(d.phone)) return bad("A valid 10-digit mobile number is required.");
@@ -1729,7 +2108,7 @@ async function api(req, env, url, ctx, internal = false) {
       method: "POST",
       headers: { "x-client-id": env.CASHFREE_APP_ID, "x-client-secret": env.CASHFREE_SECRET_KEY, "x-api-version": "2023-08-01", "content-type": "application/json" },
       body: JSON.stringify({ order_id: orderId, order_amount: pricing.total, order_currency: "INR", order_note: "Green Ocean order for " + String(d.email).trim().toLowerCase().slice(0, 80),
-        customer_details: { customer_id: "cust" + Date.now(), customer_phone: String(d.phone).replace(/[^0-9]/g, ""), customer_email: String(d.email).trim().toLowerCase() } }),
+        customer_details: { customer_id: "cust" + Date.now(), customer_phone: normalizePhone(d.phone), customer_email: String(d.email).trim().toLowerCase() } }),
     });
     if (!r.ok) return bad("Could not start payment. Please try again.", 502);
     const data = await r.json();
@@ -1742,22 +2121,47 @@ async function api(req, env, url, ctx, internal = false) {
     if (d.website) return json({ ok: true, id: "0" }); // honeypot
     const errs = [];
     if (!RULES.name(d.name)) errs.push("name"); if (!RULES.phone(d.phone)) errs.push("phone"); if (!RULES.email(d.email)) errs.push("email");
-    if (!RULES.text(d.address, 10, 300)) errs.push("address"); if (!RULES.pin(d.pin)) errs.push("pin"); if (!RULES.text(d.city, 2, 60)) errs.push("city");
+    if (!RULES.address(d.address)) errs.push("address"); if (!RULES.pin(d.pin)) errs.push("pin"); if (!RULES.city(d.city)) errs.push("city"); if (!RULES.note(d.note)) errs.push("note");
     /* State is required at checkout. It is enforced here for direct COD
        orders (no money has moved yet). For paid orders and webhook recovery
        a missing/invalid state must never lose a paid order, so it is stored
        only when it is a real state name. */
     if (!internal && d.pay === "COD" && !cleanState(d.state)) errs.push("state");
     if (!Array.isArray(d.items) || !d.items.length || d.items.length > 50) errs.push("items");
-    if (errs.length) return bad("Please check: " + errs.join(", "));
+    /* Gift note lamba ho to pata ki tarah saaf error, kata hua save nahi.
+       Paid/webhook raaste par paisa lag chuka hota hai — wahan order
+       khona nahi chahiye, isliye ye jaanch sirf seedhe (bina-payment)
+       order par hai; payment se pehle computeCartPricing rokta hai. */
+    if (!internal && d.pay === "COD" && String(d.note || "").length > 200) errs.push("note");
+    /* Galat quantity rate-limit se pehle pakdo — saaf Hinglish error,
+       chup-chaap 1 nahi, aur COD ginati bhi nahi khayegi */
+    if (!internal && d.pay === "COD" && Array.isArray(d.items) && d.items.some(it=>it&&validQty(it.qty)===null))
+      return bad(QTY_ERROR);
+    const plErr = placeError(d); if (plErr && errs.length) return bad(plErr);
+    if (errs.length) return bad("Ye khane check karo: " + errs.map(e=>({name:"naam",phone:"mobile number",email:"email",address:"pata",pin:"pincode",city:"sheher",state:"state",items:"basket",note:"gift note (200 akshar ke andar rakho)"}[e]||e)).join(", "));
     // Only real, verifiable payment routes exist. A bare "UPI"/"Card" label from
     // the API used to create an unpaid order that looked paid.
     if (!["COD", "Razorpay", "Cashfree"].includes(d.pay)) return bad("Please choose Cash on Delivery or online payment.");
+    /* Double-submit ki pehli jaanch COD rate-limit se pehle — dobara
+       bheja gaya wahi order limit kha kar 429 nahi dega, wahi purana
+       order wapas milega. Paid order par payment-ref wali jaanch hi
+       asal hai (neeche), isliye wahan ye raasta nahi. */
+    const idem = internal ? null : await orderIdemRecord(env, d);
+    if (idem && d.pay === "COD" && idem.conflict) return orderKeyConflictResponse(idem.conflict);
+    if (idem && d.pay === "COD" && idem.rec) {
+      if (idem.rec.state === "done" && idem.rec.orderId) {
+        const ex = await findOrder(env, idem.rec.orderId);
+        if (ex && String(ex.order.email || "").toLowerCase() === String(d.email).trim().toLowerCase())
+          return duplicateOrderResponse(ex.order);
+      }
+      if (idem.rec.state === "pending")
+        return bad("Tumhara order abhi ban raha hai — thoda ruko, dobara dabane ki zaroorat nahi. Order ID email par aa jayega.", 409);
+    }
     const orderStore0 = (await getStore(env)) || {};
     if (d.pay === "COD" && !paymentEnabled(orderStore0, "COD")) return bad("Cash on Delivery is not available right now. Please pay online.", 409);
     let codConfirmation = "";
     if (d.pay === "COD" && !internal) {
-      const phoneDigits = String(d.phone).replace(/[^0-9]/g, "").slice(-10);
+      const phoneDigits = normalizePhone(d.phone);
       if (await limited(env, req, "cod", 5, 3600)) return bad("Too many Cash on Delivery orders from this connection. Please try again later or pay online.", 429);
       const codDayKey = `codcount:${phoneDigits}:${todayIST()}`;
       const codToday = parseInt((await env.DATA.get(codDayKey)) || "0", 10);
@@ -1791,7 +2195,7 @@ async function api(req, env, url, ctx, internal = false) {
         const ex = await findOrder(env, prior);
         if (ex && String(ex.order.email || "").toLowerCase() === orderEmail0) {
           const o2 = ex.order;
-          return json({ ok: true, id: o2.id, total: o2.total, subtotal: o2.subtotal, discount: o2.discount, delivery: o2.delivery, coupon: o2.coupon, ownerMailed: false, customerMailed: false, duplicate: true });
+          return json({ ok: true, id: o2.id, total: o2.total, subtotal: o2.subtotal, discount: o2.discount, delivery: o2.delivery, coupon: o2.coupon, items: publicOrderItems(o2.items), ownerMailed: false, customerMailed: false, duplicate: true });
         }
         return bad("This payment has already been used for another order.");
       }
@@ -1799,7 +2203,7 @@ async function api(req, env, url, ctx, internal = false) {
     // If money was taken but the order can't be created (stock/coupon/price changed), never lose track of it.
     const failOrder = async (msg) => {
       if (!paymentInfo) return bad(msg);
-      await env.DATA.put("payfail:" + Date.now() + ":" + paymentInfo.ref, JSON.stringify({ ...paymentInfo, email: orderEmail0, phone: String(d.phone), name: String(d.name), reason: msg, at: new Date().toISOString() }));
+      await env.DATA.put("payfail:" + Date.now() + ":" + paymentInfo.ref, JSON.stringify({ ...paymentInfo, email: orderEmail0, phone: normalizePhone(d.phone), name: String(d.name), reason: msg, at: new Date().toISOString() }));
       ctx.waitUntil(mailOwner(env, { subject: `⚠️ Payment received but order NOT created — ${paymentInfo.ref}`,
         text: `${paymentInfo.gateway} payment ${paymentInfo.ref} of ${inr(paymentInfo.amountPaid)} from ${d.name} (${orderEmail0}, ${d.phone}) could not become an order: ${msg}`,
         html: shell("Payment received, order not created", `<table style="width:100%;font-size:14px">${row("Gateway", paymentInfo.gateway)}${row("Payment ref", paymentInfo.ref)}${row("Amount", inr(paymentInfo.amountPaid))}${row("Customer", String(d.name))}${row("Email", orderEmail0)}${row("Mobile", String(d.phone))}${row("Why", msg)}</table><p style="font-size:14px;line-height:1.6">Please refund this payment from your ${esc(paymentInfo.gateway)} dashboard or contact the customer.</p>`, env) }).catch(() => {}));
@@ -1812,14 +2216,14 @@ async function api(req, env, url, ctx, internal = false) {
     if (paymentInfo && !paymentEnabled(store, d.pay)) return await failOrder("This payment method was switched off by the store.");
     const prods = new Map((store.products || []).map((x) => [x.id, x]));
     const items = [];
-    for (const it of d.items) {
-      const qty = Math.max(1, Math.min(99, parseInt(it.qty, 10) || 1));
+    for (const it of mergeItemLines(d.items)) {
+      const qty = validQty(it && it.qty);
+      if (qty === null) return await failOrder(QTY_ERROR);
       const pr = prods.get(it.id);
       // price always comes from the published store, never from the browser
-      const price = pr ? Number(pr.price) : Number(it.price);
-      if (!pr && !store.products) { /* store not published yet — accept browser price */ }
-      else if (!pr) return await failOrder(`“${String(it.name || it.id).slice(0, 40)}” is no longer available.`);
-      if (pr && pr.active === false) return await failOrder(`“${String(pr.name || it.id).slice(0, 40)}” is currently unavailable.`);
+      if (!pr) return await failOrder(`“${String(it.name || it.id).slice(0, 40)}” is no longer available.`);
+      const price = Number(pr.price);
+      if (pr && pr.active === false) return await failOrder("Basket ka ek plant ab uplabdh nahi hai — use hata kar dobara try karo.");
       if (!(price > 0)) return await failOrder("A product in your basket has no price.");
       if (pr && Number(pr.stock || 0) < qty) return await failOrder(`Only ${Math.max(0, Number(pr.stock || 0))} of “${String(pr.name || it.id).slice(0, 40)}” is left in stock.`);
       items.push({ id: String(it.id), name: pr ? pr.name : String(it.name || "").slice(0, 80), price, qty, art: pr ? pr.art : it.art || "", img: pr && pr.img && pr.img.startsWith("img:") ? pr.img : "" });
@@ -1848,29 +2252,55 @@ async function api(req, env, url, ctx, internal = false) {
     if (d.coupon) {
       const code = String(d.coupon).trim().toUpperCase();
       const c = (store.coupons || []).find((k) => k && String(k.code || "").toUpperCase() === code);
-      if (!c) return await failOrder(`“${code}” is not a valid coupon code.`);
-      if (!c.active) return await failOrder(`“${code}” is not active right now.`);
-      if (sub < Number(c.min || 0)) return await failOrder(`“${code}” works on orders of ${inr(c.min || 0)} or more.`);
-      if (firstOrderOnly(c) && await hasPriorOrder(env, String(d.email).trim().toLowerCase())) return await failOrder(`“${code}” is a one-time first-order offer and cannot be used again.`);
+      if (!c || !c.active) return await failOrder(`“${code.slice(0, 14)}” is order par nahi lag sakta. Code check karke dobara try karo.`);
+      if (sub < Number(c.min || 0)) return await failOrder(couponMinError(code, c.min, sub));
+      if (firstOrderOnly(c) && await hasPriorOrder(env, String(d.email).trim().toLowerCase())) return await failOrder(`“${code}” nahi lagega — is email se pehla order ho chuka hai, aur “${code}” sirf pehle order par hai.`);
       coupon = String(c.code || code).toUpperCase();
-      if (c.type === "percent") off = Math.round((sub * Number(c.value || 0)) / 100);
+      if (c.type === "percent") off = Math.min(Math.round((sub * Math.min(90, Math.max(0, Number(c.value || 0)))) / 100), sub);
       if (c.type === "ship") ship = 0;
     }
     const computedTotal = sub - off + ship;
     // Underpaid (cart changed after the payment was sized, or a tampered cart) => no order, owner alerted.
-    if (paymentInfo && paymentInfo.amountPaid < computedTotal - 1) return await failOrder(`The order total is ${inr(computedTotal)} but ${inr(paymentInfo.amountPaid)} was paid.`);
+    if (paymentInfo && paymentInfo.amountPaid < computedTotal - 0.02) return await failOrder(`The order total is ${inr(computedTotal)} but ${inr(paymentInfo.amountPaid)} was paid.`);
     const total = computedTotal;
-    const overpaid = !!paymentInfo && paymentInfo.amountPaid > computedTotal + 1;
+    const overpaid = !!paymentInfo && paymentInfo.amountPaid > computedTotal + 0.02;
+    /* Idempotency claim: saari jaanch pass hone ke baad, order banne se
+       theek pehle. Dusri koshish yahan done/pending record dekh kar wahi
+       order wapas degi (paid par failOrder malik ko alert karega taaki
+       dusri payment refund ho sake). Claim 2 minute me khud khatm ho
+       jata hai agar beech me kuch gir jaye — retry hamesha mumkin hai. */
+    if (idem) {
+      const fresh = await orderIdemRecord(env, d);
+      if (fresh.conflict) {
+        /* Paisa kat chuka ho to naya order nahi, malik ko alert +
+           refund raasta (failOrder); bina payment ke saaf confirm-jawab. */
+        if (paymentInfo) return await failOrder(fresh.conflict.orderId
+          ? `Pehla order ban chuka hai (order ${fresh.conflict.orderId}), isliye is payment ka dusra order nahi banaya gaya.`
+          : "Tumhara pehla order abhi ban raha hai, isliye is payment ka dusra order nahi banaya gaya.");
+        return orderKeyConflictResponse(fresh.conflict);
+      }
+      if (fresh.rec && fresh.rec.state === "done" && fresh.rec.orderId) {
+        const ex = await findOrder(env, fresh.rec.orderId);
+        if (ex && String(ex.order.email || "").toLowerCase() === orderEmail0) {
+          if (paymentInfo && !(ex.order.payment && ex.order.payment.ref === paymentInfo.ref))
+            return await failOrder("Ye order pehle hi ban chuka hai, isliye dusri payment ka order nahi banaya gaya.");
+          return duplicateOrderResponse(ex.order);
+        }
+      }
+      if (fresh.rec && fresh.rec.state === "pending")
+        return await failOrder("Tumhara order abhi ban raha hai — thoda ruko, dobara dabane ki zaroorat nahi.");
+      await env.DATA.put(idem.key, JSON.stringify({ state: "pending", fp: idem.fp, email: orderEmail0, at: new Date().toISOString() }), { expirationTtl: 120 });
+    }
     const id = await uniqueOrderId(env); // GO + FY year + 6 random digits, uniqueness-checked
     const createdAt = new Date().toISOString();
     const orderEmail = String(d.email).trim().toLowerCase();
     const accountRegistered = !!(verifiedUser && verifiedUser.email === orderEmail);
     if (accountRegistered) await rememberRegisteredAccount(env, verifiedUser);
-    const order = { id, name: String(d.name).trim(), phone: String(d.phone).replace(/[^0-9]/g, ""), email: orderEmail,
-      address: `${String(d.address).trim()}, ${String(d.city).trim()}${cleanState(d.state) ? ", " + cleanState(d.state) : ""} ${String(d.pin).trim()}`,
-      state: cleanState(d.state), items, subtotal: sub, discount: off, delivery: ship,
+    const order = { id, name: String(d.name).trim(), phone: normalizePhone(d.phone), email: orderEmail,
+      address: composeAddress(d.address, d.city, cleanState(d.state), d.pin),
+      city: String(d.city).trim(), state: cleanState(d.state), items, subtotal: sub, discount: off, delivery: ship,
       total, coupon, pay: d.pay, codConfirmation, note: String(d.note || "").slice(0, 200),
-      via: d.via === "WhatsApp" ? "WhatsApp" : "Website", status: "Processing", fulfillmentStatus: "Unfulfilled", courier: "", awb: "", trackingUrl: "", adminNote: overpaid ? `Customer paid ${inr(paymentInfo.amountPaid)} but the order total is ${inr(computedTotal)} — refund the difference.` : (codConfirmation === "pending" ? "COD — confirm with customer before dispatch." : ""),
+      via: d.via === "WhatsApp" && d.pay === "COD" ? "WhatsApp" : "Website", status: "Processing", fulfillmentStatus: "Unfulfilled", courier: "", awb: "", trackingUrl: "", adminNote: overpaid ? `Customer paid ${inr(paymentInfo.amountPaid)} but the order total is ${inr(computedTotal)} — refund the difference.` : (codConfirmation === "pending" ? "COD — confirm with customer before dispatch." : ""),
       payment: paymentInfo || undefined,
       accountRegistered, accountId: accountRegistered ? verifiedUser.id : "",
       loyaltyRewardId: loyaltyGift ? loyaltyGift.reward.id : "",
@@ -1886,6 +2316,9 @@ async function api(req, env, url, ctx, internal = false) {
     await env.DATA.put(orderKey, JSON.stringify(order));
     await env.DATA.put("orderid:" + id, orderKey);
     await env.DATA.put("ordered:" + order.email, "1");
+    if (idem) await env.DATA.put(idem.key,
+      JSON.stringify({ state: "done", fp: idem.fp, email: order.email, orderId: id, at: new Date().toISOString() }),
+      { expirationTtl: idem.clientKey ? 7 * 24 * 3600 : 600 });
     if (d.pay === "COD") {
       const codDayKey = `codcount:${order.phone.slice(-10)}:${todayIST()}`;
       const codToday = parseInt((await env.DATA.get(codDayKey)) || "0", 10);
@@ -1954,17 +2387,19 @@ async function api(req, env, url, ctx, internal = false) {
       <tr><td style="padding:6px 0;color:#6B7A72">Delivery</td><td style="text-align:right">${ship ? inr(ship) : "Free"}</td></tr>
       ${off ? `<tr><td style="padding:6px 0;color:#6B7A72">Discount (${esc(coupon)})</td><td style="text-align:right">− ${inr(off)}</td></tr>` : ""}
       <tr><td style="padding:10px 0;font-weight:bold;border-top:1px solid #E2E7E3">Total</td><td style="text-align:right;font-weight:bold;border-top:1px solid #E2E7E3">${inr(order.total)}</td></tr></table>`;
+    const invTok = await invoiceToken(env, order);
+    const invoiceLinkQ = invTok ? "&t=" + invTok : "&phone=" + encodeURIComponent(order.phone);
     const [ownerMail, custMail] = await Promise.all([
       mailOwner(env, {
         subject: `🛒 New order ${id} — ${order.name} — ${inr(order.total)}`, replyTo: order.email,
-        text: `New order ${id}\n${order.name}, ${order.phone}, ${order.email}\n${order.address}\n\n${items.map((i) => `${i.loyaltyReward && i.giftName ? i.giftName + " (FREE loyalty surprise gift — pack this; customer sees only 'Surprise gift')" : i.name} x ${i.qty} = ${inr(i.price * i.qty)}`).join("\n")}\nTotal ${inr(order.total)} (${order.pay})`,
-        html: shell(`New order ${id}`, `<table style="width:100%;font-size:14px">${row("Customer", order.name)}${row("Mobile", order.phone)}${row("Email", order.email)}${row("Address", order.address)}${row("Payment", order.pay)}${row("Came via", order.via)}${order.note ? row("Gift note", order.note) : ""}</table><hr style="border:0;border-top:1px solid #E2E7E3;margin:14px 0">${ownerTable}`, env),
+        text: `New order ${id}\n${order.name}, ${order.phone}, ${order.email}\n${dedupeAddressDisplay(order.address, order.city, order.state)}\n\n${items.map((i) => `${i.loyaltyReward && i.giftName ? i.giftName + " (FREE loyalty surprise gift — pack this; customer sees only 'Surprise gift')" : i.name} x ${i.qty} = ${inr(i.price * i.qty)}`).join("\n")}\nTotal ${inr(order.total)} (${order.pay})`,
+        html: shell(`New order ${id}`, `<table style="width:100%;font-size:14px">${row("Customer", order.name)}${row("Mobile", order.phone)}${row("Email", order.email)}${row("Address", dedupeAddressDisplay(order.address, order.city, order.state))}${row("Payment", order.pay)}${row("Came via", order.via)}${order.note ? row("Gift note", order.note) : ""}</table><hr style="border:0;border-top:1px solid #E2E7E3;margin:14px 0">${ownerTable}`, env),
       }),
       mailCustomer(env, { to: order.email, name: order.name, subject: `Thank you, ${order.name.split(" ")[0]}! Your Green Ocean order ${id} is received 🌿`,
-        html: shell(`Thank you, ${order.name.split(" ")[0]}! 🌿`, `<p style="font-size:15px;line-height:1.6">We have received your order and our nursery team is already picking the healthiest plants for you. Your payment method is <b>${esc(order.pay)}</b>. We will contact you on <b>${esc(order.phone)}</b> only if we need to confirm a delivery detail.</p>${loyaltyGift ? `<div style="background:#EFF6F1;border:1px solid #CFE3D6;border-radius:10px;padding:14px 16px;margin:14px 0"><p style="font-size:15px;line-height:1.65;margin:0"><b>🎁 ${esc(LOYALTY_SURPRISE_MSG)}</b> Your loyalty reward has been added to this order, completely free.</p></div>` : ""}${table}<p style="margin:14px 0"><a href="${url.origin}/invoice/${encodeURIComponent(id)}?email=${encodeURIComponent(order.email)}&phone=${encodeURIComponent(order.phone.slice(-4))}" style="color:#14532d;font-weight:700;text-decoration:none">📄 Download your invoice</a></p><p style="font-size:14px;color:#6B7A72;margin-top:14px">Delivering to: ${esc(order.address)}</p>${accountSection}<p style="font-size:14px;line-height:1.6">Questions? Just reply to this email.<br>— Team Green Ocean</p>`, env) }),
+        html: shell(`Thank you, ${order.name.split(" ")[0]}! 🌿`, `<p style="font-size:15px;line-height:1.6">We have received your order and our nursery team is already picking the healthiest plants for you. Your payment method is <b>${esc(order.pay)}</b>. We will contact you on <b>${esc(order.phone)}</b> only if we need to confirm a delivery detail.</p>${loyaltyGift ? `<div style="background:#EFF6F1;border:1px solid #CFE3D6;border-radius:10px;padding:14px 16px;margin:14px 0"><p style="font-size:15px;line-height:1.65;margin:0"><b>🎁 ${esc(LOYALTY_SURPRISE_MSG)}</b> Your loyalty reward has been added to this order, completely free.</p></div>` : ""}${table}<p style="margin:14px 0"><a href="${url.origin}/invoice/${encodeURIComponent(id)}?email=${encodeURIComponent(order.email)}${invoiceLinkQ}" style="color:#14532d;font-weight:700;text-decoration:none">📄 Download your invoice</a></p><p style="font-size:14px;color:#6B7A72;margin-top:14px">Delivering to: ${esc(dedupeAddressDisplay(order.address, order.city, order.state))}</p>${accountSection}<p style="font-size:14px;line-height:1.6">Questions? Just reply to this email.<br>— Team Green Ocean</p>`, env) }),
     ]);
     // Only flags go back to the browser — never the password.
-    return json({ ok: true, id, total: order.total, subtotal: sub, discount: off, delivery: ship, coupon, ownerMailed: ownerMail.sent, customerMailed: custMail.sent,
+    return json({ ok: true, id, total: order.total, subtotal: sub, discount: off, delivery: ship, coupon, items: publicOrderItems(items), ownerMailed: ownerMail.sent, customerMailed: custMail.sent,
       accountCreated: autoAccount.state === "created", accountLinked: autoAccount.state === "existing",
       loyaltyRewardApplied: !!loyaltyGift });
   }
@@ -1976,7 +2411,7 @@ async function api(req, env, url, ctx, internal = false) {
      the checkout draft saved when the gateway order was made. Idempotent: the
      pay:<gateway>:<ref> record in /api/orders makes replays return the same order. */
   if (p === "/api/webhooks/razorpay" && m === "POST") {
-    if (!env.RAZORPAY_WEBHOOK_SECRET) return bad("Webhook not configured.", 503);
+    if (!env.RAZORPAY_WEBHOOK_SECRET) return bad("Payment ki pushti wala hissa abhi on nahi hai.", 503);
     const raw = await req.text();
     const expected = await hmacHex(env.RAZORPAY_WEBHOOK_SECRET, raw);
     if (!safeEqual(String(req.headers.get("x-razorpay-signature") || ""), expected)) return bad("Invalid signature.", 401);
@@ -2014,7 +2449,7 @@ async function api(req, env, url, ctx, internal = false) {
   }
   if (p === "/api/webhooks/cashfree" && m === "POST") {
     const secret = env.CASHFREE_WEBHOOK_SECRET || env.CASHFREE_SECRET_KEY;
-    if (!secret) return bad("Webhook not configured.", 503);
+    if (!secret) return bad("Payment ki pushti wala hissa abhi on nahi hai.", 503);
     const raw = await req.text();
     const ts = String(req.headers.get("x-webhook-timestamp") || "");
     const expected = await hmacB64(secret, ts + raw);
@@ -2064,7 +2499,7 @@ async function api(req, env, url, ctx, internal = false) {
     const out = [];
     for (const id of ids) {
       const found = await findOrder(env, id); if (!found) continue;
-      if (!await orderOwnership(req, env, found.order, email, phones[id] || d.phoneLast4)) continue;
+      if (!await orderOwnership(req, env, found.order, email, phones[id] || d.phone)) continue;
       out.push(stripCustomerOrder(found.order));
     }
     return json({ ok: true, orders: out });
@@ -2102,18 +2537,16 @@ async function api(req, env, url, ctx, internal = false) {
     if (await limited(env, req, "ordertrack", 10, 600)) return bad("Too many tracking tries. Please wait a few minutes.", 429);
     let d; try { d = await readJSON(req); } catch { return bad("Could not read that request."); }
     const id = String(d.id || "").trim().toUpperCase();
-    const phone = String(d.phone || "").replace(/[^0-9]/g, "");
-    const generic = "We could not find an order with that order ID and mobile number. Please check both and try again.";
-    if (!/^[A-Z0-9-]{4,40}$/.test(id) || !(phone.length === 4 || phone.length >= 10)) return bad(generic, 404);
+    /* Poora 10-digit mobile hi chalega (+91/0 aage ho to theek) — sirf
+       aakhri 4 digit se order khulna suraksha ke liye theek nahi tha. */
+    const phone = normalizePhone(d.phone);
+    const generic = "Is order ID aur mobile number se koi order nahi mila. Dono check karke dobara try karo — poora 10-digit mobile number chahiye.";
+    if (!/^[A-Z0-9-]{4,40}$/.test(id) || !phone) return bad(generic, 404);
     if (await limitedKey(env, "rl:ordertrack:" + id, 10, 600)) return bad("Too many tracking tries for this order. Please wait a few minutes.", 429);
     const found = await findOrder(env, id);
     if (!found) return bad(generic, 404);
     const o = found.order;
-    const orderPhone = String(o.phone || "").replace(/[^0-9]/g, "");
-    const phoneOk = phone.length === 4
-      ? orderPhone.slice(-4) === phone
-      : orderPhone.slice(-10) === phone.slice(-10);
-    if (!phoneOk) return bad(generic, 404);
+    if (normalizePhone(o.phone) !== phone) return bad(generic, 404);
     const refund = customerRefundView(o);
     return json({ ok: true, order: {
       id: o.id, status: o.status, date: o.date, createdAt: o.createdAt || "",
@@ -2133,7 +2566,7 @@ async function api(req, env, url, ctx, internal = false) {
     if (!id || !RULES.email(email)) return bad("Order number and account email are required.");
     const found = await findOrder(env, id); if (!found) return bad("Order not found.", 404);
     const order = found.order;
-    if (!await orderOwnership(req, env, order, email, d.phoneLast4)) return bad("This order does not match that account.", 403);
+    if (!await orderOwnership(req, env, order, email, d.phone)) return bad("This order does not match that account.", 403);
     if (!["Processing", "Packed"].includes(order.status)) return bad("This order can no longer be cancelled online. Please contact support.");
     const store = await getStore(env);
     if (store && Array.isArray(store.products) && !order.stockRestored) {
@@ -2173,7 +2606,7 @@ async function api(req, env, url, ctx, internal = false) {
     if (!orderId || !RULES.email(email) || !RULES.text(d.reason, 2, 100) || !RULES.text(d.details, 8, 1600)) return bad("Please complete the return request.");
     const found = await findOrder(env, orderId); if (!found) return bad("Order not found.", 404);
     const order = found.order;
-    if (!await orderOwnership(req, env, order, email, d.phoneLast4)) return bad("This order does not match that account.", 403);
+    if (!await orderOwnership(req, env, order, email, d.phone)) return bad("This order does not match that account.", 403);
     if (order.status !== "Delivered") return bad("A return can be requested after the order is delivered.");
     const delivered = new Date(order.deliveredAt || order.createdAt || order.date); const age = (Date.now() - delivered.getTime()) / 86400000;
     if (Number.isFinite(age) && age > 7.99) return bad("The 7-day return request window for this order has ended.");
@@ -2182,7 +2615,7 @@ async function api(req, env, url, ctx, internal = false) {
     const existingList = await env.DATA.list({ prefix: "return:", limit: 1000 });
     for (const k of existingList.keys) { const r = await env.DATA.get(k.name, "json"); if (r && r.orderId === orderId && !["Rejected", "Closed"].includes(r.status)) return bad("A return request for this order is already open."); }
     const at = new Date().toISOString(), id = "RET" + todayIST().replace(/-/g, "").slice(2) + "-" + randomCode(8);
-    const rr = { id, orderId, orderKey: found.key, name: order.name, email: order.email, phone: order.phone, items: selected.items,
+    const rr = { id, orderId, orderKey: found.key, name: order.name, email: order.email, phone: normalizePhone(order.phone) || order.phone, items: selected.items,
       amount: selected.total, reason: String(d.reason).trim().slice(0, 100), details: String(d.details).trim().slice(0, 1600),
       preferred: ["Refund", "Replacement"].includes(d.preferred) ? d.preferred : "Refund", status: "Requested", resolution: "", adminNote: "",
       replacementStockCommitted: false, createdAt: at, updatedAt: at, date: todayIST(), events: [{ status: "Requested", at, note: "Customer submitted request" }] };
@@ -2193,7 +2626,7 @@ async function api(req, env, url, ctx, internal = false) {
       html: shell(`Return request ${id}`, `<table style="width:100%;font-size:14px">${row("Order", orderId)}${row("Customer", rr.name)}${row("Preferred", rr.preferred)}${row("Reason", rr.reason)}${row("Requested value", inr(rr.amount))}</table><p style="white-space:pre-wrap;line-height:1.6">${esc(rr.details)}</p>`, env) });
     await mailCustomer(env, { to: rr.email, name: rr.name, subject: `We received your return request ${id}`,
       html: shell(`Return request received`, `<p style="font-size:15px;line-height:1.65">We received your request for order <b>${esc(orderId)}</b>. Our team will review it and update you by email.</p><p style="font-size:13px;color:#6B7A72">Request ${esc(id)} · ${esc(rr.preferred)} · ${inr(rr.amount)}</p>`, env) });
-    return json({ ok: true, id, status: rr.status, amount: rr.amount });
+    return json({ ok: true, id, status: rr.status, returnStatus: rr.status, amount: rr.amount });
   }
 
   /* contact */
@@ -2202,7 +2635,8 @@ async function api(req, env, url, ctx, internal = false) {
     let d; try { d = await readJSON(req); } catch { return bad("Could not read the message."); }
     if (d.website) return json({ ok: true }); // honeypot
     if (!RULES.name(d.name) || !RULES.email(d.email) || !RULES.phone(d.phone) || !RULES.text(d.msg, 10, 3000)) return bad("Please fill every field correctly.");
-    const msg = { id: crypto.randomUUID(), name: String(d.name).trim(), email: String(d.email).trim().toLowerCase(), phone: String(d.phone).replace(/[^0-9]/g, ""),
+    if (await limitedKey(env, "rl:contact-email:" + String(d.email).trim().toLowerCase(), 3, 3600)) return bad("You have sent several messages already. Please wait a few minutes.", 429);
+    const msg = { id: crypto.randomUUID(), name: String(d.name).trim(), email: String(d.email).trim().toLowerCase(), phone: normalizePhone(d.phone),
       msg: String(d.msg).trim(), date: todayIST(), createdAt: new Date().toISOString(), read: false };
     await env.DATA.put("msg:" + msg.createdAt + ":" + msg.id, JSON.stringify(msg));
     const first = msg.name.split(" ")[0];
@@ -2261,12 +2695,12 @@ async function api(req, env, url, ctx, internal = false) {
       return json({ ok: true, store, v: s ? s.updatedAt : null });
     }
     /* Plant identification from a photo (Pl@ntNet, free tier). The API key
-       lives only in the PLANTNET_API_KEY secret; without it this stays off
+       lives only in a server secret; without it this stays off
        and the admin form falls back to OCR/manual naming. Only the admin's
        own product photo is sent, never a customer photo. */
     if (p === "/api/admin/identify-plant" && m === "POST") {
       if (!env.PLANTNET_API_KEY) return json({ ok: false, disabled: true,
-        error: "Plant identification is not set up yet (PLANTNET_API_KEY secret missing)." });
+        error: "Photo se plant pehchanne wala hissa abhi on nahi hai — plant ka naam haath se likh do. Ye hissa website banane wale ke haath me hai, use bata do, wo on kar dega." });
       if (await limited(env, req, "identify", 30, 3600)) return bad("Too many identification requests. Please wait a while.", 429);
       const d = await req.json().catch(() => ({}));
       const img = String(d.image || "");
@@ -2322,9 +2756,9 @@ async function api(req, env, url, ctx, internal = false) {
       if (await limited(env, req, "adminreset", 10, 3600)) return bad("Too many password resets. Please wait a while and try again.", 429);
       const body = await readJSON(req).catch(() => ({}));
       const uid = String(body.id || "").trim();
-      if (!/^[A-Za-z0-9-]{20,80}$/.test(uid)) return bad("A valid Supabase user id is required.");
-      if (!env.SUPABASE_SERVICE_ROLE_KEY) return bad("Add SUPABASE_SERVICE_ROLE_KEY as a Worker secret to reset customer passwords.", 503);
-      if (!env.BREVO_API_KEY) return bad("Add BREVO_API_KEY as a Worker secret first — the new password is emailed to the customer, so it cannot be reset without email.", 503);
+      if (!/^[A-Za-z0-9-]{20,80}$/.test(uid)) return bad("Customer account ki sahi pehchan nahi mili — page refresh karke dobara try karo.");
+      if (!env.SUPABASE_SERVICE_ROLE_KEY) return bad("Customer login wala hissa abhi on nahi hai — password reset abhi nahi ho sakta.", 503);
+      if (!env.BREVO_API_KEY) return bad("Email bhejne wala hissa abhi on nahi hai — naya password email se jata hai, isliye reset abhi nahi ho sakta.", 503);
       if (await limitedKey(env, "rl:adminreset:" + uid, 3, 3600)) return bad("This customer's password was already reset recently. Please wait before resetting again.", 429);
       const key = env.SUPABASE_SERVICE_ROLE_KEY;
       const headers = { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json" };
@@ -2335,14 +2769,14 @@ async function api(req, env, url, ctx, internal = false) {
         const gu = await gr.json();
         custEmail = String(gu.email || "").trim().toLowerCase();
         custName = String((gu.user_metadata && (gu.user_metadata.name || gu.user_metadata.full_name)) || custEmail.split("@")[0] || "Customer").slice(0, 80);
-      } catch (e) { return bad("Could not reach Supabase Auth.", 502); }
+      } catch (e) { return bad("Customer login wala hissa abhi jawab nahi de raha — thodi der me dobara try karo.", 502); }
       if (!RULES.email(custEmail)) return bad("That account has no valid email address.", 400);
       const password = strongPassword();
       try {
         const ur = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(uid)}`,
           { method: "PUT", headers, body: JSON.stringify({ password }) });
         if (!ur.ok) return bad("Could not reset that customer's password.", 502);
-      } catch (e) { return bad("Could not reach Supabase Auth.", 502); }
+      } catch (e) { return bad("Customer login wala hissa abhi jawab nahi de raha — thodi der me dobara try karo.", 502); }
       const mail = {
         to: custEmail, name: custName,
         subject: "Your Green Ocean password has been reset 🌿",
@@ -2380,7 +2814,7 @@ async function api(req, env, url, ctx, internal = false) {
       return json({ ok: true, draft });
     }
     if (p === "/api/admin/newsletter/send" && m === "POST") {
-      if (!env.BREVO_API_KEY) return bad("BREVO_API_KEY is not configured on the Worker yet.", 503);
+      if (!env.BREVO_API_KEY) return bad("Email bhejne wala hissa abhi on nahi hai, isliye newsletter abhi nahi ja sakta. Draft save kar lo — ye hissa website banane wale ke haath me hai, use bata do, wo on kar dega.", 503);
       const body = await readJSON(req).catch(() => ({})); const subject = String(body.subject || "").trim(), message = String(body.body || "").trim();
       if (!subject || subject.length > 160 || !message || message.length > 8000) return bad("Enter a subject and message within the allowed length.");
       const subscribers = (await grab("sub:", 1000)).filter(x => RULES.email(x.email)); if (!subscribers.length) return bad("There are no newsletter subscribers yet.", 409);
@@ -2711,9 +3145,9 @@ function pageParts(store, url) {
     title = "Green Ocean — Buy Indoor Plants, Planters & Plant Gifts Online";
     schemas.push(crumbs([["Home","/"]]));
   } else if (seg[0] === "product" && seg[1]) {
-    const product = (store?.products||[]).find(x=>String(x.id)===seg[1]);
+    const product = (store?.products||[]).find(x=>String(x.id)===seg[1]&&x.active!==false);
     if (product) {
-      const category=(store?.categories||[]).find(c=>c.id===product.cat);
+      const category=(store?.categories||[]).find(c=>c.id===product.cat&&c.active!==false);
       title = scrubStoreText(product.seoTitle || `${product.name} | Buy Online at Green Ocean`); desc = product.seoDesc || product.desc || product.sub || desc;
       const revs=(store?.reviews||[]).filter(r=>r.status==="Published"&&r.product===product.name&&!DEMO_REVIEW_IDS.has(String(r.id)));
       const ps={"@context":"https://schema.org","@type":"Product","@id":base+path+"#product",name:product.name,description:product.desc||product.sub||"",image:[abs(product.img)||base+"/assets/img/hero.jpg"],sku:String(product.sku||product.id),brand:{"@type":"Brand",name:"Green Ocean"},offers:{"@type":"Offer",url:base+path,priceCurrency:"INR",price:Number(product.price||0).toFixed(2),availability:Number(product.stock||0)>0?"https://schema.org/InStock":"https://schema.org/OutOfStock",itemCondition:"https://schema.org/NewCondition",seller:{"@id":base+"/#business"}}};
@@ -2721,15 +3155,15 @@ function pageParts(store, url) {
       schemas.push(ps,crumbs([["Home","/"],["Shop","/shop"],[category?.name||"Category","/shop?cat="+encodeURIComponent(product.cat)],[product.name,path]]));
     }
   } else if (seg[0] === "shop") {
-    const catId=url.searchParams.get("cat"),category=(store?.categories||[]).find(c=>c.id===catId),items=(store?.products||[]).filter(p=>p.active!==false&&(!category||p.cat===category.id));
+    const catId=url.searchParams.get("cat"),category=(store?.categories||[]).find(c=>c.id===catId&&c.active!==false),items=(store?.products||[]).filter(p=>p.active!==false&&(!catId||(category&&p.cat===category.id)));
     title=category?(category.seoTitle||`${category.name} | Green Ocean Online Nursery`):"Shop Plants, Planters & Gardening | Green Ocean";desc=category?(category.seoDesc||category.desc||`Shop ${category.name} from Green Ocean.`):"Shop nursery-fresh plants, planters, gardening essentials and plant gifts from Green Ocean.";
     schemas.push({"@context":"https://schema.org","@type":"CollectionPage",name:category?.name||"Plants, Planters & Gardening",url:base+path+(url.search||""),mainEntity:{"@type":"ItemList",itemListElement:items.slice(0,24).map((p,i)=>({"@type":"ListItem",position:i+1,url:base+"/product/"+encodeURIComponent(p.id),name:p.name}))}},crumbs(category?[["Home","/"],["Shop","/shop"],[category.name,"/shop?cat="+encodeURIComponent(category.id)]]:[["Home","/"],["Shop","/shop"]]));
   } else if (seg[0] === "page" && seg[1]) {
-    const pg=(store?.pages||[]).find(x=>x.slug===seg[1]); if(pg){title=pg.seoTitle||`${pg.title} | Green Ocean`;desc=pg.seoDesc||String(pg.body||"").replace(/\s+/g," ").slice(0,155)||desc;schemas.push(crumbs([["Home","/"],[pg.title,path]]));
+    const pg=(store?.pages||[]).find(x=>x.slug===seg[1]&&x.active!==false); if(pg){title=pg.seoTitle||`${pg.title} | Green Ocean`;desc=pg.seoDesc||String(pg.body||"").replace(/\s+/g," ").slice(0,155)||desc;schemas.push(crumbs([["Home","/"],[pg.title,path]]));
       if(pg.slug==="faq"){const blocks=String(pg.body||"").split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean),qa=blocks.map(block=>{const m=block.match(/^(.+?)\s+[—–-]\s+([\s\S]+)$/);return m?{q:m[1].trim(),a:m[2].trim()}:null;}).filter(Boolean);if(qa.length)schemas.push({"@context":"https://schema.org","@type":"FAQPage",mainEntity:qa.map(x=>({"@type":"Question",name:x.q,acceptedAnswer:{"@type":"Answer",text:x.a}}))});}
     }
   } else if (seg[0] === "blog") {
-    const post=seg[1]&&(store?.blogs||[]).find(x=>String(x.id)===seg[1]);title=post?(post.seoTitle||`${post.title} | Green Ocean Plant Care`):"Green Ocean Plant Care — Guides & Tips";desc=post?(post.seoDesc||String(post.excerpt||post.body||"").replace(/\s+/g," ").slice(0,155)):"Practical plant care guides for watering, light, repotting and healthier indoor plants.";schemas.push(crumbs(post?[["Home","/"],["Plant Care","/blog"],[post.title,path]]:[["Home","/"],["Plant Care","/blog"]]));
+    const post=seg[1]&&(store?.blogs||[]).find(x=>String(x.id)===seg[1]&&x.active!==false);title=post?(post.seoTitle||`${post.title} | Green Ocean Plant Care`):"Green Ocean Plant Care — Guides & Tips";desc=post?(post.seoDesc||String(post.excerpt||post.body||"").replace(/\s+/g," ").slice(0,155)):"Practical plant care guides for watering, light, repotting and healthier indoor plants.";schemas.push(crumbs(post?[["Home","/"],["Plant Care","/blog"],[post.title,path]]:[["Home","/"],["Plant Care","/blog"]]));
   }
   let canonical = base + path;
   if (seg[0] === "shop") { const c=url.searchParams.get("cat"); if(c) canonical += "?cat="+encodeURIComponent(c); }
@@ -2758,24 +3192,45 @@ async function serveApp(req, env, url) {
   return new Response(html,{status:200,headers:h});
 }
 async function serveSitemap(env,url){
-  const store=(await getStore(env))||{},base=siteBase(store,url),paths=["/","/shop","/blog","/page/story","/page/contact","/page/faq","/page/shipping","/page/returns","/page/privacy","/page/terms"];
+  const store=(await getStore(env))||{},base=siteBase(store,url),paths=["/","/shop","/blog"];
+  for(const slug of ["story","contact","faq","shipping","returns","privacy","terms"]){
+    const pg=(store.pages||[]).find(x=>x.slug===slug);
+    if(!pg||pg.active!==false)paths.push("/page/"+slug);
+  }
   for(const c of (store.categories||[]).filter(x=>x.active!==false))paths.push("/shop?cat="+encodeURIComponent(c.id));
   for(const p of (store.products||[]).filter(x=>x.active!==false))paths.push("/product/"+encodeURIComponent(p.id));
   for(const b of (store.blogs||[]).filter(x=>x.active!==false))paths.push("/blog/"+encodeURIComponent(b.id));
   const xml=`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...new Set(paths)].map(p=>`  <url><loc>${xmlEsc(base+p)}</loc></url>`).join("\n")}\n</urlset>`;
   return new Response(xml,{headers:{"content-type":"application/xml; charset=UTF-8","cache-control":"public, max-age=3600"}});
 }
+/* Invoice galat link par raw JSON nahi — saaf sandesh-page, wapas
+   jaane ka raasta. Suraksha waisi hi: status wahi, jaankari kuch nahi. */
+function invoiceBad(msg,status){
+  const html=`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Invoice — Green Ocean</title>
+<style>body{font-family:Arial,Helvetica,sans-serif;color:#1a2e22;margin:0;padding:28px 18px;background:#F4F8F5}.box{max-width:440px;margin:8vh auto;background:#fff;border:1px solid #DFE9E1;border-radius:16px;padding:26px 22px;text-align:center}h1{font-size:20px;margin:0 0 10px}p{font-size:14.5px;line-height:1.65;color:#41534A;margin:0 0 18px}a.btn{display:block;margin:9px 0;padding:13px 16px;border-radius:999px;background:#14532d;color:#fff;font-weight:700;text-decoration:none;font-size:14.5px}a.btn.line{background:#fff;color:#14532d;border:1.5px solid #14532d}</style></head>
+<body><div class="box"><h1>Invoice nahi khula</h1><p>${esc(msg)}</p>
+<a class="btn" href="/orders">Apne orders dekho</a>
+<a class="btn line" href="/track">Order track karo</a>
+<a class="btn line" href="/">Green Ocean home</a></div></body></html>`;
+  return new Response(html,{status:status||400,headers:{"content-type":"text/html; charset=UTF-8","cache-control":"no-cache"}});
+}
 async function serveInvoice(req,env,url,orderId){
-  if(await limited(env,req,"invoice",20,600))return bad("Too many invoice requests. Please try again in a few minutes.",429);
+  if(await limited(env,req,"invoice",20,600))return invoiceBad("Bahut zyada koshish ho gayi hai. Kuch minute ruk kar dobara try karo.",429);
+  if(await limitedKey(env,"rl:invoice:"+String(orderId||"").toUpperCase(),20,600))return invoiceBad("Bahut zyada koshish ho gayi hai. Kuch minute ruk kar dobara try karo.",429);
   const store=scrubStoreData((await getStore(env))||{}), s=store.settings||{};
   const email=String(url.searchParams.get("email")||"").trim().toLowerCase();
-  const phone=String(url.searchParams.get("phone")||"").replace(/[^0-9]/g,"").slice(-4);
-  if(!RULES.email(email)||phone.length!==4)return bad("Open the invoice link from your order email or your Orders page.",400);
-  const found=await findOrder(env,orderId); if(!found)return bad("Order not found.",404);
+  /* Round 9: sirf aakhri 4 digit se invoice (naam, poora mobile, poora
+     pata) nahi khulega — email ke saath poora 10-digit number, ya email
+     wale link ka signed token chahiye. */
+  const phone=normalizePhone(url.searchParams.get("phone")||"");
+  const tok=String(url.searchParams.get("t")||"");
+  if(!RULES.email(email)||(!phone&&!/^[a-f0-9]{40}$/.test(tok)))return invoiceBad("Invoice apne order wale email ke link se kholo, ya Orders page se. Poora 10-digit mobile number chahiye — sirf aakhri 4 digit se invoice nahi khulega.",400);
+  const found=await findOrder(env,orderId); if(!found)return invoiceBad("Is order ID se koi order nahi mila. Order ID check karke dobara try karo.",404);
   const o=found.order;
-  if(String(o.email||"").toLowerCase()!==email||String(o.phone||"").replace(/[^0-9]/g,"").slice(-4)!==phone)return bad("That email and mobile number do not match this order.",403);
+  const tokOk=tok&&safeEqual(tok,await invoiceToken(env,o));
+  if(String(o.email||"").toLowerCase()!==email||(!tokOk&&normalizePhone(o.phone)!==phone))return invoiceBad("Ye email aur mobile number is order se mel nahi khate. Wahi email aur poora mobile number use karo jo order karte samay diya tha.",403);
   const itemRows=(o.items||[]).map(i=>`<tr><td>${esc(i.name)}</td><td style="text-align:center">${i.qty}</td><td style="text-align:right">${inr(i.price)}</td><td style="text-align:right">${inr(i.price*i.qty)}</td></tr>`).join("");
-  const html=`<!doctype html><html><head><meta charset="utf-8"><title>Invoice ${esc(o.id)}</title>
+  const html=`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Invoice ${esc(o.id)}</title>
 <style>
 @page{size:A4;margin:0}
 body{font-family:Arial,Helvetica,sans-serif;color:#1a2e22;margin:0;padding:14px;font-size:12px}
@@ -2789,8 +3244,23 @@ th{color:#6B7A72;font-weight:600;font-size:9px;text-transform:uppercase}
 .totals{width:100%;margin-top:6px}
 .totals div{display:flex;justify-content:space-between;padding:2px 0;font-size:11px}
 .totals .grand{font-weight:700;font-size:13px;border-top:2px solid #1a2e22;margin-top:4px;padding-top:5px}
-.print-btn{margin:0 0 14px;padding:9px 18px;border-radius:999px;border:0;background:#14532d;color:#fff;font-size:13px;cursor:pointer}
+.print-btn{margin:0 0 14px;padding:9px 18px;border-radius:999px;border:0;background:#14532d;color:#fff;font-size:13px;cursor:pointer;min-height:44px}
 .foot{font-size:9px;margin-top:14px}
+/* Phone par invoice poori chaudi, bade akshar — sirf screen par,
+   Print/PDF ka A5 naap jaisa tha waisa (@media print neeche). */
+@media screen and (max-width:600px){
+body{padding:18px 16px 30px;font-size:14px}
+.sheet{width:100%}
+h1{font-size:21px}
+.muted{font-size:12.5px;line-height:1.55}
+.row{font-size:13.5px;line-height:1.6;gap:14px;margin:14px 0}
+th,td{padding:8px 4px;font-size:13.5px}
+th{font-size:11px}
+.totals div{font-size:13.5px;padding:4px 0}
+.totals .grand{font-size:16px}
+.print-btn{width:100%;font-size:15px;padding:13px 18px}
+.foot{font-size:11.5px;line-height:1.6}
+}
 @media print{.print-btn{display:none}body{padding:0}.sheet{width:105mm;height:148.5mm;padding:8mm;box-sizing:border-box;page-break-after:always}}
 </style></head><body><div class="sheet">
 <button class="print-btn" id="invoicePrint">Print / Save as PDF</button>
@@ -2800,7 +3270,7 @@ th{color:#6B7A72;font-weight:600;font-size:9px;text-transform:uppercase}
 <div class="muted">${esc(s.email||"")} · ${esc(s.phone||"")}</div>
 <div class="row">
   <div><b>Tax Invoice</b><br><span class="muted">Order: ${esc(o.id)}</span><br><span class="muted">Date: ${esc(o.date||"")}</span></div>
-  <div><b>Billed to</b><br>${esc(o.name)}<br>${esc(o.address)}${o.state ? `<br>State: ${esc(o.state)}` : ""}<br>${esc(o.phone)} · ${esc(o.email)}</div>
+  <div><b>Billed to</b><br>${esc(o.name)}<br>${esc(dedupeAddressDisplay(o.address, o.city, o.state))}${o.state ? `<br>State: ${esc(o.state)}` : ""}<br>${esc(o.phone)} · ${esc(o.email)}</div>
 </div>
 <table><thead><tr><th>Item</th><th style="text-align:center">Qty</th><th style="text-align:right">Price</th><th style="text-align:right">Amount</th></tr></thead>
 <tbody>${itemRows}</tbody></table>

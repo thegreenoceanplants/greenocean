@@ -42,7 +42,7 @@ The website uses an encrypted (https) connection, and only authorised people at 
 Our website is meant for people aged 18 and above. Anyone younger should use it only with a parent or guardian. We do not knowingly collect data from children.
 
 ## Cookies and browser storage
-We use your browser's storage only to keep you signed in and to remember your basket and wishlist. When you are signed in, your wishlist is also kept with your account on our server; signing out clears it from the device you were using. We do not use advertising trackers.
+We use your browser's storage only to keep you signed in and to remember your basket and wishlist. When you are signed in, your wishlist is also kept safely with your account; signing out clears it from the device you were using. We do not use advertising trackers.
 
 ## Changes to this policy
 If we change this policy, we will update the date at the top of this page. Big changes will also be shown on the website.
