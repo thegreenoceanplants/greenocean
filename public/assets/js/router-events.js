@@ -221,6 +221,17 @@ function loadCheckoutDraft(){
   return x?x.d:null;
 }
 function clearCheckoutDraft(){ try{localStorage.removeItem(CO_DRAFT_KEY);}catch(e){} }
+/* 16 Dec — delivery pincode ek jagah save ho: guest + session (local)
+   + checkout draft, taaki product/cart/checkout teeno jagah wahi
+   pincode dikhe. Profile server par nahi badalta — ye sirf is
+   browser ka delivery chunaav hai, pata badalna account se hoga. */
+function saveDeliveryPin(pin){
+  DB.guest=Object.assign({},DB.guest||{},{pin});
+  if(DB.session)DB.session.pin=pin;
+  save();
+  const x=readCheckoutDraftRaw();
+  if(x&&x.d){x.d.pin=pin;writeCheckoutDraft(x.d);}
+}
 /* Round 12 — har checkout koshish ki ek orderKey (idempotency):
    draft me bachi rehti hai taaki double-tap/retry/refresh ke baad
    dobara bhejna wahi order de, duplicate nahi. Safal order par
@@ -691,7 +702,15 @@ document.addEventListener('click',e=>{
     case 'loyaltyRetry': if(typeof LOYALTY!=='undefined')LOYALTY.clear(); fillLoyaltyUI(); break;
     case 'pdpQty': { const q=document.getElementById('pdpQty'); if(q){const max=+q.dataset.max||1;q.textContent=Math.min(max,Math.max(1,(+q.textContent||1)+(+d.d||0)));} break;}
     case 'pinCheck': { const inp=document.getElementById('pinInput'),msg=document.getElementById('pinMsg');
-      if(inp&&msg){msg.innerHTML=pinEstimateHTML(inp.value);const pin=String(inp.value||'').replace(/[^0-9]/g,'');if(/^[1-9][0-9]{5}$/.test(pin)){DB.guest=Object.assign({},DB.guest||{},{pin});save();}} break;}
+      if(inp&&msg){msg.innerHTML=pinEstimateHTML(inp.value);const pin=String(inp.value||'').replace(/[^0-9]/g,'');if(/^[1-9][0-9]{5}$/.test(pin)&&checkPin(pin).ok)saveDeliveryPin(pin);} break;}
+    case 'cartPinChange': { const ed=document.getElementById('cartPinEdit-'+d.ctx),inp=document.getElementById('cartPinInput-'+d.ctx);
+      if(ed){ed.hidden=false;if(inp){inp.focus();inp.select();}} break;}
+    case 'cartPinCheck': { const inp=document.getElementById('cartPinInput-'+d.ctx),msg=document.getElementById('cartPinMsg-'+d.ctx);
+      if(inp&&msg){const pin=String(inp.value||'').replace(/[^0-9]/g,''),r=checkPin(pin);
+        if(!r.ok){msg.innerHTML=`<span class="pin-bad">${esc(r.text)}</span>`;inp.focus();break;}
+        saveDeliveryPin(pin);
+        if(d.ctx==='drawer')openCart(); else paint();
+        toast('Delivery pincode set to '+pin);} break;}
     case 'removeCoupon': { const gone=CO_COUPON; clearCheckoutCoupon(false);
       if(gone)CPN_MSG={ok:false,tone:'neutral',code:gone,text:`Coupon “${typeof shortCouponCode==='function'?shortCouponCode(gone):gone}” hata diya gaya hai.`};
       updateCheckoutSummary(); const ci=document.getElementById('cpn'); if(ci)ci.value=''; break; }
@@ -1004,6 +1023,8 @@ document.addEventListener('submit',async e=>{
         days:String(p[1]||'').trim().slice(0,12),label:String(p.slice(2).join('|')||'').trim().slice(0,60)};
     }).filter(z=>z.prefix&&z.days);
     DB.settings.pinZones=pinZones;
+    DB.settings.pinDaysMin=Math.max(1,Math.min(30,+d.pinDaysMin||4));
+    DB.settings.pinDaysMax=Math.max(DB.settings.pinDaysMin,Math.min(30,+d.pinDaysMax||7));
     DB.settings.pinBlocked=String(d.pinBlocked||'').split(/[\s,]+/).map(x=>x.replace(/[^0-9]/g,'')).filter(Boolean).join(',');
     save();paint();toast('Settings saved');return;}
   if(f.id==='appForm'){e.preventDefault(); if(!validateForm(f))return;const d=Object.fromEntries(new FormData(f).entries());
@@ -1017,7 +1038,9 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){
   const admInp=e.target&&e.target.closest&&e.target.closest('.admin-search input');
   if(admInp){e.preventDefault();admInp.blur();return;}
   const f=document.getElementById('shopFilters'),sh=document.getElementById('shopFilterShade');if(f&&f.classList.contains('open')){f.classList.remove('open');sh&&sh.classList.remove('open');document.body.classList.remove('filter-lock');return;}closeLayer();}
-  if(e.key==='Enter'&&e.target&&e.target.id==='cpn'){e.preventDefault();const b=document.querySelector('[data-act="applyCoupon"]');if(b)b.click();}});
+  if(e.key==='Enter'&&e.target&&e.target.id==='cpn'){e.preventDefault();const b=document.querySelector('[data-act="applyCoupon"]');if(b)b.click();}
+  if(e.key==='Enter'&&e.target&&/^cartPinInput-/.test(e.target.id||'')){e.preventDefault();const ctx=e.target.id.replace('cartPinInput-','');const b=document.querySelector('[data-act="cartPinCheck"][data-ctx="'+ctx+'"]');if(b)b.click();}
+  if(e.key==='Enter'&&e.target&&e.target.id==='pinInput'){e.preventDefault();const b=document.querySelector('[data-act="pinCheck"]');if(b)b.click();}});
 /* Search sujhav: likhte hi milte-julte plants dikhen (debounce ke saath),
    Enter ka intezaar nahi. Tap par seedha product khulta hai. */
 let SEARCH_SUGG_TIMER=null;

@@ -422,19 +422,64 @@ function pinZones(){
   return (Array.isArray(z)&&z.length)?z:PIN_ZONES_DEFAULT;
 }
 function checkPin(pin){
-  pin=String(pin||'').replace(/[^0-9]/g,'');
-  if(!/^[1-9][0-9]{5}$/.test(pin))return {ok:false,text:'Sahi 6-digit pincode likho.'};
+  /* Sirf India: 6 ank, pehla 1-9. Akshar/videshi format (SW1A, 012345)
+     yahi ruk jaye — cart, product, checkout teeno jagah yahi jaanch. */
+  pin=String(pin||'').trim();
+  if(!/^[1-9][0-9]{5}$/.test(pin))return {ok:false,text:'Enter a valid pincode.'};
+  /* Sirf real pincode: asal list me na ho to farzi hai (999999, 111111).
+     List load na ho payi ho to format par chhodo — server pakka rokega. */
+  const info=(typeof realPinInfo==='function')?realPinInfo(pin):null;
+  if(typeof realPinInfo==='function'&&!info)
+    return {ok:false,text:'This pincode does not exist. Enter a valid pincode.'};
   const blocked=String(DB.settings.pinBlocked||'').split(/[\s,]+/).map(x=>x.trim()).filter(Boolean);
   if(blocked.some(b=>pin.startsWith(b)))
-    return {ok:false,blocked:true,text:`Maaf karo, ${pin} par abhi delivery nahi ho payegi. WhatsApp par ${DB.settings.phone} par baat karo, hum koi raasta nikalne ki koshish karenge.`};
+    return {ok:false,blocked:true,text:`Sorry, delivery is not available to ${pin} yet. Please contact us on WhatsApp at ${DB.settings.phone} and we will try to help.`};
   const zone=[...pinZones()].sort((a,b)=>String(b.prefix).length-String(a.prefix).length)
     .find(z=>pin.startsWith(String(z.prefix)));
-  const days=zone?zone.days:'4–7', where=zone&&zone.label?` (${zone.label})`:'';
-  return {ok:true,days,text:`${pin}${where} par delivery ho jayegi. Bhejne ke baad lagbhag ${days} working din me pahunchega. Pakki tareekh order ke baad bata denge.`};
+  /* Ilaaka list me na ho to din admin settings (pinDaysMin/Max) se —
+     code me pakka nahi. Admin badle to product/cart/checkout sab
+     jagah apne aap badal jata hai. */
+  const dMin=Math.max(1,Math.min(30,+DB.settings.pinDaysMin||4));
+  const dMax=Math.max(dMin,Math.min(30,+DB.settings.pinDaysMax||7));
+  const days=zone?zone.days:(dMin===dMax?String(dMin):dMin+'–'+dMax);
+  /* Asal jila/rajya list se — andaz nahi, data pakka hai tabhi dikhta hai */
+  const place=info?`${info.district}, ${info.state}`:(zone&&zone.label?zone.label:'');
+  return {ok:true,days,place,text:`Delivery available to ${pin}${place?` · ${place}`:''}. Estimated delivery in ${days} working days after dispatch. The exact date will be confirmed after your order.`};
 }
 function pinEstimateHTML(pin){
   const r=checkPin(pin);
   return `<span class="${r.ok?'pin-ok':'pin-bad'}">${ic(r.ok?'truck':'pin',14)} ${esc(r.text)}</span>`;
+}
+/* 16 Dec — cart me delivery pincode: product page par dala pincode
+   cart drawer + cart page dono me dikhe (Amazon/Kyari jaisa bharosa),
+   Change se badla ja sake, na dala ho to wahi se dalne ka khana mile.
+   Guest pin hi taaza chunaav hai; session pin purana saved pata hai. */
+function savedPin(){
+  const pin=String((DB.guest&&DB.guest.pin)||(DB.session&&DB.session.pin)||'').replace(/[^0-9]/g,'');
+  if(!/^[1-9][0-9]{5}$/.test(pin))return '';
+  /* Purana saved farzi pincode ab na dikhe, naya asal dalna pade */
+  if(typeof isRealPin==='function'&&!isRealPin(pin))return '';
+  return pin;
+}
+function cartPinHTML(ctx,a){
+  const pin=savedPin(), r=pin?checkPin(pin):null;
+  /* Charge bhi admin settings se: shipFee/freeShipAbove badle to
+     ye line aur total dono saath badalte hain. */
+  const charge=!a?'':a.ship>0
+    ?` · delivery charge ${money(a.ship)} (FREE above ${money(DB.settings.freeShipAbove)})`
+    :' · FREE delivery';
+  const line=!pin?'':r.ok
+    ?`<p class="cart-pin-line">${ic('truck',14)}<span>Delivery to <b>${esc(pin)}</b>${r.place?` · ${esc(r.place)}`:''} · estimated ${esc(r.days)} working days${charge}</span><button type="button" class="cart-pin-change" data-act="cartPinChange" data-ctx="${ctx}">Change</button></p>`
+    :`<p class="cart-pin-line cart-pin-warn">${ic('pin',14)}<span>${esc(r.text)}</span><button type="button" class="cart-pin-change" data-act="cartPinChange" data-ctx="${ctx}">Change</button></p>`;
+  return `<div class="cart-pin" id="cartPin-${ctx}">${line}
+    <div class="cart-pin-edit" id="cartPinEdit-${ctx}"${pin?' hidden':''}>
+      <label for="cartPinInput-${ctx}">${ic('pin',14)} ${pin?'New delivery pincode':'Enter your delivery pincode to see the delivery estimate'}</label>
+      <div class="pin-check-row">
+        <input class="inp" id="cartPinInput-${ctx}" inputmode="numeric" maxlength="6" placeholder="e.g. 828116" value="${esc(pin)}" aria-label="Delivery pincode">
+        <button type="button" class="btn btn-line btn-sq" data-act="cartPinCheck" data-ctx="${ctx}">Check</button>
+      </div>
+      <div id="cartPinMsg-${ctx}" class="pin-msg" role="status"></div>
+    </div></div>`;
 }
 /* Round 12 — pin-sheher mel jaanch: mashhoor pin prefix ka sheher
    pakka pata ho aur likha sheher usse alag ho to saaf chetaavni,
@@ -543,10 +588,10 @@ function viewProduct(id){
       <div class="pin-check">
         <label for="pinInput">${ic('pin',14)} Check delivery to your pincode</label>
         <div class="pin-check-row">
-          <input class="inp" id="pinInput" inputmode="numeric" maxlength="6" placeholder="e.g. 828116" value="${esc((DB.session&&DB.session.pin)||(DB.guest&&DB.guest.pin)||'')}" aria-label="Delivery pincode">
+          <input class="inp" id="pinInput" inputmode="numeric" maxlength="6" placeholder="e.g. 828116" value="${esc(savedPin())}" aria-label="Delivery pincode">
           <button type="button" class="btn btn-line btn-sq" data-act="pinCheck">Check</button>
         </div>
-        <div id="pinMsg" class="pin-msg" role="status">${(()=>{const pin=(DB.session&&DB.session.pin)||(DB.guest&&DB.guest.pin)||'';return pin?pinEstimateHTML(pin):'';})()}</div>
+        <div id="pinMsg" class="pin-msg" role="status">${savedPin()?pinEstimateHTML(savedPin()):''}</div>
       </div>
       <div class="pdp-qty-row"><span id="pdpQtyLabel">Quantity</span>
         <span class="qty pdp-qty" role="group" aria-labelledby="pdpQtyLabel">
@@ -632,6 +677,7 @@ function couponLineHTML(a){
 function openCart(){
   const a=cartAmounts(), sub=a.sub, ship=a.ship;
   openDrawer('Your Basket',cartLines(),DB.cart.length?`
+    ${cartPinHTML('drawer',a)}
     ${a.c&&a.c.type==='ship'?'':freeShipNoteHTML(sub)}${freeshipHintHTML()}
     <div class="sumrow"><span>Subtotal</span><b>${money(sub)}</b></div>
     ${couponLineHTML(a)}
@@ -651,6 +697,7 @@ function viewCart(){
         <div class="sumrow"><span>Subtotal</span><b>${money(sub)}</b></div>
         ${couponLineHTML(a)}
         <div class="sumrow"><span>Delivery</span><b>${ship?money(ship):'Free'}</b></div>
+        ${cartPinHTML('page',a)}
         ${a.c&&a.c.type==='ship'?'':freeShipNoteHTML(sub)}${freeshipHintHTML()}
         <div class="sumrow total"><span>Total</span><span>${money(a.total)}</span></div>
         <a class="btn btn-primary btn-sq btn-block" href="#/checkout" style="margin-top:12px">Checkout ${ic('arrow',15)}</a>
@@ -701,6 +748,9 @@ function viewCheckout(){
   const selMethod=selPay?{Razorpay:'rp',Cashfree:'cf',COD:'cod'}[selPay]:checkoutFirstPay(DB.settings);
   const u=Object.assign({},DB.guest||{},draft||{},DB.session||{}), a=checkoutAmounts(), s=DB.settings;
   if(draft&&!DB.session)Object.assign(u,draft);
+  /* Cart/product page par chuna delivery pincode checkout me pehle
+     se bhara mile — draft me pin na ho ya khali ho tab bhi. */
+  if(!/^[1-9][0-9]{5}$/.test(String(u.pin||'').trim())&&savedPin())u.pin=savedPin();
   const itemRows=DB.cart.map(l=>{const p=prod(l.id);return p?`<div class="checkout-item"><span class="checkout-item-img">${pic(p,'thumb')}</span><span class="checkout-item-copy"><b>${esc(p.name)}</b><small>${esc(p.sub||'Nursery fresh')}</small><span>Qty ${l.qty}</span></span><b>${money(p.price*l.qty)}</b></div>`:''}).join('');
   return header()+`<main class="checkout-page"><div class="wrap checkout-flow">
     <div class="checkout-topline"><a href="#/cart" class="checkout-back-link">${ic('back',15)} Back to basket</a><span>${ic('lock',13)} Secure checkout</span></div>

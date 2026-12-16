@@ -4,7 +4,7 @@ function metaEvent(name,params){ try{ if(typeof fbq==='function')fbq('track',nam
 const KEY='greenocean_v1';
 const SEED=()=>({
  settings:{store:'Green Ocean',tag:'Plants, Planters & Gifts',email:'support@greenocean.co.in',phone:'+91 97189 85034',
-   address:'Balihari, Dhanbad, Jharkhand 828116',gst:'',currency:'INR',freeShipAbove:499,shipFee:59,
+   address:'Balihari, Dhanbad, Jharkhand 828116',gst:'',currency:'INR',freeShipAbove:499,shipFee:59,pinDaysMin:4,pinDaysMax:7,
    orderMode:'whatsapp',
    instagram:'https://www.instagram.com/the__green_ocean',
    facebook:'https://www.facebook.com/share/1DXzzjny6W/',

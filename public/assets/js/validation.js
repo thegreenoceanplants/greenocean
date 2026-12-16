@@ -153,7 +153,12 @@ const RULES={
     return /^[\p{L}0-9][\p{L}\p{M}0-9 &.,'\/-]{1,79}$/u.test(t)||'Enter a name, 2–80 characters';},
   email:v=>/^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/.test(v.trim())||'Sahi email likho, jaise name@gmail.com',
   phone:v=>!!normalizePhone(v)||'10-digit mobile number likho (6, 7, 8 ya 9 se shuru). +91 chalega — hum hata denge.',
-  pin:v=>/^[1-9][0-9]{5}$/.test(v.trim())||'Sahi 6-digit pincode likho',
+  pin:v=>{const t=v.trim();
+    if(!/^[1-9][0-9]{5}$/.test(t))return 'Enter a valid pincode.';
+    /* Sirf real pincode: farzi 6-digit (999999) yahi ruke. List load na
+       ho payi ho to yahan format par chhodo — server par pakki jaanch hai. */
+    if(typeof isRealPin==='function'&&!isRealPin(t))return 'This pincode does not exist. Enter a valid pincode.';
+    return true;},
   /* Seema server jaisi hi (worker: address 10–300, city 2–60) — phone par
      yahin ruk jaye, aakhri kadam par bina wajah order na ruke. */
   address:v=>{const t=v.trim(); if(t.length>300)return 'Pata bahut lamba hai — 300 akshar ke andar rakho (abhi '+t.length+' akshar hai), thoda chhota karo';

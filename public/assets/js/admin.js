@@ -683,9 +683,11 @@ function admSettings(){
        <label style="display:flex;gap:8px;align-items:center;font-size:13.5px;padding:4px 0"><input type="checkbox" name="cashfreeEnabled" ${s.cashfreeEnabled?'checked':''}> Accept online payment via Cashfree (UPI/Card/Netbanking)</label>
        <label style="display:flex;gap:8px;align-items:center;font-size:13.5px;padding:4px 0"><input type="checkbox" name="codEnabled" ${s.codEnabled?'checked':''}> Cash on delivery</label>
       <div class="card-h" style="margin-top:16px"><h3>Delivery estimate by pincode</h3></div>
+      <div class="row2"><div class="field"><label>Baaki ilaakon me delivery — kam se kam din</label><input class="inp" type="number" name="pinDaysMin" min="1" max="30" value="${Math.max(1,Math.min(30,+s.pinDaysMin||4))}"></div>
+        <div class="field"><label>Baaki ilaakon me delivery — zyada se zyada din</label><input class="inp" type="number" name="pinDaysMax" min="1" max="30" value="${Math.max(1,Math.min(30,+s.pinDaysMax||7))}"></div></div>
       <div class="field"><label>Estimate zones (one per line: pincode-start | days | area)</label>
         <textarea class="inp" name="pinZones" style="min-height:110px" placeholder="828|2–3|Dhanbad &amp; nearby">${esc((Array.isArray(s.pinZones)&&s.pinZones.length?s.pinZones:PIN_ZONES_DEFAULT).map(z=>`${z.prefix}|${z.days}|${z.label||''}`).join('\n'))}</textarea>
-        <small class="hint">Customers see this as an <b>estimated</b> delivery time on the product page and at checkout — it is not a promise. Longest matching pincode-start wins. Pincodes not listed show “4–7 working days”.</small></div>
+        <small class="hint">Customers see this as an <b>estimated</b> delivery time on the product page, in the cart and at checkout — it is not a promise. Longest matching pincode-start wins. Pincodes not in this list use the minimum/maximum days above. Changing days or the delivery charge here updates the whole website automatically.</small></div>
       <div class="field"><label>Pincodes you cannot deliver to (comma separated, full or starting digits)</label>
         <input class="inp" name="pinBlocked" value="${esc(s.pinBlocked||'')}" placeholder="e.g. 799, 744101">
         <small class="hint">Leave empty if you deliver everywhere in India.</small></div></div>
