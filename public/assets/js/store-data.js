@@ -768,13 +768,13 @@ function stripInactivePublic(){
     if(Array.isArray(DB[k]))DB[k]=DB[k].filter(x=>x&&x.active!==false);});
   if(Array.isArray(DB.wish))DB.wish=DB.wish.filter(id=>{const p=prod(id);return p&&p.active!==false;});
 }
-function addToCart(id,qty){
+function addToCart(id,qty,guarded){
   /* Double-tap / lagatar tap-tap on Add must not silently raise qty:
      har roka gaya tap guard ko apne samay se aage badhata hai, isliye
      jab tak tap-tap chalta rahe qty wahi rehta hai. Tap rukne ke
      900ms baad wala asal dusra add qty badha sakta hai.
      Reorder passes an explicit qty and is never blocked. */
-  if(!qty){
+  if(!qty||guarded){
     const now=Date.now();
     if(ADD_GUARD[id]&&now-ADD_GUARD[id]<900){
       ADD_GUARD[id]=now; /* roka tap guard badhaye — tap-tap qty na badhaye */

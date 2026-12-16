@@ -146,7 +146,7 @@ function card(p,opts){
       <span class="sub">${esc(p.sub||'')}</span>
       <div class="price"><b>${money(p.price)}</b>${p.mrp>p.price?`<s>${money(p.mrp)}</s>`:''}</div>
       ${rr.n>0?`<div class="stars">${stars(rr.avg)} <span>${rr.avg} (${rr.n} review${rr.n===1?'':'s'})</span></div>`:
-        `<div class="stars"><span>New · no reviews yet</span></div>`}
+        `<div class="stars stars-new"><span>New</span></div>`}
       ${p.stock<1?`<button class="btn btn-line btn-sq btn-sm btn-block" disabled>Out of stock</button>`:
         `<button class="btn btn-primary btn-sq btn-sm btn-block" data-add="${p.id}">Add to Basket</button>`}
       ${opts&&opts.wishRemove?`<button class="btn btn-line btn-sq btn-sm btn-block wish-remove" data-wish="${p.id}">Remove from wishlist</button>`:''}
@@ -164,7 +164,7 @@ function viewHome(){
   <section class="hero"><div class="wrap home-slider" data-home-slider data-index="0">
     <div class="home-slider-stage">
       ${slides.map((sl,idx)=>`<article class="home-slide ${idx===0?'is-active':''}" data-act="heroNext" aria-label="Homepage slide ${idx+1}">
-        <img class="home-slide-img" src="${esc(src(sl.img))}" alt="${esc(sl.alt)}" ${idx===0?'loading="eager" fetchpriority="high"':'loading="lazy"'} decoding="async">
+        <img class="home-slide-img" width="979" height="322" src="${esc(src(sl.img))}" alt="${esc(sl.alt)}" ${idx===0?'loading="eager" fetchpriority="high"':'loading="lazy"'} decoding="async">
         <a class="home-slide-cta" href="${esc(safeLink(sl.link))}" aria-label="Open this collection"><span>${esc(({hs1:'Shop Indoor Plants',hs2:'Shop Indoor Plants',hs3:'View Collection',hs4:'Explore Gifts'})[sl.id]||'Shop plants')} →</span></a>
       </article>`).join('')}
     </div>
@@ -526,7 +526,7 @@ function viewProduct(id){
    <div class="pdp">
     <div class="big">${pic(p,'pdp-main-img','eager')}</div>
     <div>
-      <div class="stars">${(()=>{const rr=realRating(p);return rr.n>0?`${stars(rr.avg)} <span>${rr.avg} · ${rr.n} review${rr.n===1?'':'s'}</span>`:'<span>New · no reviews yet</span>';})()}</div>
+      <div class="stars">${(()=>{const rr=realRating(p);return rr.n>0?`${stars(rr.avg)} <span>${rr.avg} · ${rr.n} review${rr.n===1?'':'s'}</span>`:'<span class="stars-new-pill">New</span>';})()}</div>
       <h1>${esc(p.name)}</h1>
       <p style="color:var(--muted);margin:0 0 10px">${esc(p.sub||'')}</p>
       <div class="price" style="font-size:20px"><b style="font-size:26px">${money(p.price)}</b>${p.mrp>p.price?`<s>${money(p.mrp)}</s><span class="pill green">${discount(p)}% off</span>`:''}</div>
@@ -546,9 +546,15 @@ function viewProduct(id){
           <input class="inp" id="pinInput" inputmode="numeric" maxlength="6" placeholder="e.g. 828116" value="${esc((DB.session&&DB.session.pin)||(DB.guest&&DB.guest.pin)||'')}" aria-label="Delivery pincode">
           <button type="button" class="btn btn-line btn-sq" data-act="pinCheck">Check</button>
         </div>
-        <div id="pinMsg" class="pin-msg" role="status"></div>
+        <div id="pinMsg" class="pin-msg" role="status">${(()=>{const pin=(DB.session&&DB.session.pin)||(DB.guest&&DB.guest.pin)||'';return pin?pinEstimateHTML(pin):'';})()}</div>
       </div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+      <div class="pdp-qty-row"><span id="pdpQtyLabel">Quantity</span>
+        <span class="qty pdp-qty" role="group" aria-labelledby="pdpQtyLabel">
+          <button type="button" data-act="pdpQty" data-d="-1" aria-label="Ek kam karo" ${p.stock<1?'disabled':''}>−</button>
+          <span id="pdpQty" data-id="${p.id}" data-max="${Math.max(1,p.stock)}" aria-live="polite">1</span>
+          <button type="button" data-act="pdpQty" data-d="1" aria-label="Ek aur badhao" ${p.stock<1?'disabled':''}>+</button>
+        </span></div>
+      <div class="pdp-actions" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
         <button class="btn btn-primary btn-lg" data-add="${p.id}" ${p.stock<1?'disabled':''}>${ic('cart',16)} Add to Basket</button>
         <button class="btn btn-ghost btn-lg" data-buy="${p.id}" ${p.stock<1?'disabled':''}>Buy now</button>
         <button class="btn btn-line btn-lg ${w?'pdp-save-on':''}" data-wish="${p.id}" aria-pressed="${w}">${ic('heart',16)} ${w?'Saved ✓':'Save'}</button></div>
@@ -566,7 +572,7 @@ function viewProduct(id){
        <div class="review-card-head"><div class="review-buyer"><span class="review-avatar">${esc(String(r.name||'G').split(/\s+/).map(x=>x[0]||'').join('').slice(0,2).toUpperCase())}</span><span><b>${esc(r.name)}</b><small>Customer review · ${esc(r.date)}</small></span></div><div class="stars">${stars(r.rating)}</div></div>
        ${r.photo?`<img class="review-photo" src="${esc(r.photo)}" alt="Customer photo for ${esc(p.name)}" loading="lazy" decoding="async">`:''}
        <p class="review-copy">${esc(r.text)}</p></article>`).join('')}</div>`:
-       `<div class="panel empty" style="padding:24px">${ic('star',26)}<h3>No reviews yet</h3><p>Be the first to tell others how it arrived.</p></div>`}</div>
+       `<div class="panel empty review-empty">${ic('star',18)}<h3>No reviews yet</h3><p>Be the first to tell others how it arrived.</p></div>`}</div>
 
    ${related.length?`<div class="sec" style="padding-top:0"><div class="sec-head"><h2>Goes well with</h2></div>
      <div class="grid grid-4">${related.map(card).join('')}</div></div>`:''}

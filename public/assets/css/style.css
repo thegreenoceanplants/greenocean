@@ -2219,3 +2219,29 @@ body:not(.is-admin) .drawer-b a:not(.btn):not(.thumb){min-height:44px;min-width:
    Bina for= wale label tap-target nahi hain, woh nahi chhede. */
 body:not(.is-admin) .field label[for]{display:flex;align-items:center;gap:4px;min-height:44px;
   padding:12px 0;margin:-12px 0 -8px;cursor:pointer}
+
+/* --- 16 Dec live-test fix round --- */
+/* Hero: photo aane tak khali cream dabba nahi — halka hara
+   placeholder, jagah aspect-ratio se pehle se pakki hai. */
+.home-slider-stage{background:linear-gradient(115deg,#EAF2E8 0%,#F4F1E7 55%,#E3EFE2 100%)}
+.home-slide-img{background:#EAF2E8}
+/* Review na ho to bada "no reviews yet" nahi — chhota halka New. */
+.stars-new span,.stars-new-pill{font-size:10.5px;font-weight:600;color:var(--muted);
+  border:1px solid var(--line);border-radius:999px;padding:2px 8px;line-height:1.5}
+.review-empty{padding:14px 18px;display:flex;align-items:center;gap:10px;text-align:left}
+.review-empty h3{font-size:14.5px;margin:0}
+.review-empty p{font-size:12.5px;margin:0;color:var(--muted)}
+/* Product quantity selector */
+.pdp-qty-row{display:flex;align-items:center;gap:12px;margin-top:14px;font-size:13.5px;font-weight:600}
+.pdp-qty button{min-width:44px;min-height:44px}
+.pdp-qty span{min-width:34px}
+/* Chat: jawab ka upar hissa header ke peeche na chhupe */
+.gochat-head{flex:none}
+.gochat-head>div{min-width:0}
+.gochat-head small{line-height:1.45;flex-wrap:wrap}
+.gochat-body{position:relative;padding-top:16px;scroll-padding-top:16px}
+.gochat-form,.gochat-note{flex:none}
+@media(max-width:430px){
+  .pdp-actions .btn{flex:1 1 auto}
+  .review-empty{flex-wrap:wrap}
+}

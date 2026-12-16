@@ -524,7 +524,7 @@ function chatRender(){
     +(open?'×':'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>')
     +'</button>';
   const body=document.getElementById('goChatBody');
-  if(body)body.scrollTop=GO_CHAT.msgs.length<=1?0:body.scrollHeight;
+  if(body){const rows=body.querySelectorAll('.gochat-row');const last=rows[rows.length-1];body.scrollTop=(GO_CHAT.msgs.length<=1||!last)?0:Math.max(0,last.offsetTop-10);}
 }
 function chatPush(from,text,wa){GO_CHAT.msgs.push({from,text,wa:wa||'',lang:GO_CHAT.lang||'hi'});chatPersist();chatRender();}
 /* Ek sandesh me do sawaal ho sakte hain ("Delivery kitne din me hoga

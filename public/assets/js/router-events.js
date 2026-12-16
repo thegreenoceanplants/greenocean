@@ -491,8 +491,8 @@ document.addEventListener('click',e=>{
   if(!t)return;
   const d=t.dataset;
   if(d.close!==undefined){closeLayer(); if(t.tagName!=='A')return; return;}
-  if(d.add){e.preventDefault();addToCart(d.add);return;}
-  if(d.buy){e.preventDefault();addToCart(d.buy);closeLayer();go('#/checkout');return;}
+  if(d.add){e.preventDefault();const q=document.getElementById('pdpQty'),pinI=document.getElementById('pinInput'),pinM=document.getElementById('pinMsg');const pinV=pinI?pinI.value:'',pinH=pinM?pinM.innerHTML:'';addToCart(d.add,q&&q.dataset.id===d.add?Math.max(1,+q.textContent||1):undefined,true);const ni=document.getElementById('pinInput'),nm=document.getElementById('pinMsg');if(ni&&pinV)ni.value=pinV;if(nm&&pinH)nm.innerHTML=pinH;return;}
+  if(d.buy){e.preventDefault();const q=document.getElementById('pdpQty');addToCart(d.buy,q&&q.dataset.id===d.buy?Math.max(1,+q.textContent||1):undefined,true);closeLayer();go('#/checkout');return;}
   if(d.wish){e.preventDefault();toggleWish(d.wish);return;}
   if(d.qty){e.preventDefault();const l=DB.cart.find(i=>i.id===d.qty);setQty(d.qty,l.qty+(+d.d));if($('.drawer'))openCart();return;}
   if(d.rm){e.preventDefault();setQty(d.rm,0);if($('.drawer'))openCart();return;}
@@ -689,8 +689,9 @@ document.addEventListener('click',e=>{
       break;}
     case 'applyCoupon': e.preventDefault(); applyCheckoutCoupon(); break;
     case 'loyaltyRetry': if(typeof LOYALTY!=='undefined')LOYALTY.clear(); fillLoyaltyUI(); break;
+    case 'pdpQty': { const q=document.getElementById('pdpQty'); if(q){const max=+q.dataset.max||1;q.textContent=Math.min(max,Math.max(1,(+q.textContent||1)+(+d.d||0)));} break;}
     case 'pinCheck': { const inp=document.getElementById('pinInput'),msg=document.getElementById('pinMsg');
-      if(inp&&msg)msg.innerHTML=pinEstimateHTML(inp.value); break;}
+      if(inp&&msg){msg.innerHTML=pinEstimateHTML(inp.value);const pin=String(inp.value||'').replace(/[^0-9]/g,'');if(/^[1-9][0-9]{5}$/.test(pin)){DB.guest=Object.assign({},DB.guest||{},{pin});save();}} break;}
     case 'removeCoupon': { const gone=CO_COUPON; clearCheckoutCoupon(false);
       if(gone)CPN_MSG={ok:false,tone:'neutral',code:gone,text:`Coupon “${typeof shortCouponCode==='function'?shortCouponCode(gone):gone}” hata diya gaya hai.`};
       updateCheckoutSummary(); const ci=document.getElementById('cpn'); if(ci)ci.value=''; break; }
