@@ -3,10 +3,12 @@
    instant answers from the store's own settings, and a WhatsApp hand-off
    when a person is needed. Nothing typed here is sent to or saved on a
    server — the conversation lives only in this browser tab. */
-const GO_CHAT={open:false,started:false,msgs:[],lastPlantId:''};
+const GO_CHAT={open:false,started:false,msgs:[],lastPlantId:'',prompt:false,promptCount:0,promptTimer:null,promptHideTimer:null,voiceOn:false};
 try{const saved=JSON.parse(sessionStorage.getItem('go_chat_msgs')||'[]');
   if(Array.isArray(saved)&&saved.length){GO_CHAT.msgs=saved.slice(-40);GO_CHAT.started=true;}
-  GO_CHAT.lastPlantId=sessionStorage.getItem('go_chat_last_plant')||'';}catch(e){}
+  GO_CHAT.lastPlantId=sessionStorage.getItem('go_chat_last_plant')||'';
+  GO_CHAT.promptCount=+(sessionStorage.getItem('go_chat_prompt_count')||0)||0;
+  GO_CHAT.voiceOn=sessionStorage.getItem('go_chat_voice')==='1';}catch(e){}
 function chatRememberPlant(p){ if(!p||!p.id)return; GO_CHAT.lastPlantId=p.id;
   try{sessionStorage.setItem('go_chat_last_plant',p.id);}catch(e){} }
 function chatPersist(){ try{sessionStorage.setItem('go_chat_msgs',JSON.stringify(GO_CHAT.msgs.slice(-40)));}catch(e){} }
@@ -704,6 +706,100 @@ function chatPlantReply(text){
   }
   return null;
 }
+
+/* ---- Daudta robot icon (100% original SVG+CSS, koi image/library nahi):
+   pair baari-baari, baanh ulta jhoolti, shareer uchhalta, antenna
+   chamakta, peeche hawa ki lakeerein. Halka hai, phone par bhaari nahi. */
+function chatRobotSvg(){
+  return '<svg class="gochat-robot" viewBox="0 0 52 42" aria-hidden="true" focusable="false">'
+  +'<g class="gr-speed" stroke="#F4C24A" stroke-width="2.4" stroke-linecap="round"><path d="M2 14h7"/><path d="M0 21h8"/><path d="M3 28h6"/></g>'
+  +'<g class="gr-body">'
+  +'<g class="gr-arm gr-arm-back"><path d="M27 24 L19 30" stroke="#BFE3D2" stroke-width="4.4" stroke-linecap="round"/><circle cx="18" cy="31" r="3" fill="#fff"/></g>'
+  +'<g class="gr-leg gr-leg-back"><path d="M29 33 L23 39" stroke="#BFE3D2" stroke-width="4.4" stroke-linecap="round"/><path d="M20 40h7" stroke="#F4C24A" stroke-width="3.4" stroke-linecap="round"/></g>'
+  +'<rect x="24" y="20" width="15" height="14" rx="5" fill="#fff"/>'
+  +'<path d="M31.5 30c-3.4-.4-5-2.6-5-5.6 3.2.3 5.2 2.2 5.6 5.2.6-2.6 2.2-4.3 4.8-4.8-.2 3-1.9 4.9-5.4 5.2z" fill="#1FA855"/>'
+  +'<g class="gr-leg gr-leg-front"><path d="M35 33 L40 38" stroke="#fff" stroke-width="4.4" stroke-linecap="round"/><path d="M38 40h7" stroke="#F4C24A" stroke-width="3.4" stroke-linecap="round"/></g>'
+  +'<g class="gr-arm gr-arm-front"><path d="M38 24 L45 19" stroke="#fff" stroke-width="4.4" stroke-linecap="round"/><circle cx="46" cy="18" r="3" fill="#fff"/></g>'
+  +'<path d="M32 8 L34 3" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><circle class="gr-antenna" cx="34.5" cy="2.8" r="2.6" fill="#F4C24A"/>'
+  +'<rect x="20" y="7" width="24" height="16" rx="7" fill="#fff"/>'
+  +'<rect x="17.5" y="12" width="3.4" height="7" rx="1.7" fill="#F4C24A"/><rect x="43.5" y="12" width="3.4" height="7" rx="1.7" fill="#F4C24A"/>'
+  +'<circle cx="29" cy="14.5" r="2.5" fill="#0F4632"/><circle cx="37" cy="14.5" r="2.5" fill="#0F4632"/>'
+  +'<circle cx="29.8" cy="13.7" r=".85" fill="#fff"/><circle cx="37.8" cy="13.7" r=".85" fill="#fff"/>'
+  +'<path d="M29 19.4c1.8 1.5 4.2 1.5 6 0" stroke="#0F4632" stroke-width="2" fill="none" stroke-linecap="round"/>'
+  +'<circle cx="25.6" cy="18.4" r="1.7" fill="#F6B8C1" opacity=".85"/><circle cx="40.4" cy="18.4" r="1.7" fill="#F6B8C1" opacity=".85"/>'
+  +'</g></svg>';
+}
+function chatSpeakerSvg(){
+  return '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.4 5.6a9 9 0 0 1 0 12.8"/></svg>';
+}
+/* Bot khud puchhe: "Kya mai aapki madad kar sakta hoon?" */
+function chatPromptText(lang){
+  return chatPick(lang||GO_CHAT.lang||'hi','क्या मैं आपकी मदद कर सकता हूँ?','Kya mai aapki madad kar sakta hoon?','Can I help you?');
+}
+/* ---- Awaaz (optional): browser ki apni speechSynthesis.
+   Khud-b-khud KABHI nahi bajti — sirf graahak speaker dabaye,
+   ya awaaz wala switch khud ON kare, tabhi bolti hai. ---- */
+function chatSpeechText(text,lang){
+  return String(text||'')
+    .replace(/#\/[a-z]+(?:\/[A-Za-z0-9_-]+)?/g,'')
+    .replace(/https?:\/\/\S+/g,'')
+    .replace(/₹\s?/g,lang==='en'?'rupees ':'रुपये ')
+    .replace(/[·•]/g,', ')
+    .replace(/\s+/g,' ').trim();
+}
+function chatSpeak(text,lang){
+  try{
+    if(!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined')return false;
+    const clean=chatSpeechText(text,lang);
+    if(!clean)return false;
+    window.speechSynthesis.cancel();
+    /* Lamba jawab tukdo me — kuch browser lambi awaaz beech me rok dete hain */
+    const chunks=[];
+    clean.split(/(?<=[.!?।])\s+/).forEach(part=>{
+      let rest=part.trim();
+      while(rest.length>180){let cut=rest.lastIndexOf(' ',180);if(cut<60)cut=180;chunks.push(rest.slice(0,cut));rest=rest.slice(cut).trim();}
+      if(rest)chunks.push(rest);
+    });
+    const want=lang==='en'?'en':'hi';
+    let voice=null;
+    try{voice=(window.speechSynthesis.getVoices()||[]).find(v=>String(v.lang||'').toLowerCase().startsWith(want))||null;}catch(e){}
+    chunks.forEach(chunk=>{
+      const u=new SpeechSynthesisUtterance(chunk);
+      u.lang=lang==='en'?'en-IN':'hi-IN';
+      if(voice)u.voice=voice;
+      u.rate=0.98;u.pitch=1.05;
+      window.speechSynthesis.speak(u);
+    });
+    return true;
+  }catch(e){return false;}
+}
+function chatStopSpeak(){try{if('speechSynthesis' in window)window.speechSynthesis.cancel();}catch(e){}}
+/* Puchhne wala bubble: kuch der baad dikhe, khud chhup jaye, ek
+   session me zyada se zyada 2 baar — graahak ko tang nahi karega.
+   Band (×) dabaye ya chat khole to fir kabhi nahi aayega (session me). */
+function chatPromptDone(){
+  try{return sessionStorage.getItem('go_chat_prompt_done')==='1';}catch(e){return false;}
+}
+function chatPromptStop(forever){
+  if(GO_CHAT.promptTimer){clearTimeout(GO_CHAT.promptTimer);GO_CHAT.promptTimer=null;}
+  if(GO_CHAT.promptHideTimer){clearTimeout(GO_CHAT.promptHideTimer);GO_CHAT.promptHideTimer=null;}
+  GO_CHAT.prompt=false;
+  if(forever){try{sessionStorage.setItem('go_chat_prompt_done','1');}catch(e){}}
+}
+function chatPromptSchedule(delay){
+  if(GO_CHAT.promptTimer||GO_CHAT.open||chatPromptDone()||GO_CHAT.promptCount>=2)return;
+  GO_CHAT.promptTimer=setTimeout(()=>{
+    GO_CHAT.promptTimer=null;
+    if(GO_CHAT.open||chatPromptDone()||GO_CHAT.promptCount>=2)return;
+    GO_CHAT.prompt=true;GO_CHAT.promptCount++;
+    try{sessionStorage.setItem('go_chat_prompt_count',String(GO_CHAT.promptCount));}catch(e){}
+    chatRender();
+    GO_CHAT.promptHideTimer=setTimeout(()=>{
+      GO_CHAT.promptHideTimer=null;GO_CHAT.prompt=false;chatRender();
+      chatPromptSchedule(75000); /* ek baar aur, bahut der baad */
+    },14000);
+  },delay);
+}
 function chatRender(){
   const box=document.getElementById('goChat');
   if(!box)return;
@@ -719,7 +815,9 @@ function chatRender(){
       m={...m,text:chatPick(lang0,CHAT_GREETING_DEV,CHAT_GREETING_HINGLISH,CHAT_GREETING_EN)};
     return m.from==='me'
     ?'<div class="gochat-row me"><div class="gochat-bubble me">'+chatEsc(m.text)+'</div></div>'
-    :'<div class="gochat-row"><div class="gochat-bubble">'+chatLinkify(m.text,m.lang)+(m.wa?'<a class="gochat-wa" target="_blank" rel="noopener" href="'+chatEsc(m.wa)+'">'+chatPick(m.lang||'hi','WhatsApp पर बात आगे बढ़ाइए','WhatsApp par baat aage badhao','Continue on WhatsApp')+'</a>':'')+'</div></div>';
+    :'<div class="gochat-row"><div class="gochat-bubble">'+chatLinkify(m.text,m.lang)
+      +'<button type="button" class="gochat-listen" data-chat-listen="'+i+'" aria-label="'+chatPick(m.lang||'hi','यह जवाब सुनिए','Ye jawab suno','Listen to this answer')+'">'+chatSpeakerSvg()+'<span>'+chatPick(m.lang||'hi','सुनिए','Suno','Listen')+'</span></button>'
+      +(m.wa?'<a class="gochat-wa" target="_blank" rel="noopener" href="'+chatEsc(m.wa)+'">'+chatPick(m.lang||'hi','WhatsApp पर बात आगे बढ़ाइए','WhatsApp par baat aage badhao','Continue on WhatsApp')+'</a>':'')+'</div></div>';
   }).join('');
   /* Round 9 — frame bhi sawaal ki bhasha me: pehle header/footer English
      aur placeholder/chips Hinglish mile-jule the. Shuruaat Hinglish
@@ -728,7 +826,8 @@ function chatRender(){
   const chips=cfg.faqs.slice(0,8).map((f,i)=>'<button type="button" class="gochat-chip" data-chat-faq="'+i+'">'+chatEsc(dev&&f.qDev?f.qDev:en&&f.qEn?f.qEn:f.q)+'</button>').join('');
   box.innerHTML=
     (open?'<section class="gochat-panel" role="dialog" aria-label="'+chatPick(lang,'Green Ocean मदद chat','Green Ocean madad chat','Green Ocean help chat')+'">'
-      +'<header class="gochat-head"><div><b>'+chatPick(lang,'Green Ocean मदद','Green Ocean Madad','Green Ocean Support')+'</b><small><span class="gochat-dot'+(online?' on':'')+'"></span>'+(online?chatPick(lang,'हम online हैं','Hum online hain','We are online'):chatPick(lang,'Support समय में जवाब देते हैं','Support samay me jawab dete hain','We reply during support hours'))+' · '+chatEsc(cfg.hoursText)+'</small></div>'
+      +'<header class="gochat-head"><span class="gochat-head-robot">'+chatRobotSvg()+'</span><div class="gochat-head-main"><b>'+chatPick(lang,'Green Ocean मदद','Green Ocean Madad','Green Ocean Support')+'</b><small><span class="gochat-dot'+(online?' on':'')+'"></span>'+(online?chatPick(lang,'हम online हैं','Hum online hain','We are online'):chatPick(lang,'Support समय में जवाब देते हैं','Support samay me jawab dete hain','We reply during support hours'))+' · '+chatEsc(cfg.hoursText)+'</small></div>'
+      +'<button type="button" class="gochat-voice'+(GO_CHAT.voiceOn?' is-on':'')+'" data-chat-voice="1" aria-pressed="'+(GO_CHAT.voiceOn?'true':'false')+'" aria-label="'+chatPick(lang,'आवाज़ चालू या बंद कीजिए — चालू हो तो जवाब बोले जाएँगे','Awaaz chalu ya band karo — chalu ho to jawab bole jayenge','Turn voice on or off — answers are spoken when on')+'" title="'+chatPick(lang,'आवाज़','Awaaz','Voice')+'">'+chatSpeakerSvg()+'</button>'
       +'<button type="button" class="gochat-x" data-chat-toggle="1" aria-label="'+chatPick(lang,'Chat बंद कीजिए','Chat band karo','Close chat')+'">×</button></header>'
       +'<div class="gochat-body" id="goChatBody">'+msgs
       +'<div class="gochat-chips">'+chips+'</div></div>'
@@ -736,14 +835,20 @@ function chatRender(){
       +'<button type="submit" aria-label="'+chatPick(lang,'भेजिए','Bhejo','Send')+'">➤</button></form>'
       +'<p class="gochat-note">'+chatPick(lang,'यहाँ तुरंत जवाब मिलता है। बाकी बात WhatsApp पर आगे बढ़ेगी।','Yahan turant jawab milta hai. Baaki baat WhatsApp par aage badhegi.','Instant answers here. For anything else, we continue on WhatsApp.')+'</p>'
       +'</section>':'')
+    +(!open&&GO_CHAT.prompt?'<div class="gochat-prompt" role="status">'
+      +'<button type="button" class="gochat-prompt-main" data-chat-toggle="1">'+chatEsc(chatPromptText(lang))+'</button>'
+      +'<button type="button" class="gochat-prompt-voice" data-chat-prompt-voice="1" aria-label="'+chatPick(lang,'आवाज़ में सुनिए','Awaaz me suno','Listen')+'">'+chatSpeakerSvg()+'</button>'
+      +'<button type="button" class="gochat-prompt-x" data-chat-prompt-x="1" aria-label="'+chatPick(lang,'यह संदेश बंद कीजिए','Ye sandesh band karo','Dismiss')+'">×</button>'
+      +'</div>':'')
     +'<button type="button" class="gochat-btn'+(open?' is-open':'')+'" data-chat-toggle="1" aria-label="'+(open?chatPick(lang,'मदद chat बंद कीजिए','Madad chat band karo','Close help chat'):chatPick(lang,'मदद chat खोलिए — कुछ भी पूछिए','Madad chat kholo — kuch bhi puchho','Open help chat — ask us anything'))+'">'
-    +(open?'×':'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>'
+    +(open?'×':chatRobotSvg()
       +'<span class="gochat-btn-label">'+chatPick(lang,'मदद','Madad','Help')+'</span><span class="gochat-badge" aria-hidden="true"></span>')
     +'</button>';
   const body=document.getElementById('goChatBody');
   if(body){const rows=body.querySelectorAll('.gochat-row');const last=rows[rows.length-1];body.scrollTop=(GO_CHAT.msgs.length<=1||!last)?0:Math.max(0,last.offsetTop-10);}
 }
-function chatPush(from,text,wa){GO_CHAT.msgs.push({from,text,wa:wa||'',lang:GO_CHAT.lang||'hi'});chatPersist();chatRender();}
+function chatPush(from,text,wa){GO_CHAT.msgs.push({from,text,wa:wa||'',lang:GO_CHAT.lang||'hi'});chatPersist();chatRender();
+  if(from==='bot'&&GO_CHAT.voiceOn)chatSpeak(text,GO_CHAT.lang||'hi');}
 /* Ek sandesh me do sawaal ho sakte hain ("Delivery kitne din me hoga
    aur COD hai kya?") — pehla match milte hi rukne se dusra sawaal
    bina jawab reh jata tha. Ab saare intent jod kar, sawaal ke kram me,
@@ -946,7 +1051,7 @@ function chatAsk(text){
 function chatSync(route){
   const cfg=chatCfg();
   let box=document.getElementById('goChat');
-  if(!cfg.enabled||route==='csboss'){ if(box)box.remove(); GO_CHAT.open=false; return; }
+  if(!cfg.enabled||route==='csboss'){ if(box)box.remove(); GO_CHAT.open=false; chatPromptStop(false); return; }
   if(!box){
     box=document.createElement('div');
     box.id='goChat';
@@ -956,9 +1061,21 @@ function chatSync(route){
       /* Round 15 — chat ke peeche wali kaali patti par tap = chat band
          (patti #goChat ka ::before hai, tap yahin aata hai). Peeche ke
          button aadhe dikh kar galti se dabte nahi. */
-      if(t===box&&GO_CHAT.open){GO_CHAT.open=false;chatRender();return;}
+      if(t===box&&GO_CHAT.open){GO_CHAT.open=false;chatStopSpeak();chatRender();return;}
+      if(t.closest('[data-chat-prompt-x]')){chatPromptStop(true);chatRender();return;}
+      if(t.closest('[data-chat-prompt-voice]')){chatSpeak(chatPromptText(),GO_CHAT.lang||'hi');return;}
+      const listen=t.closest('[data-chat-listen]');
+      if(listen){const m=GO_CHAT.msgs[+listen.dataset.chatListen];if(m)chatSpeak(m.text,m.lang||'hi');return;}
+      if(t.closest('[data-chat-voice]')){
+        GO_CHAT.voiceOn=!GO_CHAT.voiceOn;
+        try{sessionStorage.setItem('go_chat_voice',GO_CHAT.voiceOn?'1':'0');}catch(e){}
+        chatRender();
+        if(GO_CHAT.voiceOn)chatSpeak(chatPromptText(),GO_CHAT.lang||'hi');else chatStopSpeak();
+        return;
+      }
       if(t.closest('[data-chat-toggle]')){
         GO_CHAT.open=!GO_CHAT.open;
+        if(GO_CHAT.open)chatPromptStop(true);else chatStopSpeak();
         if(GO_CHAT.open&&!GO_CHAT.started){GO_CHAT.started=true;GO_CHAT.msgs.push({from:'bot',text:cfg.greeting});}
         chatRender();
         if(GO_CHAT.open){const i=document.getElementById('goChatInput');if(i)i.focus();}
@@ -979,4 +1096,5 @@ function chatSync(route){
     });
   }
   chatRender();
+  chatPromptSchedule(6000); /* 6 second baad robot khud puchhega */
 }

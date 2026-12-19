@@ -2266,3 +2266,42 @@ body:not(.is-admin) .field label[for]{display:flex;align-items:center;gap:4px;mi
   .pdp-actions .btn{flex:1 1 auto}
   .review-empty{flex-wrap:wrap}
 }
+
+/* --- 19 Dec: daudta robot icon + puchhne wala bubble + awaaz (optional) --- */
+.gochat-btn{padding:0 18px 0 10px;gap:6px}
+.gochat-robot{width:44px;height:37px;flex:none;overflow:visible}
+.gochat-robot .gr-body{animation:gr-bob .34s ease-in-out infinite alternate}
+.gochat-robot .gr-leg,.gochat-robot .gr-arm{transform-box:fill-box;transform-origin:50% 0%}
+.gochat-robot .gr-leg-front{animation:gr-swing .34s ease-in-out infinite alternate}
+.gochat-robot .gr-leg-back{animation:gr-swing-r .34s ease-in-out infinite alternate}
+.gochat-robot .gr-arm-front{animation:gr-swing-r .34s ease-in-out infinite alternate}
+.gochat-robot .gr-arm-back{animation:gr-swing .34s ease-in-out infinite alternate}
+.gochat-robot .gr-antenna{transform-box:fill-box;transform-origin:center;animation:gr-blink .68s ease-in-out infinite}
+.gochat-robot .gr-speed{animation:gr-speed .34s ease-in-out infinite alternate}
+@keyframes gr-bob{from{transform:translateY(0) rotate(-1.5deg)}to{transform:translateY(-2.6px) rotate(1.5deg)}}
+@keyframes gr-swing{from{transform:rotate(26deg)}to{transform:rotate(-26deg)}}
+@keyframes gr-swing-r{from{transform:rotate(-26deg)}to{transform:rotate(26deg)}}
+@keyframes gr-blink{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.45);opacity:.65}}
+@keyframes gr-speed{from{transform:translateX(2.5px);opacity:.35}to{transform:translateX(-1.5px);opacity:1}}
+.gochat-head-robot{flex:none;display:flex;align-items:center}
+.gochat-head-robot .gochat-robot{width:36px;height:30px}
+.gochat-head-main{flex:1;min-width:0}
+/* Puchhne wala bubble — robot ke upar, band karne ka × saath */
+.gochat-prompt{position:relative;display:flex;align-items:center;gap:2px;background:#fff;color:#17352a;border:1.5px solid #dce8df;border-radius:16px 16px 4px 16px;box-shadow:0 12px 32px rgba(10,40,28,.24);padding:6px 6px 6px 14px;max-width:min(270px,calc(100vw - 32px));animation:gochat-prompt-in .35s ease-out,gochat-prompt-bob 2.4s ease-in-out .4s infinite}
+.gochat-prompt-main{background:none;border:0;padding:6px 2px;font-size:14.5px;font-weight:700;color:#0F4632;cursor:pointer;text-align:left;line-height:1.35;min-height:40px}
+.gochat-prompt-voice,.gochat-prompt-x{flex:none;width:38px;height:38px;border-radius:50%;border:0;cursor:pointer;display:grid;place-items:center}
+.gochat-prompt-voice{background:#E7F3EC;color:#0F4632}
+.gochat-prompt-voice:active{background:#CFE8D9}
+.gochat-prompt-x{background:transparent;color:#7a8a80;font-size:20px;line-height:1}
+@keyframes gochat-prompt-in{from{opacity:0;transform:translateY(10px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes gochat-prompt-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+/* Awaaz switch (header) + har jawab par Suno button */
+.gochat-voice{flex:none;width:44px;height:44px;border-radius:50%;border:1.5px solid rgba(255,255,255,.45);background:transparent;color:#fff;cursor:pointer;display:grid;place-items:center;opacity:.75}
+.gochat-voice.is-on{background:#F4C24A;border-color:#F4C24A;color:#0F4632;opacity:1}
+.gochat-listen{display:flex;align-items:center;gap:5px;margin-top:8px;border:1.5px solid #CFE0D4;background:#F2F8F4;color:#0F4632;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;min-height:36px}
+.gochat-listen:active{background:#DCEFE3}
+@media(max-width:700px){.gochat-robot{width:40px;height:33px}.gochat-btn{padding:0 15px 0 8px}}
+@media(prefers-reduced-motion:reduce){
+  .gochat-robot .gr-body,.gochat-robot .gr-leg,.gochat-robot .gr-arm,
+  .gochat-robot .gr-antenna,.gochat-robot .gr-speed,.gochat-prompt{animation:none}
+}
