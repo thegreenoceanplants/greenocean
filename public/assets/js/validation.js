@@ -151,7 +151,7 @@ const RULES={
     return NAME_RE.test(t)||'Naam aksharon me likho (Hindi ya English), kam se kam 2 akshar';},
   title:v=>{const t=v.trim(); if(t.length>80)return 'Name is too long — please keep it within 80 characters';
     return /^[\p{L}0-9][\p{L}\p{M}0-9 &.,'\/-]{1,79}$/u.test(t)||'Enter a name, 2–80 characters';},
-  email:v=>/^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/.test(v.trim())||'Sahi email likho, jaise name@gmail.com',
+  email:v=>/^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/.test(v.trim())||'Please enter a valid email.',
   phone:v=>!!normalizePhone(v)||'10-digit mobile number likho (6, 7, 8 ya 9 se shuru). +91 chalega — hum hata denge.',
   pin:v=>{const t=v.trim();
     if(!/^[1-9][0-9]{5}$/.test(t))return 'Enter a valid pincode.';
@@ -172,7 +172,7 @@ const RULES={
   note:v=>!hasScriptyText(v)||'Gift note me < > wale nishan nahi chalenge — saada sandesh likho',
   state:v=>INDIAN_STATES.includes(v.trim())||'Apna state chuno — list me se ek select karo',
   pass:v=>/^(?=.*[A-Za-z])(?=.*[0-9]).{8,}$/.test(v)||'Password kam se kam 8 akshar ka ho, ek akshar aur ek number ke saath',
-  login:v=>/^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/.test(v.trim())||!!normalizePhone(v)||'Apna email ya 10-digit mobile number likho (+91 chalega)',
+  login:v=>/^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/.test(v.trim())||!!normalizePhone(v)||'Please enter a valid email or 10-digit mobile number.',
   text:v=>v.trim().length>=3||'Bahut chhota hai — thoda aur likho',
   msg:v=>v.trim().length>=10||'Kam se kam 10 akshar likho, taaki hum madad kar sakein',
   price:v=>(+v>0&&+v<1000000)||'Enter an amount above 0',

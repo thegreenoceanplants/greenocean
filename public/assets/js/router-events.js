@@ -1081,7 +1081,14 @@ document.addEventListener('input',e=>{
   if(e.target&&e.target.name==='pin'&&e.target.closest('#coForm')){
     const msg=document.getElementById('pinMsg');
     if(msg)msg.innerHTML=String(e.target.value||'').replace(/[^0-9]/g,'').length===6?pinEstimateHTML(e.target.value):'';
+    /* 17 Dec — asal pincode type/change hote hi City/State bhar jayein,
+       aur bhara hua draft me bhi save ho (refresh par wapas mile) */
+    const coF=document.getElementById('coForm');
+    if(coF&&typeof autofillPinCityState==='function'&&autofillPinCityState(coF))saveCheckoutDraft(coF);
   }
+  if(e.target&&e.target.name==='pin'&&e.target.closest&&e.target.closest('#acForm')&&
+     typeof autofillPinCityState==='function')
+    autofillPinCityState(document.getElementById('acForm'));
   if(e.target&&['pin','city','state'].includes(e.target.name)&&e.target.closest&&e.target.closest('#coForm')&&
      typeof syncPinCityWarning==='function')syncPinCityWarning();
   if(e.target&&e.target.id==='pinInput'&&e.key==='Enter')e.preventDefault();
@@ -1096,7 +1103,19 @@ document.addEventListener('input',e=>{
      (purana email = coupon hate, total sahi; aakhri kadam par rukawat nahi) */
   if(e.target&&e.target.name==='email'&&e.target.closest&&e.target.closest('#coForm')&&
      typeof scheduleCouponEmailRecheck==='function')scheduleCouponEmailRecheck(); });
-document.addEventListener('change',e=>{if(e.target&&e.target.closest&&e.target.closest('#shopFilters'))shopFilterPreviewCount();});
+document.addEventListener('change',e=>{
+  if(e.target&&e.target.closest&&e.target.closest('#shopFilters'))shopFilterPreviewCount();
+  /* Browser autofill/paste se pincode aaye (input event na aaye) to bhi
+     City/State bhar jayein — manual badlav wala niyam waisa hi hai */
+  if(e.target&&e.target.name==='pin'&&e.target.closest&&e.target.closest('#coForm,#acForm')&&
+     typeof autofillPinCityState==='function'){
+    const f=e.target.closest('form');
+    if(f&&autofillPinCityState(f)&&f.id==='coForm'){
+      saveCheckoutDraft(f);
+      if(typeof syncPinCityWarning==='function')syncPinCityWarning();
+    }
+  }
+});
 /* Dusre tab me cart/wishlist badle to ye tab bhi turant sync ho jaye —
    purana total kabhi na dikhe. */
 window.addEventListener('storage',e=>{

@@ -498,6 +498,10 @@ function pinCityWarning(pin,city){
   const want=PIN_CITY[p.slice(0,3)]; if(!want)return '';
   const norm=x=>x.toLowerCase().replace(/[^a-z]/g,'');
   if(want.some(w=>norm(w)===norm(c)))return '';
+  /* 17 Dec — pincode se apne aap bhara jila (Mumbai Suburban, East
+     Singhbhum) chetaavni na de; chetaavni sirf asal mel-na-khane par. */
+  const info=(typeof realPinInfo==='function')?realPinInfo(p):null;
+  if(info&&norm(pinCityName(info.district))===norm(c))return '';
   return `⚠ Pincode ${p} ${want[0]} ka lagta hai, lekin sheher “${c}” likha hai — ek baar check kar lo. Galat ho to theek kar do; order isse rukega nahi.`;
 }
 function syncPinCityWarning(){
@@ -511,6 +515,53 @@ function syncPinCityWarning(){
     el.textContent=warn;
   }else if(el)el.remove();
   return warn;
+}
+/* 17 Dec — checkout me pincode asal ho to City/State apne aap bhar
+   jayein (jila = city, rajya = state), customer ko khud na bharna
+   pade. Jila naam saaf karke: "Bengaluru (Urban)" -> "Bengaluru",
+   "North 24 Parganas" -> "North Parganas" — bhara naam city jaanch
+   (akshar/space/./-) me kabhi na atke. Customer badal sakta hai. */
+function pinCityName(district){
+  const c=String(district||'').replace(/\([^)]*\)/g,' ').replace(/&/g,' and ')
+    .replace(/[^A-Za-z .-]/g,' ').replace(/\s+/g,' ')
+    .replace(/\s+([.-])/g,'$1').trim().replace(/^[.-]+|[.-]+$/g,'').trim();
+  return (c||String(district||'').trim()).slice(0,60);
+}
+/* Asal pincode -> {city,state}; farzi/adhoora -> null (kuch na bharo,
+   "This pincode does not exist..." sandesh jaisa hai waisa rahe). */
+function pinCityState(pin){
+  const p=String(pin||'').replace(/[^0-9]/g,'');
+  if(typeof realPinInfo!=='function')return null;
+  const info=realPinInfo(p); if(!info)return null;
+  const state=(typeof INDIAN_STATES!=='undefined'&&INDIAN_STATES.includes(info.state))?info.state:'';
+  return {city:pinCityName(info.district),state};
+}
+/* Form ke city/state pincode se bharo.
+   - initialOnly (page khulte/draft restore par): sirf KHALI khane
+     bharo — customer ka pehle likha sheher/state kabhi na mite.
+   - pin badalne par: dono dobara bharo; usi pin par dobara nahi,
+     taaki beech me kiya manual badlav bacha rahe.
+   State khana na ho (account form) to sirf city bharta hai. */
+function autofillPinCityState(form,initialOnly){
+  if(!form||typeof pinCityState!=='function')return false;
+  const pinEl=form.querySelector('[name="pin"]'); if(!pinEl)return false;
+  const pin=String(pinEl.value||'').replace(/[^0-9]/g,'');
+  const cs=pinCityState(pin); if(!cs)return false;
+  if(!initialOnly&&form.dataset&&form.dataset.pinAutofill===pin)return false;
+  const cityEl=form.querySelector('[name="city"]'), stateEl=form.querySelector('[name="state"]');
+  let changed=false;
+  if(cityEl&&cs.city&&(!initialOnly||!String(cityEl.value||'').trim())&&cityEl.value!==cs.city){
+    cityEl.value=cs.city; changed=true;
+  }
+  if(stateEl&&cs.state&&(!initialOnly||!String(stateEl.value||'').trim())&&stateEl.value!==cs.state){
+    stateEl.value=cs.state; changed=true;
+  }
+  if(form.dataset)form.dataset.pinAutofill=pin;
+  /* Bhara khana purani laal galti ke saath na dikhe */
+  [cityEl,stateEl].forEach(el=>{
+    if(el&&el.classList&&el.classList.contains('bad')&&typeof markField==='function')markField(el);
+  });
+  return changed;
 }
 /* Round 14 — care chips Hinglish me dikhao. Sirf dikhane ka roop
    badalta hai, admin ki asal value/store data waisa hi rehta hai.
@@ -751,6 +802,14 @@ function viewCheckout(){
   /* Cart/product page par chuna delivery pincode checkout me pehle
      se bhara mile — draft me pin na ho ya khali ho tab bhi. */
   if(!/^[1-9][0-9]{5}$/.test(String(u.pin||'').trim())&&savedPin())u.pin=savedPin();
+  /* 17 Dec — pincode pehle se bhara ho to City/State bhi bhare milein.
+     Sirf khali khane: draft/session me customer ka likha sheher ya
+     state ho to wahi rahega, upar nahi likha jayega. */
+  const coPinCS=(typeof pinCityState==='function')?pinCityState(u.pin):null;
+  if(coPinCS){
+    if(!String(u.city||'').trim())u.city=coPinCS.city;
+    if(!String(u.state||'').trim()&&coPinCS.state)u.state=coPinCS.state;
+  }
   const itemRows=DB.cart.map(l=>{const p=prod(l.id);return p?`<div class="checkout-item"><span class="checkout-item-img">${pic(p,'thumb')}</span><span class="checkout-item-copy"><b>${esc(p.name)}</b><small>${esc(p.sub||'Nursery fresh')}</small><span>Qty ${l.qty}</span></span><b>${money(p.price*l.qty)}</b></div>`:''}).join('');
   return header()+`<main class="checkout-page"><div class="wrap checkout-flow">
     <div class="checkout-topline"><a href="#/cart" class="checkout-back-link">${ic('back',15)} Back to basket</a><span>${ic('lock',13)} Secure checkout</span></div>
@@ -759,7 +818,7 @@ function viewCheckout(){
       ${[['1','Basket','cart'],['2','Address','pin'],['3','Summary','doc'],['4','Payment','wallet']].map((x,i)=>`<div class="checkout-step ${CO_STEP===i+1?'active':''} ${CO_STEP>i+1?'done':''}" data-co-step="${i+1}"><span class="checkout-step-dot">${CO_STEP>i+1?ic('check',13):x[0]}</span><span><b>${x[1]}</b><small>${i===0?'Review items':i===1?'Delivery details':i===2?'Coupon & total':'Choose payment'}</small></span></div>`).join('')}
     </div>
 
-    <form id="coForm" class="checkout-shell" novalidate>
+    <form id="coForm" class="checkout-shell" novalidate data-pin-autofill="${coPinCS?esc(String(u.pin).trim()):''}">
       <div id="coErr" class="checkout-form-error"></div>
       <input type="text" name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">
 
@@ -1176,6 +1235,10 @@ function viewAccount(){
   const complete=[u.name,u.phone,u.address,u.city,u.pin].filter(x=>String(x||'').trim()).length;
   const score=Math.round((complete/5)*100);
   const latestItems=latest&&Array.isArray(latest.items)?latest.items:[];
+  /* 17 Dec — account me saved pincode asal ho aur city khali ho to
+     jila bhara dikhe (save customer khud karega, session nahi badla) */
+  const acPinCS=(typeof pinCityState==='function')?pinCityState(u.pin):null;
+  const acCity=String(u.city||'').trim()?u.city:((acPinCS&&acPinCS.city)||'');
   return accountHeader(u)+`<main class="account-page"><div class="account-shell">
     <div class="account-nav-wrap"><aside class="account-nav" aria-label="Account navigation">
       <div class="account-nav-user"><span class="account-nav-avatar">${esc(initials)}</span><span><b>${esc(first)}</b><small>${esc(u.email)}</small></span></div>
@@ -1215,7 +1278,7 @@ function viewAccount(){
       <div class="account-content-grid">
         <section class="account-card account-profile">
           <div class="account-card-head"><span class="acct-ico">${ic('user',19)}</span><div><h2>Profile & delivery details</h2><p>These details help us make checkout and delivery faster.</p></div><span class="head-meta">${score}% complete</span></div>
-          <form id="acForm" novalidate>
+          <form id="acForm" novalidate data-pin-autofill="${acPinCS?esc(String(u.pin).trim()):''}">
             <div class="row2">
               <div class="field"><label>Full name</label><div class="ifield"><span class="ico">${ic('user',17)}</span><input class="inp" id="accountName" name="name" type="text" data-v="name" data-label="Full name" maxlength="60" value="${esc(u.name||'')}" placeholder="Enter your full name"></div></div>
               <div class="field"><label><span class="account-label-ico">${ic('mail',14)}</span>Email address</label><div class="account-email-wrap"><span class="mailico">${ic('mail',16)}</span><input class="inp" type="email" value="${esc(u.email)}" disabled aria-label="Account email address"><span class="account-verified">${ic('check',12)} Verified</span></div></div>
@@ -1223,7 +1286,7 @@ function viewAccount(){
             <div class="field"><label><span class="account-label-ico">${ic('phone',14)}</span>Mobile number</label><div class="account-phone-wrap"><span class="account-phone-prefix"><b>+91</b></span><input class="inp" name="phone" type="tel" data-v="phone" data-label="Mobile number" inputmode="numeric" value="${esc(ph)}" placeholder="Enter 10-digit mobile number"></div></div>
             <div class="field"><label><span class="account-label-ico">${ic('pin',14)}</span>Delivery address</label><textarea class="inp" name="address" data-v="address" data-label="Address" maxlength="300" placeholder="House number, street, area, landmark">${esc(u.address||'')}</textarea><small class="hint">Pata 300 akshar ke andar rakho — <span data-char-count="300" data-count-trim="1"${String(u.address||'').trim().length>300?' class="over"':''}>${String(u.address||'').trim().length}</span>/300</small></div>
             <div class="row2">
-              <div class="field"><label><span class="account-label-ico">${ic('home',14)}</span>City</label><div class="ifield"><span class="ico">${ic('home',16)}</span><input class="inp" name="city" type="text" data-v="city" data-label="City" maxlength="60" value="${esc(u.city||'')}" placeholder="Enter your city"></div></div>
+              <div class="field"><label><span class="account-label-ico">${ic('home',14)}</span>City</label><div class="ifield"><span class="ico">${ic('home',16)}</span><input class="inp" name="city" type="text" data-v="city" data-label="City" maxlength="60" value="${esc(acCity)}" placeholder="Enter your city"></div></div>
               <div class="field"><label><span class="account-label-ico">${ic('pin',14)}</span>Pincode</label><div class="ifield"><span class="ico">${ic('pin',16)}</span><input class="inp" name="pin" type="tel" data-v="pin" data-label="Pincode" inputmode="numeric" value="${esc(u.pin||'')}" placeholder="Enter 6-digit pincode"></div></div>
             </div>
             <div class="account-form-actions"><button class="btn btn-primary account-save" type="submit">${ic('check',15)} Save profile</button><div class="account-safe">${ic('shield',15)}<span>Your account data is used for your Green Ocean orders and support.</span></div></div>
