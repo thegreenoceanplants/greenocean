@@ -3,9 +3,12 @@
    instant answers from the store's own settings, and a WhatsApp hand-off
    when a person is needed. Nothing typed here is sent to or saved on a
    server — the conversation lives only in this browser tab. */
-const GO_CHAT={open:false,started:false,msgs:[]};
+const GO_CHAT={open:false,started:false,msgs:[],lastPlantId:''};
 try{const saved=JSON.parse(sessionStorage.getItem('go_chat_msgs')||'[]');
-  if(Array.isArray(saved)&&saved.length){GO_CHAT.msgs=saved.slice(-40);GO_CHAT.started=true;}}catch(e){}
+  if(Array.isArray(saved)&&saved.length){GO_CHAT.msgs=saved.slice(-40);GO_CHAT.started=true;}
+  GO_CHAT.lastPlantId=sessionStorage.getItem('go_chat_last_plant')||'';}catch(e){}
+function chatRememberPlant(p){ if(!p||!p.id)return; GO_CHAT.lastPlantId=p.id;
+  try{sessionStorage.setItem('go_chat_last_plant',p.id);}catch(e){} }
 function chatPersist(){ try{sessionStorage.setItem('go_chat_msgs',JSON.stringify(GO_CHAT.msgs.slice(-40)));}catch(e){} }
 const CHAT_GREETING_HINGLISH='Namaste! Green Ocean me swagat hai. Plant, delivery ya apne order ke baare me kuch bhi puchho — ya neeche wala koi sawaal dabao.';
 /* Purana English default greeting settings me saved ho sakta hai — wo
@@ -13,6 +16,14 @@ const CHAT_GREETING_HINGLISH='Namaste! Green Ocean me swagat hai. Plant, deliver
    Owner ka apna likha greeting jaisa hai waisa rahe. */
 const CHAT_GREETING_OLD_DEFAULT='Namaste! Welcome to Green Ocean. Ask us about plants, delivery or your order — or tap a question below.';
 const CHAT_GREETING_EN='Namaste! Welcome to Green Ocean. Ask us about plants, delivery or your order — or tap a question below.';
+const CHAT_GREETING_DEV='नमस्ते! Green Ocean में स्वागत है। पौधे, डिलीवरी या अपने ऑर्डर के बारे में कुछ भी पूछिए — या नीचे वाला कोई सवाल दबाइए।';
+/* Teen bhasha: graahak jis bhasha me puchhe, usi me jawab —
+   Devanagari → Devanagari, English → English, Hinglish → Hinglish. */
+function chatLang(text){
+  if(/[\u0900-\u097F]/.test(String(text||'')))return 'dev';
+  return chatIsHinglish(text)?'hi':'en';
+}
+function chatPick(lang,dev,hi,en){return lang==='dev'?dev:lang==='en'?en:hi;}
 function chatCfg(){
   const s=(typeof DB!=='undefined'&&DB.settings)||{};
   const c=s.chat&&typeof s.chat==='object'?s.chat:{};
@@ -29,7 +40,7 @@ function chatCfg(){
 function chatDefaultFaqs(){
   const s=(typeof DB!=='undefined'&&DB.settings)||{};
   const free=s.freeShipAbove??499, fee=s.shipFee??59;
-  return [
+  const faqs=[
     {q:'Mera order kahan hai?',qEn:'Where is my order?',keywords:'track order status where parcel kahan pahuncha mera order kab aayega order id',
      a:'Apna order kabhi bhi Track Order page par dekh sakte ho — sirf order ID aur mobile number chahiye, login ki zaroorat nahi. Yahan dabao: #/track',
      aEn:'You can check your order any time on the Track Order page — you only need your order ID and mobile number, no login needed. Tap here: #/track'},
@@ -44,8 +55,8 @@ function chatDefaultFaqs(){
        ?'Yes, COD (Cash on Delivery) is available — you pay when your plant arrives. You can also pay online by UPI or card at checkout, whichever is easier.'
        :'COD is not available right now. You can pay online by UPI or card at checkout.'},
     {q:'Plant kharab aaya to?',qEn:'Plant arrived damaged?',keywords:'damaged broken return replacement refund guarantee unhealthy dead toota kharab murjha gaya paisa wapas',
-     a:'Har plant par hamari 7-Day Healthy Plant Guarantee hai. Plant toota ya kharab pahunche to delivery ke 7 din ke andar plant aur box ki photo ke saath batao — replacement bhejenge ya approval ke 5–7 working days me paisa wapas karenge.',
-     aEn:'Every plant carries our 7-Day Healthy Plant Guarantee. If a plant arrives broken or unhealthy, tell us within 7 days with a photo of the plant and box — we will send a replacement or refund you within 5–7 working days of approval.'},
+     a:'Har plant par hamari 7-Day Healthy Plant Guarantee hai. Plant toota ya kharab pahunche to delivery ke 7 din ke andar plant aur box ki photo WhatsApp '+chatWaDisplay()+' par bhejo — replacement bhejenge ya approval ke 5–7 working days me paisa wapas karenge. Poori jaankari: #/page/returns',
+     aEn:'Every plant carries our 7-Day Healthy Plant Guarantee. If a plant arrives broken or unhealthy, send a photo of the plant and box on WhatsApp '+chatWaDisplay()+' within 7 days of delivery — we will send a replacement or refund you within 5–7 working days of approval. Full details: #/page/returns'},
     {q:'Plant ki dekhbhal',qEn:'Plant care help',keywords:'care water watering sunlight light yellow leaves dying soil paani pani dhoop roshni peele patte dekhbhal',
      a:'Zyadaatar indoor plants ko tez lekin seedhi-nahi roshni pasand hai, aur paani tabhi do jab upar ki mitti sookhi lage — zyada paani kam paani se zyada nuksan karta hai. Har plant ke page par uski roshni aur paani ki jaankari likhi hai. Phir bhi samajh na aaye to WhatsApp par photo bhejo, hum bata denge.',
      aEn:'Most indoor plants like bright but indirect light, and water only when the top soil feels dry — over-watering hurts more than under-watering. Every plant page lists its light and water needs. Still unsure? Send us a photo on WhatsApp and we will guide you.'},
@@ -68,6 +79,22 @@ function chatDefaultFaqs(){
      a:'Dispatch se pehle Your Orders page se bina koi charge diye cancel kar sakte ho. Dispatch ke baad cancel nahi hota. Address badalna hai to order ID ke saath WhatsApp par jaldi message karo.',
      aEn:'You can cancel free of charge from Your Orders before dispatch. After dispatch, cancellation is not possible. To change the address, message us quickly on WhatsApp with your order ID.'}
   ];
+  /* Devanagari roop — graahak Hindi me puchhe to chip aur jawab dono Hindi me */
+  const dev=[
+    ['मेरा ऑर्डर कहाँ है?','अपना ऑर्डर कभी भी Track Order page पर देख सकते हैं — सिर्फ़ order ID और mobile number चाहिए, login की ज़रूरत नहीं। यहाँ दबाइए: #/track'],
+    ['डिलीवरी कितने दिन में?','पूरे भारत में डिलीवरी आम तौर पर 2–6 working days में हो जाती है। पौधे Monday से Thursday भेजे जाते हैं ताकि weekend पर warehouse में न रुकें। ₹'+free+' या उससे बड़े order पर डिलीवरी FREE है; उससे कम पर ₹'+fee+' डिलीवरी charge लगता है।'],
+    ['COD है क्या?',s.codEnabled!==false?'हाँ, COD (Cash on Delivery) है — पैसा पौधा मिलने पर देना है। चाहें तो checkout पर UPI या card से online भी दे सकते हैं।':'COD अभी उपलब्ध नहीं है। Checkout पर UPI या card से online payment कर सकते हैं।'],
+    ['पौधा खराब आया तो?','हर पौधे पर हमारी 7-Day Healthy Plant Guarantee है। पौधा टूटा या खराब पहुँचे तो डिलीवरी के 7 दिन के अंदर पौधे और box की photo WhatsApp '+chatWaDisplay()+' पर भेजिए — replacement भेजेंगे या approval के 5–7 working days में पैसा वापस करेंगे। पूरी जानकारी: #/page/returns'],
+    ['पौधे की देखभाल','ज़्यादातर घर के पौधों को तेज़ लेकिन सीधी-नहीं रोशनी पसंद है, और पानी तभी दीजिए जब ऊपर की मिट्टी सूखी लगे — ज़्यादा पानी कम पानी से ज़्यादा नुकसान करता है। हर पौधे के page पर उसकी रोशनी और पानी की जानकारी लिखी है। फिर भी समझ न आए तो WhatsApp पर photo भेजिए, हम बता देंगे।'],
+    ['ऑफ़र / पहला ऑर्डर','नए ग्राहक पहले order पर code FREESHIP लगाएँ — डिलीवरी बिल्कुल free हो जाएगी। एक order पर एक ही coupon लगता है।'],
+    ['Bulk / gift ऑर्डर','Bulk और gift order खुशी से लेते हैं — शादी के return gift, office के पौधे, events। WhatsApp पर quantity और शहर बताइए, सबसे अच्छी कीमत बता देंगे।'],
+    ['Loyalty stamp और free gift','हर complete order पर आपको 1 loyalty stamp मिलता है। 5 stamp पूरे होते ही अगले order में एक FREE surprise gift (पौधा या plant food) जुड़ जाता है — checkout पर बस “Add my free surprise gift” tick करना है। आपके stamp Account page पर दिखते हैं (sign in करके देखिए)।'],
+    ['Wishlist दूसरे phone में?','Sign in करके wishlist में जो पौधा save करेंगे, वह आपके account में रहता है — दूसरे phone पर sign in करते ही वही list दिखेगी। बिना sign in के wishlist सिर्फ़ इसी phone/browser में रहती है।'],
+    ['Password भूल गया','कोई बात नहीं। Sign in page पर “Forgot password?” दबाइए, अपना email लिखिए — reset link email पर आ जाएगा, उससे नया password बना लीजिए। सिर्फ़ mobile number से account बनाया था तो WhatsApp पर message कीजिए, हम मदद करेंगे।'],
+    ['Order cancel करना है','Dispatch से पहले Your Orders page से बिना कोई charge दिए cancel कर सकते हैं। Dispatch के बाद cancel नहीं होता। Address बदलना है तो order ID के साथ WhatsApp पर जल्दी message कीजिए।']
+  ];
+  faqs.forEach((f,i)=>{if(dev[i]){f.qDev=dev[i][0];f.aDev=dev[i][1];}});
+  return faqs;
 }
 function chatIsOpenNow(cfg){
   try{
@@ -78,7 +105,12 @@ function chatIsOpenNow(cfg){
 }
 function chatEsc(t){return String(t==null?'':t).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
 function chatLinkify(t,lang){
-  return chatEsc(t).replace(/#\/[a-z]+(?:\/[A-Za-z0-9_-]+)?/g,m=>'<a href="'+m+'" data-chat-link="1">'+(m==='#/track'?'Track Order page':m.indexOf('#/product/')===0?(lang==='en'?'View this plant':'Ye plant dekho'):m)+'</a>');
+  return chatEsc(t).replace(/#\/[a-z]+(?:\/[A-Za-z0-9_-]+)?/g,m=>'<a href="'+m+'" data-chat-link="1">'+(m==='#/track'?'Track Order page':m==='#/page/returns'?chatPick(lang||'hi','Returns page देखिए','Returns page dekho','Returns page'):m.indexOf('#/product/')===0?chatPick(lang||'hi','यह पौधा देखिए','Ye plant dekho','View this plant'):m)+'</a>');
+}
+/* WhatsApp number graahak ko 10-digit me dikhao (9718985034) */
+function chatWaDisplay(){
+  const n=typeof waNumber==='function'?waNumber():'';
+  return n.length===12?n.slice(2):n;
 }
 function chatWhatsAppLink(question){
   const n=typeof waNumber==='function'?waNumber():'';
@@ -145,6 +177,9 @@ const CHAT_DEVANAGARI_ALIASES=[
   ['मिलेगा','milega'],['मिलेगी','milegi'],['चाहिए','chahiye'],['मेरा','mera'],['मेरी','meri'],
   ['मुझे','mujhe'],['बताओ','batao'],['बताइए','bataiye'],['पहला','pehla'],['पहले','pehle'],
   ['दिन','din'],['पौधे','plant'],['पौधा','plant'],['प्लांट','plant'],['गमला','pot'],
+  ['सस्ता','sasta'],['सस्ती','sasti'],['अंदर','andar'],['दूँ','du'],['दूं','du'],['देना','dena'],
+  ['सुरक्षित','surakshit'],['पालतू','pet'],['बिल्ली','billi'],['कुत्ता','kutta'],['फोटो','photo'],
+  ['लक्ष्मी कमल','lakshmi kamal'],['कमल','kamal'],['ऑर्किड','orchid'],['कितनी कीमत','keemat kitni'],
   ['जेड','jade'],['एरेका','areca'],['एरिका','areca'],['पाम','palm'],['मनी','money'],['स्नेक','snake'],
   ['हैं','hai'],['है','hai'],['में','mein'],['की','ki'],['का','ka'],['के','ke'],['को','ko'],
   ['से','se'],['पर','par'],['और','aur'],['भी','bhi'],['नहीं','nahi'],
@@ -227,8 +262,37 @@ function chatCareHi(v){
   for(const [re,to] of map)if(re.test(t))return t.replace(re,to);
   return t;
 }
-function chatCareLines(p,hi){
+function chatCareDev(v){
+  let t=String(v||'').trim();
+  const map=[
+    [/^twice a week$/i,'हफ्ते में दो बार'],[/^once a week$/i,'हफ्ते में एक बार'],
+    [/^weekly$/i,'हफ्ते में एक बार'],[/^daily in summer$/i,'गर्मी में रोज़'],
+    [/^daily$/i,'रोज़'],[/^refill reservoir weekly$/i,'रिज़र्वॉयर हफ्ते में एक बार भरिए'],
+    [/^every ([0-9]+[–-][0-9]+) days$/i,'हर $1 दिन में'],
+    [/^every ([0-9]+) days$/i,'हर $1 दिन में'],
+    [/^bright indirect$/i,'तेज़ लेकिन सीधी-नहीं रोशनी'],
+    [/^indirect sunlight$/i,'सीधी-नहीं धूप वाली रोशनी'],
+    [/^indirect$/i,'सीधी-नहीं रोशनी'],
+    [/^low to bright indirect$/i,'कम से तेज़ सीधी-नहीं रोशनी'],
+    [/^low light fine$/i,'कम रोशनी में भी चलेगा'],
+    [/^bright light$/i,'तेज़ रोशनी'],[/^bright direct sun$/i,'तेज़ सीधी धूप'],
+    [/^full sun$/i,'पूरी धूप'],[/^shade to indirect$/i,'छाँव से सीधी-नहीं रोशनी तक'],
+    [/^keep away from pets$/i,'पालतू जानवरों से दूर रखिए'],
+    [/^pet friendly$/i,'पालतू जानवरों के लिए सुरक्षित'],
+    [/^pet safe in small doses$/i,'थोड़ी मात्रा में पालतू जानवरों के लिए सुरक्षित'],
+    [/^mildly toxic if chewed$/i,'चबाया जाए तो हल्का ज़हरीला हो सकता है']
+  ];
+  for(const [re,to] of map)if(re.test(t))return t.replace(re,to);
+  return t;
+}
+function chatCareLines(p,hi,lang){
   const c=p.care||{},lines=[];
+  if(lang==='dev'){
+    if(c.light&&c.light!=='—')lines.push('रोशनी: '+chatCareDev(c.light));
+    if(c.water&&c.water!=='—')lines.push('पानी: '+chatCareDev(c.water));
+    if(c.pet&&c.pet!=='—')lines.push('पालतू जानवर: '+chatCareDev(c.pet));
+    return lines;
+  }
   if(hi){
     if(c.light&&c.light!=='—')lines.push('Roshni: '+chatCareHi(c.light));
     if(c.water&&c.water!=='—')lines.push('Paani: '+chatCareHi(c.water));
@@ -240,8 +304,19 @@ function chatCareLines(p,hi){
   if(c.pet&&c.pet!=='—')lines.push('Pets: '+c.pet);
   return lines;
 }
-function chatUsefulLine(p,hi){
+function chatUsefulLine(p,hi,lang){
   const hay=(p.name+' '+(p.sub||'')+' '+(p.desc||'')).toLowerCase(),bits=[];
+  if(lang==='dev'){
+    if(/air|filter/.test(hay))bits.push('घर की हवा ताज़ा रखने में मदद करता है');
+    if(/healer|gel|skin|burn/.test(hay))bits.push('ताज़ा जेल हल्की जलन और त्वचा की देखभाल में काम आता है');
+    if(/good luck|prosperity|fortune/.test(hay))bits.push('शुभ और समृद्धि का प्रतीक माना जाता है');
+    if(/bloom|flower/.test(hay))bits.push('सुंदर फूल पूरे कमरे की शान बढ़ा देते हैं');
+    if(/gift/.test(hay))bits.push('तोहफ़े के लिए तैयार सेट है');
+    if(/reservoir|self-watering/.test(hay))bits.push('मिट्टी कई दिन नम रखता है, यात्रा पर जाने वालों के लिए आसान');
+    if(/soil mix|cocopeat|compost/.test(hay))bits.push('तैयार पॉटिंग मिक्स है, बदबू या कीड़े नहीं');
+    if(!bits.length)bits.push('जगह में शांत हरियाली जोड़ता है');
+    return bits.join('; ');
+  }
   if(hi){
     if(/air|filter/.test(hay))bits.push('ghar ki hawa taaza rakhne me madad karta hai');
     if(/healer|gel|skin|burn/.test(hay))bits.push('taaza gel halki jalan aur skin care me kaam aata hai');
@@ -263,7 +338,15 @@ function chatUsefulLine(p,hi){
   if(!bits.length)bits.push('adds calm greenery to the space');
   return bits.join('; ');
 }
-function chatPlacementLine(p,hi){
+function chatPlacementLine(p,hi,lang){
+  if(lang==='dev'){
+    const light=((p.care||{}).light||'').toLowerCase(),cat=chatCatName(p).toLowerCase();
+    if(/planter|pot|soil|essential/.test(cat))return 'किसी भी घर या बालकनी के पौधे के साथ इस्तेमाल कीजिए।';
+    if(/full sun/.test(light)||(/(^| )direct sun/.test(light)&&!/indirect/.test(light)))return 'बाहर सबसे अच्छा — बालकनी या छत जहाँ अच्छी धूप आए।';
+    if(/low|shade/.test(light))return 'घर के अंदर खुश रहेगा — लिविंग रूम, बेडरूम या ऑफ़िस का कोना, खिड़की से दूर भी चलेगा।';
+    if(/bright/.test(light))return 'घर के अंदर तेज़ रोशनी वाली खिड़की के पास, कड़क दोपहर की धूप से दूर।';
+    return 'घर के अंदर सीधी-नहीं रोशनी में, या छाँव वाली बालकनी में।';
+  }
   if(hi){
     const light=((p.care||{}).light||'').toLowerCase(),cat=chatCatName(p).toLowerCase();
     if(/planter|pot|soil|essential/.test(cat))return 'Kisi bhi indoor ya balcony plant ke saath use karo.';
@@ -279,7 +362,14 @@ function chatPlacementLine(p,hi){
   if(/bright/.test(light))return 'Indoors near a bright window, away from harsh afternoon sun.';
   return 'Indoors in indirect light, or a shaded balcony.';
 }
-function chatMistakesLine(p,hi){
+function chatMistakesLine(p,hi,lang){
+  if(lang==='dev'){
+    const light=((p.care||{}).light||'').toLowerCase();
+    const bits=['ज़्यादा पानी देना (पानी से पहले मिट्टी जाँचिए)','बिना छेद वाला गमला'];
+    if(/indirect|low|shade/.test(light))bits.push('कड़क सीधी धूप में रखना');
+    if(/full sun/.test(light)||(/(^| )direct/.test(light)&&!/indirect/.test(light)))bits.push('अँधेरे कोने में रखना');
+    return 'आम गलतियाँ: '+bits.join(', ')+'।';
+  }
   if(hi){
     const light=((p.care||{}).light||'').toLowerCase();
     const bits=['zyada paani dena (paani se pehle mitti check karo)','bina chhed wala gamla'];
@@ -293,7 +383,20 @@ function chatMistakesLine(p,hi){
   if(/full sun/.test(light)||(/(^| )direct/.test(light)&&!/indirect/.test(light)))bits.push('keeping it in a dark corner');
   return 'Common mistakes: '+bits.join(', ')+'.';
 }
-function chatStructuredStore(p,hi){
+function chatStructuredStore(p,hi,lang){
+  if(lang==='dev'){
+    const price=chatMoney(p.price)+(p.mrp>p.price?' (MRP '+chatMoney(p.mrp)+')':'');
+    const stock=Number(p.stock)>0?'स्टॉक में है — ऑर्डर कर सकते हैं।':'अभी स्टॉक में नहीं है।';
+    const care=chatCareLines(p,true,'dev');
+    const isPlant=chatIsPlant(p);
+    const lines=[p.name+' · '+price+'। '+stock];
+    if(care.length)lines.push('देखभाल: '+care.join(' · ')+(isPlant?'\nखाद: बढ़ने के मौसम (बसंत से बरसात) में महीने में एक बार हल्की तरल खाद; सर्दी में खाद बंद रखिए। सामान्य कमरे के तापमान में रखिए, ठंडी हवा और सीधी AC हवा से दूर।':''));
+    lines.push('खास बात: '+chatUsefulLine(p,true,'dev')+'।');
+    lines.push('कहाँ रखें: '+chatPlacementLine(p,true,'dev'));
+    if(isPlant)lines.push(chatMistakesLine(p,true,'dev'));
+    lines.push('#/product/'+p.id);
+    return lines.join('\n');
+  }
   const price=chatMoney(p.price)+(p.mrp>p.price?' (MRP '+chatMoney(p.mrp)+')':'');
   const stock=Number(p.stock)>0?(hi?'Stock me hai — order kar sakte ho.':'In stock — ready to order.'):(hi?'Abhi stock me nahi hai.':'Out of stock right now.');
   const care=chatCareLines(p,hi);
@@ -318,72 +421,112 @@ function chatStructuredStore(p,hi){
 }
 function chatProductAnswer(p,text){
   const q=' '+chatTokens(text).join(' ')+' ';
-  const hi=chatIsHinglish(text);
+  const lang=chatLang(text), hi=lang!=='en', dev=lang==='dev';
   const price=chatMoney(p.price)+(p.mrp>p.price?' (MRP '+chatMoney(p.mrp)+')':'');
-  const stock=Number(p.stock)>0?(hi?'Stock me hai — order kar sakte ho.':'In stock — ready to order.'):(hi?'Abhi stock me nahi hai.':'Out of stock right now.');
+  const stock=Number(p.stock)>0?chatPick(lang,'स्टॉक में है — ऑर्डर कर सकते हैं।','Stock me hai — order kar sakte ho.','In stock — ready to order.'):chatPick(lang,'अभी स्टॉक में नहीं है।','Abhi stock me nahi hai.','Out of stock right now.');
   const link='#/product/'+p.id;
-  const care=chatCareLines(p,hi);
+  const care=chatCareLines(p,hi,lang);
   const asksWater=/ paani | pani | water | watering /.test(q);
   const asksLight=/ light | roshni | dhoop | sunlight | sun | andhera | dark /.test(q);
   const asksPet=/ pet | cat | dog | billi | kutta /.test(q);
   const asksPrice=/ price | rate | kitna | kitne | cost | daam | dam /.test(q);
   const asksStock=/ stock | available | milega | hai kya | available hai /.test(q);
-  if(asksWater&&p.care&&p.care.water&&p.care.water!=='—')
+  if(asksWater&&p.care&&p.care.water&&p.care.water!=='—'){
+    if(dev)return p.name+' को पानी: '+chatCareDev(p.care.water)+'। आसान नियम — ऊपर की मिट्टी सूखी लगे तभी पानी दीजिए; ज़्यादा पानी कम पानी से ज़्यादा नुकसान करता है।\n'+p.name+' — '+price+'। '+stock+' '+link;
     return hi
       ? p.name+' ko paani: '+chatCareHi(p.care.water)+'. Asaan niyam — upar ki mitti sookhi lage tabhi paani do; zyada paani kam paani se zyada nuksan karta hai.\n'+p.name+' — '+price+'. '+stock+' '+link
       : 'Watering '+p.name+': '+p.care.water+'. A simple rule — water only when the top soil feels dry; over-watering hurts more than under-watering.\n'+p.name+' — '+price+'. '+stock+' '+link;
-  if(asksLight&&p.care&&p.care.light&&p.care.light!=='—')
+  }
+  if(asksLight&&p.care&&p.care.light&&p.care.light!=='—'){
+    if(dev)return p.name+' के लिए रोशनी: '+chatCareDev(p.care.light)+'।\n'+p.name+' — '+price+'। '+stock+' '+link;
     return hi
       ? p.name+' ke liye roshni: '+chatCareHi(p.care.light)+'.\n'+p.name+' — '+price+'. '+stock+' '+link
       : 'Light for '+p.name+': '+p.care.light+'.\n'+p.name+' — '+price+'. '+stock+' '+link;
-  if(asksPet&&p.care&&p.care.pet&&p.care.pet!=='—')
+  }
+  if(asksPet&&p.care&&p.care.pet&&p.care.pet!=='—'){
+    if(dev)return p.name+' और पालतू जानवर: '+chatCareDev(p.care.pet)+'।\n'+p.name+' — '+price+'। '+stock+' '+link;
     return hi
       ? p.name+' aur pets: '+chatCareHi(p.care.pet)+'.\n'+p.name+' — '+price+'. '+stock+' '+link
       : p.name+' and pets: '+p.care.pet+'.\n'+p.name+' — '+price+'. '+stock+' '+link;
+  }
   if(asksPrice||asksStock)
-    return p.name+' — '+price+'. '+stock+(care.length?'\n'+care.join('\n'):'')+'\n'+link;
-  return chatStructuredStore(p,hi);
+    return p.name+' — '+price+(dev?'। ':'. ')+stock+(care.length?'\n'+care.join('\n'):'')+'\n'+link;
+  return chatStructuredStore(p,hi,lang);
 }
-function chatListAnswer(title,list){
+function chatListAnswer(title,list,note){
   if(!list.length)return null;
-  return title+'\n'+list.slice(0,4).map(p=>'• '+p.name+' — '+chatMoney(p.price)+'  #/product/'+p.id).join('\n');
+  return title+'\n'+list.slice(0,4).map(p=>'• '+p.name+' — '+chatMoney(p.price)+(note&&note(p)?' ('+note(p)+')':'')+'  #/product/'+p.id).join('\n');
+}
+/* Plant aur mitti/gamla alag: keemat/budget me sirf asal plant gino,
+   warna "₹199 se plant" jaisi galat baat nikalti hai (₹199 mitti hai). */
+function chatIsPlant(p){
+  return !/planter|pot|soil|essential/i.test(chatCatName(p))&&!/soil mix|planter|pot set/i.test(p.name||'');
+}
+function chatCheapestPlant(){
+  const list=chatProducts().filter(p=>Number(p.stock)>0&&chatIsPlant(p)).sort((a,b)=>a.price-b.price);
+  return list[0]||null;
 }
 function chatRecommend(text){
-  const hi=chatIsHinglish(text);
+  const lang=chatLang(text), hi=lang!=='en', dev=lang==='dev';
   const q=' '+chatTokens(text).join(' ')+' ';
   const inStock=chatProducts().filter(p=>Number(p.stock)>0);
   const hay=p=>(p.name+' '+(p.sub||'')+' '+(p.desc||'')+' '+chatCatName(p)+' '+((p.care||{}).light||'')+' '+((p.care||{}).water||'')+' '+((p.care||{}).pet||'')).toLowerCase();
-  const budget=q.match(/(?:under|below|andar|tak|budget|max)\s*(?:rs|₹)?\s*(\d{3,5})/)||q.match(/(?:rs|₹)\s*(\d{3,5})\s*(?:under|andar|tak|ke andar|se kam)/);
+  /* Budget kai roop me aata hai: "200 ke andar", "under 300",
+     "₹500 tak", "sasta plant 200 me" — sab pakdo. */
+  const budget=q.match(/(?:under|below|andar|tak|budget|max|within)\s*(?:rs|₹|rupaye|rupees)?\s*(\d{2,5})/)
+    ||q.match(/(\d{2,5})\s*(?:ke andar|se kam|tak|under|below|rupaye|rupees)/)
+    ||q.match(/(?:sasta|sasti|cheapest|kam daam|kam price)[^0-9]{0,16}(\d{2,5})/);
   if(budget){
     const amt=+budget[1];
-    return chatListAnswer(hi?'₹'+amt+' ke andar ye plants milenge:':'₹'+amt+' and under, these plants are available:',inStock.filter(p=>p.price<=amt).sort((a,b)=>a.price-b.price))
-      ||(hi?'₹'+amt+' ke andar abhi stock me kuch nahi hai. Thoda budget badha kar dekho, ya WhatsApp par puchho — sabse achha option bata denge.':'Nothing in stock under ₹'+amt+' right now. Please try a slightly higher budget, or ask us on WhatsApp and we will suggest the best option.');
+    const plants=inStock.filter(p=>chatIsPlant(p)&&p.price<=amt).sort((a,b)=>a.price-b.price);
+    if(plants.length)return chatListAnswer(chatPick(lang,'₹'+amt+' के अंदर ये पौधे मिलेंगे:','₹'+amt+' ke andar ye plants milenge:','₹'+amt+' and under, these plants are available:'),plants);
+    const cheap=chatCheapestPlant();
+    const nonPlant=inStock.filter(p=>!chatIsPlant(p)&&p.price<=amt).sort((a,b)=>a.price-b.price)[0];
+    if(dev)return '₹'+amt+' के अंदर अभी कोई पौधा नहीं है।'+(cheap?' सबसे सस्ता पौधा '+cheap.name+' है — '+chatMoney(cheap.price)+'  #/product/'+cheap.id:'')
+        +(nonPlant?' ('+chatMoney(nonPlant.price)+' में सिर्फ़ '+nonPlant.name+' है, वह पौधा नहीं है।)':'')
+        +' चाहें तो WhatsApp पर पूछिए, सबसे अच्छा विकल्प बता देंगे।';
+    return hi
+      ?'₹'+amt+' ke andar abhi koi plant nahi hai.'+(cheap?' Sabse sasta plant '+cheap.name+' hai — '+chatMoney(cheap.price)+'  #/product/'+cheap.id:'')
+        +(nonPlant?' ('+chatMoney(nonPlant.price)+' me sirf '+nonPlant.name+' hai, wo plant nahi hai.)':'')
+        +' Chaaho to WhatsApp par puchho, sabse achha option bata denge.'
+      :'There is no plant under ₹'+amt+' right now.'+(cheap?' Our cheapest plant is '+cheap.name+' at '+chatMoney(cheap.price)+'  #/product/'+cheap.id:'')
+        +(nonPlant?' ('+nonPlant.name+' at '+chatMoney(nonPlant.price)+' is not a plant.)':'')
+        +' Please ask us on WhatsApp and we will suggest the best option.';
+  }
+  if(/ sasta | sasti | cheapest | sabse kam daam | kam daam wala /.test(q)){
+    const cheap=chatCheapestPlant();
+    if(cheap)return chatListAnswer(chatPick(lang,'सबसे सस्ते पौधे ये हैं:','Sabse saste plants ye hain:','Our cheapest plants are:'),
+      inStock.filter(p=>chatIsPlant(p)).sort((a,b)=>a.price-b.price));
   }
   if(/ pet | cat | dog | billi | kutta /.test(q)&&/ safe | friendly | surakshit | liye | wala | kaunsa | konsa | suggest | recommend /.test(q))
-    return chatListAnswer(hi?'Ye plants pets ke liye surakshit hain:':'These plants are pet-safe:',inStock.filter(p=>/friendly|safe/i.test((p.care||{}).pet||'')&&!/keep away|toxic/i.test((p.care||{}).pet||'')));
+    return chatListAnswer(chatPick(lang,'ये पौधे पालतू जानवरों के लिए सुरक्षित हैं:','Ye plants pets ke liye surakshit hain:','These plants are pet-safe:'),
+      inStock.filter(p=>/friendly|safe/i.test((p.care||{}).pet||'')&&!/keep away|toxic/i.test((p.care||{}).pet||'')),
+      p=>/small doses/i.test((p.care||{}).pet||'')
+        ?chatPick(lang,'थोड़ी मात्रा में सुरक्षित — ज़्यादा चबाए तो पालतू जानवर को तकलीफ़ हो सकती है, नज़र रखिए','thodi matra me surakshit — zyada chabaye to pet ko takleef ho sakti hai, nazar rakho','safe in small doses — chewing a lot can upset your pet, keep an eye on it')
+        :chatPick(lang,'पालतू जानवरों के लिए सुरक्षित','pets ke liye surakshit','pet friendly'));
   if(/ kam roshni | low light | andhera | dark | shade | bina dhoop | indoor /.test(q)&&/ plant | kaunsa | konsa | suggest | recommend | lu | chahiye | liye | wala /.test(q))
-    return chatListAnswer(hi?'Kam roshni me achhe chalne wale plants:':'Plants that do well in low light:',inStock.filter(p=>/low|shade|indirect/i.test((p.care||{}).light||'')));
+    return chatListAnswer(chatPick(lang,'कम रोशनी में अच्छे चलने वाले पौधे:','Kam roshni me achhe chalne wale plants:','Plants that do well in low light:'),inStock.filter(p=>/low|shade|indirect/i.test((p.care||{}).light||'')));
   if(/ beginner | pehla plant | first plant | asaan | easy | maintenance kam | kam dekhbhal | bhool jata | bhool jati /.test(q))
-    return chatListAnswer(hi?'Shuruaat ke liye asaan, kam dekhbhal wale plants:':'Easy, low-maintenance plants for beginners:',inStock.filter(p=>/low maintenance|neglect|forgives|survive/i.test(hay(p))||/succulent/i.test(chatCatName(p))));
+    return chatListAnswer(chatPick(lang,'शुरुआत के लिए आसान, कम देखभाल वाले पौधे:','Shuruaat ke liye asaan, kam dekhbhal wale plants:','Easy, low-maintenance plants for beginners:'),inStock.filter(p=>/low maintenance|neglect|forgives|survive/i.test(hay(p))||/succulent/i.test(chatCatName(p))));
   if(/ gift | gifting | uphaar | tohfa /.test(q))
-    return chatListAnswer(hi?'Ye tohfe ke liye bahut achhe rahenge:':'These make lovely gifts:',inStock.filter(p=>/combo|gift/i.test(hay(p))));
+    return chatListAnswer(chatPick(lang,'ये तोहफ़े के लिए बहुत अच्छे रहेंगे:','Ye tohfe ke liye bahut achhe rahenge:','These make lovely gifts:'),inStock.filter(p=>/combo|gift/i.test(hay(p))));
   if(/ air purif | hawa saaf | oxygen /.test(q))
-    return chatListAnswer(hi?'Hawa saaf karne wale plants:':'Air-purifying plants:',inStock.filter(p=>/air/i.test(hay(p))));
+    return chatListAnswer(chatPick(lang,'हवा साफ़ करने वाले पौधे:','Hawa saaf karne wale plants:','Air-purifying plants:'),inStock.filter(p=>/air/i.test(hay(p))));
   if(/ flowering | phool | flowers /.test(q))
-    return chatListAnswer(hi?'Dukaan me phool wale plants:':'Flowering plants in store:',inStock.filter(p=>/flower/i.test(chatCatName(p))));
+    return chatListAnswer(chatPick(lang,'दुकान में फूल वाले पौधे:','Dukaan me phool wale plants:','Flowering plants in store:'),inStock.filter(p=>/flower/i.test(chatCatName(p))));
   if(/ succulent /.test(q))
-    return chatListAnswer(hi?'Dukaan me succulents:':'Succulents in store:',inStock.filter(p=>/succulent/i.test(chatCatName(p))));
+    return chatListAnswer(chatPick(lang,'दुकान में सक्युलेंट:','Dukaan me succulents:','Succulents in store:'),inStock.filter(p=>/succulent/i.test(chatCatName(p))));
   if(/ kaunsa plant | konsa plant | suggest | recommend | plant lu | plant lun | plant chahiye | plants dikhao | plant dikhao | kya lu | kya lun /.test(q))
-    return chatListAnswer(hi?'Hamare sabse pasandeeda plants — batao kam roshni, pet-safe ya tohfa chahiye, to aur sahi chun kar dunga:':'Our most loved plants — tell me if you need low-light, pet-safe or a gift, and I will narrow it down:',inStock.slice().sort((a,b)=>(b.badge?1:0)-(a.badge?1:0)));
+    return chatListAnswer(chatPick(lang,'हमारे सबसे पसंदीदा पौधे — बताइए कम रोशनी, पालतू-सुरक्षित या तोहफ़ा चाहिए, तो और सही चुनकर दूँगा:','Hamare sabse pasandeeda plants — batao kam roshni, pet-safe ya tohfa chahiye, to aur sahi chun kar dunga:','Our most loved plants — tell me if you need low-light, pet-safe or a gift, and I will narrow it down:'),inStock.slice().sort((a,b)=>(b.badge?1:0)-(a.badge?1:0)));
   return null;
 }
 /* common plants people ask about that may not be in the store — used only to
    answer honestly ("not in store yet") instead of inventing care advice */
-const CHAT_KNOWN_PLANTS=['rose','gulab','tulsi','marigold','genda','bamboo','lucky bamboo','cactus','orchid','fern','mogra','jasmine','champa','neem','curry patta','pudina','mint','dhaniya','coriander','mirchi','tomato','tamatar','lemon','nimbu','mango','aam','banana','kela','coconut','nariyal','lavender','sunflower','surajmukhi','dahlia','petunia','bougainvillea','croton','dracaena','ficus','bonsai','kalanchoe','echeveria','haworthia','spider plant','pothos','philodendron','monstera','anthurium','aglaonema','syngonium','calathea','palm','cycas','ficus lyrata','fiddle','bird of paradise','strelitzia','adenium','plumeria','ixora','lantana','portulaca','moss rose','snake grass','mother in law','sansevieria','epipremnum','spathiphyllum','zamioculcas'];
+const CHAT_KNOWN_PLANTS=['lakshmi kamal','coin plant','pennywort','kamal','lotus','water lily','rose','gulab','tulsi','marigold','genda','bamboo','lucky bamboo','cactus','orchid','fern','mogra','jasmine','champa','neem','curry patta','pudina','mint','dhaniya','coriander','mirchi','tomato','tamatar','lemon','nimbu','mango','aam','banana','kela','coconut','nariyal','lavender','sunflower','surajmukhi','dahlia','petunia','bougainvillea','croton','dracaena','ficus','bonsai','kalanchoe','echeveria','haworthia','spider plant','pothos','philodendron','monstera','anthurium','aglaonema','syngonium','calathea','palm','cycas','ficus lyrata','fiddle','bird of paradise','strelitzia','adenium','plumeria','ixora','lantana','portulaca','moss rose','snake grass','mother in law','sansevieria','epipremnum','spathiphyllum','zamioculcas','rubber plant','money tree','christmas cactus','string of pearls','burro tail','sedum','crassula','aloe','agave','yucca','dieffenbachia','dumb cane','christmas tree','pine','amla','guava','amrud','papaya','papita','chilli','brinjal','baingan','methi','palak','spinach','aloo','potato','pyaz','onion','lahsun','garlic','adrak','ginger','haldi','turmeric'];
 const CHAT_NOT_PLANT=['indoor','outdoor','low','best','good','new','small','big','kaunsa','konsa','koi','ek','mera','mere','apna','healthy','green','flowering','damaged','broken','dead','unhealthy','sick','yellow','dying','track','cancel','order','gift','bulk','first','free','surprise','loyalty','reward','fresh','live','real','artificial','plastic','hanging','table','desk','office','home','balcony','terrace','garden','my','your','this','that','the','a','an','any','some','all','many','much','more','most','other','same','own','very','just','only','also','plants','plant',
 /* Round 9 — dukaan ke aam shabd plant ke naam nahi hain: "What is the
    delivery charge?" ko plant samajh kar dusra Hinglish jawab aa jata tha */
-'delivery','shipping','charge','charges','cost','fee','fees','price','cod','payment','pay','refund','return','returns','coupon','offer','discount','warranty','guarantee','pincode','dispatch','parcel','status','invoice','bill','total','amount','kitna','kitne','hai','hain','kya','kab','kaise','kahan'];
+'delivery','shipping','charge','charges','cost','fee','fees','price','keemat','daam','sasta','sasti','cheapest','cod','payment','pay','refund','return','returns','coupon','offer','discount','warranty','guarantee','pincode','dispatch','parcel','status','invoice','bill','total','amount','kitna','kitne','hai','hain','kya','kab','kaise','kahan','andar','budget','pet','safe','paani','pani','water','light','roshni','dhoop','care','dekhbhal'];
 function chatUnknownPlant(text){
   const q=' '+chatTokens(text).join(' ')+' ';
   const hit=CHAT_KNOWN_PLANTS.find(n=>q.includes(' '+n+' ')||q.includes(' '+n+' plant '));
@@ -396,8 +539,10 @@ function chatUnknownPlant(text){
     const words=all.filter(w=>!CHAT_GENERIC.includes(w));
     if(words.length)return words.join(' ');
   }
-  /* "<name> ki care", "<name> ke baare me", "what is <name>" */
-  const m2=q.match(/ ([a-z]+(?: [a-z]+){0,2}) (?:ki care|ka care|ke baare|ki jaankari|ki jankari|kaise ugaye|kaise lagaye) /)
+  /* "<name> ki care / ki keemat / milega kya", "<name> ke baare me",
+     "what is <name>" — keemat puchhne par bhi naam pakdo, warna
+     aam keemat wala jawab aa jata tha aur plant ka naam ghayab. */
+  const m2=q.match(/ ([a-z]+(?: [a-z]+){0,2}) (?:ki care|ka care|ke baare|ki jaankari|ki jankari|kaise ugaye|kaise lagaye|ki keemat|ka daam|ki price|ka price|milega|mil jayega|hai kya|chahiye) /)
     ||q.match(/ what is ([a-z]+(?: [a-z]+){0,2}) (?:plant )?\?? ?$/);
   if(m2){
     const all=m2[1].split(' ');
@@ -410,13 +555,28 @@ function chatUnknownPlant(text){
 /* Plants not in the store: free knowledge from Wikipedia (no key, no cost).
    Only a short summary in our own framing is shown, never the whole page,
    and general care guidance is labelled as general — no false certainty. */
-async function chatWikiSummary(name){
+async function chatWikiSummary(name,hi){
   const title=encodeURIComponent(name.replace(/\b\w/g,c=>c.toUpperCase()));
   const get=async url=>{
     const r=await fetch(url,{headers:{'Accept':'application/json'}});
     if(!r.ok)throw new Error('wiki '+r.status);
     return r.json();
   };
+  /* Hinglish sawaal par pehle Hindi Wikipedia — jawab apni bhasha me
+     mile to English paragraph chipkana nahi padta. */
+  if(hi){
+    try{
+      const s=await get('https://hi.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=3&srsearch='+encodeURIComponent(name+' पौधा'));
+      const hits=(s&&s.query&&s.query.search)||[];
+      for(const h of hits){
+        try{
+          const d=await get('https://hi.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(h.title));
+          if(d&&d.extract&&d.type!=='disambiguation'&&/[\u0900-\u097F]/.test(d.extract))
+            return {title:d.title||h.title,extract:d.extract,hindi:true};
+        }catch(e){}
+      }
+    }catch(e){}
+  }
   try{
     const d=await get('https://en.wikipedia.org/api/rest_v1/page/summary/'+title);
     if(d&&d.extract&&d.type!=='disambiguation')return {title:d.title||name,extract:d.extract};
@@ -441,14 +601,39 @@ function chatShorten(t,max){
   for(const s of sentences){ if((out+s).length>max)break; out+=s; }
   return (out||clean.slice(0,max)).trim();
 }
+/* Dukaan me na ho to milta-julta plant sujhao — graahak khaali haath
+   na jaye. Succulent jaisa naam → succulent, phool wala → flowering,
+   warna sabse saste plant. */
+function chatSimilarPlants(name){
+  const n=String(name||'').toLowerCase();
+  const inStock=chatProducts().filter(p=>Number(p.stock)>0&&chatIsPlant(p));
+  let list=[];
+  if(/kamal|lotus|echeveria|haworthia|kalanchoe|sedum|crassula|cactus|succulent|agave|aloe|coin|pennywort|string of pearls|burro/.test(n))
+    list=inStock.filter(p=>/succulent/i.test(chatCatName(p))||/aloe/i.test(p.name));
+  else if(/rose|gulab|orchid|mogra|jasmine|champa|hibiscus|gudhal|marigold|genda|lavender|dahlia|petunia|bougainvillea|ixora|lantana|portulaca|sunflower|surajmukhi|anthurium|flower|phool/.test(n))
+    list=inStock.filter(p=>/flower/i.test(chatCatName(p)));
+  else if(/tulsi|neem|pudina|mint|curry|dhaniya|methi|palak|mirchi|tamatar|tomato|lemon|nimbu/.test(n))
+    list=inStock.filter(p=>/full sun/i.test((p.care||{}).light||''));
+  if(!list.length)list=inStock.slice().sort((a,b)=>a.price-b.price);
+  return list.slice(0,2);
+}
+function chatSimilarLine(name,hi,lang){
+  const list=chatSimilarPlants(name);
+  if(!list.length)return '';
+  return (lang==='dev'?'\nमिलता-जुलता पौधा दुकान में है: ':hi?'\nMilta-julta plant dukaan me hai: ':'\nA similar plant we do have: ')
+    +list.map(p=>p.name+' — '+chatMoney(p.price)+'  #/product/'+p.id).join(' · ');
+}
 async function chatWikiAnswer(name,text){
+  const lang=chatLang(text), en=lang==='en', dev=lang==='dev';
   let info=null;
-  try{info=await chatWikiSummary(name);}catch(e){}
+  try{info=await chatWikiSummary(name,!en);}catch(e){}
   const wa=chatWhatsAppLink(text);
-  const en=!chatIsHinglish(text);
-  if(!info)return {text:en
-    ?'I could not find reliable information about "'+name+'", and this plant is not in our store yet. Rather than guess, please ask us on WhatsApp — our team will tell you and try to bring it for you.'
-    :'"'+name+'" ke baare me pakki jaankari nahi mili, aur ye plant abhi hamari dukaan me nahi hai. Andaza lagane se achha hai WhatsApp par puchho — hamari team bata degi aur laane ki koshish bhi karegi.',wa};
+  const pretty=name.replace(/\b\w/g,c=>c.toUpperCase());
+  if(!info)return {text:dev
+    ?pretty+' अभी हमारी दुकान में नहीं है, और इसके बारे में पक्की जानकारी नहीं मिली। अंदाज़ा लगाने से अच्छा है WhatsApp '+chatWaDisplay()+' पर पूछिए — हमारी टीम बता देगी और मँगवा भी देगी।'+chatSimilarLine(name,true,'dev')
+    :en
+    ?pretty+' is not in our store yet, and I could not find reliable information about it. Rather than guess, please ask us on WhatsApp '+chatWaDisplay()+' — our team will tell you and try to bring it for you.'+chatSimilarLine(name,false)
+    :pretty+' abhi hamari dukaan me nahi hai, aur iske baare me pakki jaankari nahi mili. Andaza lagane se achha hai WhatsApp '+chatWaDisplay()+' par puchho — hamari team bata degi aur mangwa bhi degi.'+chatSimilarLine(name,true),wa};
   const ex=info.extract.toLowerCase(),useful=[];
   if(en){
     if(/ornamental|decorative|houseplant|indoor/.test(ex))useful.push('grown as a decorative / house plant');
@@ -458,12 +643,32 @@ async function chatWikiAnswer(name,text){
     if(/flower/.test(ex))useful.push('loved for its flowers');
     const placeEn=/houseplant|indoor/.test(ex)?'Usually kept indoors, near a bright window.'
       :/tree|shrub/.test(ex)?'Usually an outdoor plant — garden or a large pot in open light.':'';
-    return {text:info.title+' — '+chatShorten(info.extract,300)
+    return {text:pretty+' is not in our store yet — you can ask for it on WhatsApp '+chatWaDisplay()+' and we will try to bring it.'
+      +'\n'+info.title+' — '+chatShorten(info.extract,300)
       +'\nCare (general guidance, every plant differs): bright light away from harsh direct sun; water when the top soil dries; a light feed once a month in the growing season; keep it comfortable, away from cold draughts.'
       +(useful.length?'\nUseful: '+useful.join('; ')+'.':'')
       +(placeEn?'\nWhere to keep: '+placeEn:'')
       +'\nCommon mistakes: over-watering, a pot without a drainage hole, and moving it suddenly from a dark corner into harsh sun.'
-      +'\nThis plant is not in our store yet. Ask us on WhatsApp and we will try to bring it. (Information: Wikipedia)',wa};
+      +chatSimilarLine(name,false)
+      +'\n(Information: Wikipedia)',wa};
+  }
+  if(dev){
+    if(/ornamental|decorative|houseplant|indoor/.test(ex))useful.push('सजावट / घर के पौधे के रूप में लगाया जाता है');
+    if(/medicinal|ayurved|herbal|traditional medicine/.test(ex))useful.push('पारंपरिक जड़ी-बूटी उपयोग में जाना जाता है');
+    if(/edible|fruit|culinary|spice|vegetable/.test(ex))useful.push('खाने वाली उपज के लिए उगाया जाता है');
+    if(/shade tree|timber/.test(ex))useful.push('छाँव के लिए लगाया जाता है');
+    if(/flower/.test(ex))useful.push('अपने फूलों के लिए पसंद किया जाता है');
+    const placeDev=/houseplant|indoor/.test(ex)?'आम तौर पर घर के अंदर, रोशनी वाली खिड़की के पास रखा जाता है।'
+      :/tree|shrub/.test(ex)?'आम तौर पर बाहर का पौधा है — बगीचा या बड़ा गमला खुली रोशनी में।':'';
+    return {text:pretty+' अभी हमारी दुकान में नहीं है — WhatsApp '+chatWaDisplay()+' पर मँगवा सकते हैं, लाने की कोशिश करेंगे।'
+      +'\n'+info.title+' — '+chatShorten(info.extract,300)
+      +(info.hindi?'':'\n(ऊपर वाली जानकारी Wikipedia पर English में है — नीचे की देखभाल हिंदी में समझा रहा हूँ।)')
+      +'\nदेखभाल (आम सलाह, हर पौधा अलग होता है): तेज़ रोशनी लेकिन कड़क सीधी धूप से दूर; ऊपर की मिट्टी सूखे तब पानी; बढ़ने के मौसम में महीने में एक बार हल्की खाद; ठंडी हवा से दूर आरामदायक जगह रखिए।'
+      +(useful.length?'\nखास बात: '+useful.join('; ')+'।':'')
+      +(placeDev?'\nकहाँ रखें: '+placeDev:'')
+      +'\nआम गलतियाँ: ज़्यादा पानी, बिना छेद वाला गमला, और अँधेरे कोने से सीधा कड़क धूप में अचानक रखना।'
+      +chatSimilarLine(name,true,'dev')
+      +'\n(जानकारी: Wikipedia)',wa};
   }
   if(/ornamental|decorative|houseplant|indoor/.test(ex))useful.push('sajawat / ghar ke plant ke roop me lagaya jata hai');
   if(/medicinal|ayurved|herbal|traditional medicine/.test(ex))useful.push('paramparik jadi-booti use me jana jata hai');
@@ -472,20 +677,31 @@ async function chatWikiAnswer(name,text){
   if(/flower/.test(ex))useful.push('apne phoolon ke liye pasand kiya jata hai');
   const place=/houseplant|indoor/.test(ex)?'Aam taur par ghar ke andar, roshni wali khidki ke paas rakha jata hai.'
     :/tree|shrub/.test(ex)?'Aam taur par bahar ka plant hai — bagicha ya bada gamla khuli roshni me.':'';
-  return {text:info.title+' — '+chatShorten(info.extract,300)
+  return {text:pretty+' abhi hamari dukaan me nahi hai — WhatsApp '+chatWaDisplay()+' par mangwa sakte ho, laane ki koshish karenge.'
+    +'\n'+info.title+' — '+chatShorten(info.extract,300)
+    +(info.hindi?'':'\n(Upar wali jaankari Wikipedia par English me hai — neeche ki dekhbhal Hinglish me samjha raha hu.)')
     +'\nDekhbhal (aam salah, har plant alag hota hai): tez roshni lekin kadak seedhi dhoop se door; upar ki mitti sookhe tab paani; badhne ke mausam me mahine me ek baar halki khaad; thandi hawa se door aaramdayak jagah rakho.'
     +(useful.length?'\nKhaas baat: '+useful.join('; ')+'.':'')
     +(place?'\nKahan rakhein: '+place:'')
     +'\nAam galtiyan: zyada paani, bina chhed wala gamla, aur andhere kone se seedha kadak dhoop me achanak rakhna.'
-    +'\nYe plant abhi hamari dukaan me nahi hai. WhatsApp par puchho, laane ki koshish karenge. (Jaankari: Wikipedia)',wa};
+    +chatSimilarLine(name,true)
+    +'\n(Jaankari: Wikipedia)',wa};
 }
 function chatPlantReply(text){
   const hit=chatMatchProduct(text);
-  if(hit&&hit.p)return {text:chatProductAnswer(hit.p,text)};
+  if(hit&&hit.p){chatRememberPlant(hit.p);return {text:chatProductAnswer(hit.p,text)};}
   const rec=chatRecommend(text);
   if(rec)return {text:rec};
   const unknown=chatUnknownPlant(text);
   if(unknown)return {wiki:unknown};
+  /* Baatchit yaad: "Money Plant ki care" ke baad "paani kitna du?"
+     puchhe to wahi plant samjho, aam jawab mat do. */
+  const q=' '+chatTokens(text).join(' ')+' ';
+  if(GO_CHAT.lastPlantId&&/ paani | pani | water | roshni | dhoop | light | sunlight | keemat | price | daam | rate | stock | milega | pet | billi | kutta | care | dekhbhal | khaad | gamla | pot | kitna | kitne | kahan rakhu | kahan rakhein /.test(q)
+     &&!/ delivery | cod | order | track | coupon | offer | return | refund | cancel | password | wishlist | loyalty | stamp /.test(q)){
+    const p=chatProducts().find(x=>x.id===GO_CHAT.lastPlantId);
+    if(p)return {text:chatProductAnswer(p,text),followup:true};
+  }
   return null;
 }
 function chatRender(){
@@ -494,34 +710,35 @@ function chatRender(){
   const cfg=chatCfg();
   const open=GO_CHAT.open;
   const online=chatIsOpenNow(cfg);
-  const en0=GO_CHAT.lang==='en';
+  const lang0=GO_CHAT.lang||'hi', en0=lang0==='en';
   const msgs=GO_CHAT.msgs.map((m,i)=>{
     /* Pehla greeting bhasha ke saath badle — English sawaal ke baad
        Hinglish greeting chipka na rahe. Owner ka apna likha greeting
        (default se alag) jaisa hai waisa rehta hai. */
-    if(i===0&&m.from==='bot'&&(m.text===CHAT_GREETING_HINGLISH||m.text===CHAT_GREETING_OLD_DEFAULT||m.text===CHAT_GREETING_EN))
-      m={...m,text:en0?CHAT_GREETING_EN:CHAT_GREETING_HINGLISH};
+    if(i===0&&m.from==='bot'&&(m.text===CHAT_GREETING_HINGLISH||m.text===CHAT_GREETING_OLD_DEFAULT||m.text===CHAT_GREETING_EN||m.text===CHAT_GREETING_DEV))
+      m={...m,text:chatPick(lang0,CHAT_GREETING_DEV,CHAT_GREETING_HINGLISH,CHAT_GREETING_EN)};
     return m.from==='me'
     ?'<div class="gochat-row me"><div class="gochat-bubble me">'+chatEsc(m.text)+'</div></div>'
-    :'<div class="gochat-row"><div class="gochat-bubble">'+chatLinkify(m.text,m.lang)+(m.wa?'<a class="gochat-wa" target="_blank" rel="noopener" href="'+chatEsc(m.wa)+'">'+(m.lang==='en'?'Continue on WhatsApp':'WhatsApp par baat aage badhao')+'</a>':'')+'</div></div>';
+    :'<div class="gochat-row"><div class="gochat-bubble">'+chatLinkify(m.text,m.lang)+(m.wa?'<a class="gochat-wa" target="_blank" rel="noopener" href="'+chatEsc(m.wa)+'">'+chatPick(m.lang||'hi','WhatsApp पर बात आगे बढ़ाइए','WhatsApp par baat aage badhao','Continue on WhatsApp')+'</a>':'')+'</div></div>';
   }).join('');
   /* Round 9 — frame bhi sawaal ki bhasha me: pehle header/footer English
      aur placeholder/chips Hinglish mile-jule the. Shuruaat Hinglish
      (greeting bhi wahi), English sawaal ke baad poora frame English. */
-  const en=GO_CHAT.lang==='en';
-  const chips=cfg.faqs.slice(0,8).map((f,i)=>'<button type="button" class="gochat-chip" data-chat-faq="'+i+'">'+chatEsc(en&&f.qEn?f.qEn:f.q)+'</button>').join('');
+  const lang=GO_CHAT.lang||'hi', en=lang==='en', dev=lang==='dev';
+  const chips=cfg.faqs.slice(0,8).map((f,i)=>'<button type="button" class="gochat-chip" data-chat-faq="'+i+'">'+chatEsc(dev&&f.qDev?f.qDev:en&&f.qEn?f.qEn:f.q)+'</button>').join('');
   box.innerHTML=
-    (open?'<section class="gochat-panel" role="dialog" aria-label="'+(en?'Green Ocean help chat':'Green Ocean madad chat')+'">'
-      +'<header class="gochat-head"><div><b>'+(en?'Green Ocean Support':'Green Ocean Madad')+'</b><small><span class="gochat-dot'+(online?' on':'')+'"></span>'+(online?(en?'We are online':'Hum online hain'):(en?'We reply during support hours':'Support samay me jawab dete hain'))+' · '+chatEsc(cfg.hoursText)+'</small></div>'
-      +'<button type="button" class="gochat-x" data-chat-toggle="1" aria-label="'+(en?'Close chat':'Chat band karo')+'">×</button></header>'
+    (open?'<section class="gochat-panel" role="dialog" aria-label="'+chatPick(lang,'Green Ocean मदद chat','Green Ocean madad chat','Green Ocean help chat')+'">'
+      +'<header class="gochat-head"><div><b>'+chatPick(lang,'Green Ocean मदद','Green Ocean Madad','Green Ocean Support')+'</b><small><span class="gochat-dot'+(online?' on':'')+'"></span>'+(online?chatPick(lang,'हम online हैं','Hum online hain','We are online'):chatPick(lang,'Support समय में जवाब देते हैं','Support samay me jawab dete hain','We reply during support hours'))+' · '+chatEsc(cfg.hoursText)+'</small></div>'
+      +'<button type="button" class="gochat-x" data-chat-toggle="1" aria-label="'+chatPick(lang,'Chat बंद कीजिए','Chat band karo','Close chat')+'">×</button></header>'
       +'<div class="gochat-body" id="goChatBody">'+msgs
       +'<div class="gochat-chips">'+chips+'</div></div>'
-      +'<form class="gochat-form" id="goChatForm"><input id="goChatInput" type="text" maxlength="300" placeholder="'+(en?'Type your question…':'Apna sawaal likho…')+'" autocomplete="off" aria-label="'+(en?'Type your question':'Apna sawaal likho')+'">'
-      +'<button type="submit" aria-label="'+(en?'Send':'Bhejo')+'">➤</button></form>'
-      +'<p class="gochat-note">'+(en?'Instant answers here. For anything else, we continue on WhatsApp.':'Yahan turant jawab milta hai. Baaki baat WhatsApp par aage badhegi.')+'</p>'
+      +'<form class="gochat-form" id="goChatForm"><input id="goChatInput" type="text" maxlength="300" placeholder="'+chatPick(lang,'अपना सवाल लिखिए…','Apna sawaal likho…','Type your question…')+'" autocomplete="off" aria-label="'+chatPick(lang,'अपना सवाल लिखिए','Apna sawaal likho','Type your question')+'">'
+      +'<button type="submit" aria-label="'+chatPick(lang,'भेजिए','Bhejo','Send')+'">➤</button></form>'
+      +'<p class="gochat-note">'+chatPick(lang,'यहाँ तुरंत जवाब मिलता है। बाकी बात WhatsApp पर आगे बढ़ेगी।','Yahan turant jawab milta hai. Baaki baat WhatsApp par aage badhegi.','Instant answers here. For anything else, we continue on WhatsApp.')+'</p>'
       +'</section>':'')
-    +'<button type="button" class="gochat-btn" data-chat-toggle="1" aria-label="'+(open?'Close':'Open')+' Green Ocean help chat">'
-    +(open?'×':'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>')
+    +'<button type="button" class="gochat-btn'+(open?' is-open':'')+'" data-chat-toggle="1" aria-label="'+(open?chatPick(lang,'मदद chat बंद कीजिए','Madad chat band karo','Close help chat'):chatPick(lang,'मदद chat खोलिए — कुछ भी पूछिए','Madad chat kholo — kuch bhi puchho','Open help chat — ask us anything'))+'">'
+    +(open?'×':'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>'
+      +'<span class="gochat-btn-label">'+chatPick(lang,'मदद','Madad','Help')+'</span><span class="gochat-badge" aria-hidden="true"></span>')
     +'</button>';
   const body=document.getElementById('goChatBody');
   if(body){const rows=body.querySelectorAll('.gochat-row');const last=rows[rows.length-1];body.scrollTop=(GO_CHAT.msgs.length<=1||!last)?0:Math.max(0,last.offsetTop-10);}
@@ -536,11 +753,11 @@ function chatIntentParts(text){
   const q=' '+chatTokens(text).join(' ')+' ';
   /* Round 8 — taiyaar jawab sawaal ki bhasha me: English sawaal par
      English, Hinglish par Hinglish (delivery/COD/returns/offers sab). */
-  const hi=chatIsHinglish(text);
+  const lang=chatLang(text), hi=lang!=='en', dev=lang==='dev';
   const s=(typeof DB!=='undefined'&&DB.settings)||{};
   const free=s.freeShipAbove??499, fee=s.shipFee??59;
   const faqBy=(re)=>chatCfg().faqs.find(f=>re.test(f.q));
-  const faqText=(f)=>f?(!hi&&f.aEn?f.aEn:f.a):'';
+  const faqText=(f)=>f?(dev&&f.aDev?f.aDev:!hi&&f.aEn?f.aEn:f.a):'';
   const parts=[];
   const add=(key,re,make)=>{
     const m=q.match(re); if(!m)return;
@@ -549,10 +766,8 @@ function chatIntentParts(text){
   };
   add('cod',/\b(cod|cash on delivery|cash chalega|paisa kab|payment kaise|upi|card se)\b|cod hai/,()=>
     s.codEnabled!==false
-      ?(hi?'Haan, COD (Cash on Delivery) hai — paisa plant milne par dena hai, pehle nahi. Chaaho to checkout par UPI ya card se online bhi de sakte ho.'
-          :'Yes, COD (Cash on Delivery) is available — you pay when your plant arrives, not before. You can also pay online by UPI or card at checkout if you prefer.')
-      :(hi?'COD abhi available nahi hai. Checkout par UPI ya card se online payment kar sakte ho.'
-          :'COD is not available right now. You can pay online by UPI or card at checkout.'));
+      ?chatPick(lang,'हाँ, COD (Cash on Delivery) है — पैसा पौधा मिलने पर देना है, पहले नहीं। चाहें तो checkout पर UPI या card से online भी दे सकते हैं।','Haan, COD (Cash on Delivery) hai — paisa plant milne par dena hai, pehle nahi. Chaaho to checkout par UPI ya card se online bhi de sakte ho.','Yes, COD (Cash on Delivery) is available — you pay when your plant arrives, not before. You can also pay online by UPI or card at checkout if you prefer.')
+      :chatPick(lang,'COD अभी उपलब्ध नहीं है। Checkout पर UPI या card से online payment कर सकते हैं।','COD abhi available nahi hai. Checkout par UPI ya card se online payment kar sakte ho.','COD is not available right now. You can pay online by UPI or card at checkout.'));
   add('loyalty',/loyalty|stamp|reward|surprise gift|points/,()=>{
     if(typeof LOYALTY!=='undefined'&&LOYALTY.data&&DB.session){
       const l=LOYALTY.data;
@@ -563,25 +778,22 @@ function chatIntentParts(text){
         ?'. FREE surprise gift ready hai — checkout par “Add my free surprise gift” tick karo, gift usi order me muft jud jayega.'
         :'. '+(l.remaining===1?'Bas 1 aur complete order':l.remaining+' aur complete order')+' par FREE surprise gift milega.');
     }
-    if(!DB.session)return hi
-      ?'Har complete order par 1 loyalty stamp milta hai, 5 stamp par FREE surprise gift. Apne stamp dekhne ke liye sign in karo — stamp Account page par dikhte hain.'
-      :'You earn 1 loyalty stamp on every completed order, and 5 stamps get you a FREE surprise gift. Sign in to see your stamps — they show on your Account page.';
+    if(!DB.session)return chatPick(lang,'हर complete order पर 1 loyalty stamp मिलता है, 5 stamp पर FREE surprise gift। अपने stamp देखने के लिए sign in कीजिए — stamp Account page पर दिखते हैं।','Har complete order par 1 loyalty stamp milta hai, 5 stamp par FREE surprise gift. Apne stamp dekhne ke liye sign in karo — stamp Account page par dikhte hain.','You earn 1 loyalty stamp on every completed order, and 5 stamps get you a FREE surprise gift. Sign in to see your stamps — they show on your Account page.');
     const f=faqBy(/Loyalty/i); if(f)return faqText(f);
-    return hi?'Har complete order par 1 loyalty stamp milta hai, 5 stamp par agle order me FREE surprise gift. Stamp Account page par dikhte hain.'
-             :'You earn 1 loyalty stamp on every completed order, and 5 stamps get you a FREE surprise gift on your next order. Your stamps show on your Account page.';
+    return chatPick(lang,'हर complete order पर 1 loyalty stamp मिलता है, 5 stamp पर अगले order में FREE surprise gift। Stamp Account page पर दिखते हैं।','Har complete order par 1 loyalty stamp milta hai, 5 stamp par agle order me FREE surprise gift. Stamp Account page par dikhte hain.','You earn 1 loyalty stamp on every completed order, and 5 stamps get you a FREE surprise gift on your next order. Your stamps show on your Account page.');
   });
   add('wishlist',/wishlist/,()=>{
     const f=faqBy(/Wishlist/i); if(f)return faqText(f);
-    return hi?'Sign in karke save ki wishlist dusre phone par bhi dikhti hai; bina sign in ke sirf isi phone me rehti hai.'
-             :'A wishlist saved while signed in shows on your other phones too; without signing in it stays only on this phone.';
+    return chatPick(lang,'Sign in करके save की wishlist दूसरे phone पर भी दिखती है; बिना sign in के सिर्फ़ इसी phone में रहती है।','Sign in karke save ki wishlist dusre phone par bhi dikhti hai; bina sign in ke sirf isi phone me rehti hai.','A wishlist saved while signed in shows on your other phones too; without signing in it stays only on this phone.');
   });
   add('password',/password|bhool gaya|bhool gayi|login nahi|sign in nahi/,()=>{
     const f=faqBy(/Password/i); if(f)return faqText(f);
-    return hi?'Sign in page par “Forgot password?” dabao — reset link email par aa jayega.'
-             :'Tap “Forgot password?” on the sign-in page — a reset link will come to your email.';
+    return chatPick(lang,'Sign in page पर “Forgot password?” दबाइए — reset link email पर आ जाएगा।','Sign in page par “Forgot password?” dabao — reset link email par aa jayega.','Tap “Forgot password?” on the sign-in page — a reset link will come to your email.');
   });
   if(!/money|snake|peace|jade|aloe|zz|palm|hibiscus|plant ka naam/.test(q)&&!chatMatchProduct(text))
-    add('water',/paani|pani|water/,hi
+    add('water',/paani|pani|water/,dev
+      ?'पानी का आसान नियम: उँगली मिट्टी में 1–2 inch डालिए — सूखी लगे तभी पानी दीजिए, गीली हो तो रुक जाइए। ज़्यादा पानी से जड़ सड़ती है, यह सबसे आम गलती है। हर पौधे के page पर उसकी पानी/रोशनी की जानकारी लिखी है — पौधे का नाम बताइए तो exact बता देता हूँ।'
+      :hi
       ?'Paani ka asaan niyam: ungli mitti me 1–2 inch daalo — sookhi lage tabhi paani do, geeli ho to ruk jao. Zyada paani se jad sadti hai, ye sabse aam galti hai. Har plant ke page par uski paani/light ki jaankari likhi hai — plant ka naam batao to exact bata deta hu.'
       :'A simple watering rule: push a finger 1–2 inches into the soil — water only if it feels dry, and wait if it is damp. Over-watering rots the roots and is the most common mistake. Every plant page lists its water and light needs — tell me the plant name and I will give you the exact care.');
   /* "Mera order kab aayega" akela track hai; par saath me alag se
@@ -590,30 +802,76 @@ function chatIntentParts(text){
   if(!/track|order id|mera order/.test(q)||/delivery (kitne|charge|kab|me)|kitne din me|how many days|(delivery|shipping) (time|charge|charges|cost)/.test(q)){
     const qd=q.replace(/cash on delivery/g,' cod ');
     const md=qd.match(/delivery|shipping|kitne din|kab aayega|charge kitna|bhejne|how many days|how long/);
-    if(md)parts.push({key:'delivery',at:md.index,text:hi
+    if(md)parts.push({key:'delivery',at:md.index,text:dev
+      ?'डिलीवरी पूरे भारत में 2–6 working days में होती है। ₹'+free+' या उससे ज़्यादा के order पर डिलीवरी FREE है, उससे कम पर ₹'+fee+' लगता है। पहला order है तो checkout पर FREESHIP code से डिलीवरी बिल्कुल free हो जाएगी। पौधे Monday–Thursday भेजे जाते हैं ताकि weekend पर warehouse में न रुकें।'
+      :hi
       ?'Delivery poore India me 2–6 working days me hoti hai. ₹'+free+' ya usse zyada ke order par delivery FREE hai, usse kam par ₹'+fee+' lagta hai. Pehla order hai to checkout par FREESHIP code se delivery bilkul free ho jayegi. Plants Monday–Thursday bheje jate hain taaki weekend par warehouse me na rukein.'
       :'Delivery takes 2–6 working days across India. Delivery is FREE on orders of ₹'+free+' or more; below that it is ₹'+fee+'. If this is your first order, use code FREESHIP at checkout and delivery is completely free. Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.'});}
-  add('track',/track|mera order|order kahan|parcel/,hi
+  add('track',/track|mera order|order kahan|parcel/,dev
+    ?'Order track करने के लिए login ज़रूरी नहीं — Track Order page पर order ID और mobile number डालिए, हाल दिख जाएगा: #/track'
+    :hi
     ?'Order track karne ke liye login zaroori nahi — Track Order page par order ID aur mobile number daalo, haal dikh jayega: #/track'
     :'You do not need to log in to track your order — enter your order ID and mobile number on the Track Order page and you will see its status: #/track');
-  add('coupon',/freeship|coupon|offer|discount|chhoot/,hi
+  add('coupon',/freeship|coupon|offer|discount|chhoot/,dev
+    ?'पहले order पर code FREESHIP लगाइए — डिलीवरी free हो जाएगी। एक order पर एक ही coupon लगता है। ₹'+free+'+ के order पर डिलीवरी वैसे भी free है।'
+    :hi
     ?'Pehle order par code FREESHIP lagao — delivery free ho jayegi. Ek order par ek hi coupon lagta hai. ₹'+free+'+ ke order par delivery waise bhi free hai.'
     :'On your first order, apply code FREESHIP — delivery becomes free. Only one coupon applies per order. Delivery is free anyway on orders of ₹'+free+' or more.');
-  add('return',/return|refund|toota|kharab|damaged|murjha|paisa wapas|guarantee|warranty/,hi
-    ?'Har plant par 7-Day Healthy Plant Guarantee hai. Plant toota/kharab pahunche to 7 din ke andar plant aur box ki photo ke saath batao — replacement bhejenge ya paisa wapas karenge (approval ke 5–7 working days me).'
-    :'Every plant carries our 7-Day Healthy Plant Guarantee. If a plant arrives broken or unhealthy, tell us within 7 days with a photo of the plant and box — we will send a replacement or refund you (within 5–7 working days of approval).');
+  add('return',/return|refund|toota|kharab|damaged|murjha|paisa wapas|guarantee|warranty/,dev
+    ?'हर पौधे पर 7-Day Healthy Plant Guarantee है। पौधा टूटा/खराब पहुँचे तो 7 दिन के अंदर पौधे और box की photo WhatsApp '+chatWaDisplay()+' पर भेजिए — replacement भेजेंगे या पैसा वापस करेंगे (approval के 5–7 working days में)। पूरी जानकारी: #/page/returns'
+    :hi
+    ?'Har plant par 7-Day Healthy Plant Guarantee hai. Plant toota/kharab pahunche to 7 din ke andar plant aur box ki photo WhatsApp '+chatWaDisplay()+' par bhejo — replacement bhejenge ya paisa wapas karenge (approval ke 5–7 working days me). Poori jaankari: #/page/returns'
+    :'Every plant carries our 7-Day Healthy Plant Guarantee. If a plant arrives broken or unhealthy, send a photo of the plant and box on WhatsApp '+chatWaDisplay()+' within 7 days — we will send a replacement or refund you (within 5–7 working days of approval). Full details: #/page/returns');
+  add('cancel',/cancel|band karna|address badal|pata badal/,chatPick(lang,
+    'Dispatch से पहले Your Orders page से बिना कोई charge दिए cancel कर सकते हैं। Dispatch के बाद cancel नहीं होता। Address बदलना है तो order ID के साथ WhatsApp '+chatWaDisplay()+' पर जल्दी message कीजिए।',
+    'Dispatch se pehle Your Orders page se bina koi charge diye cancel kar sakte ho. Dispatch ke baad cancel nahi hota. Address badalna hai to order ID ke saath WhatsApp '+chatWaDisplay()+' par jaldi message karo.',
+    'You can cancel free of charge from Your Orders before dispatch. After dispatch, cancellation is not possible. To change the address, message us quickly on WhatsApp '+chatWaDisplay()+' with your order ID.'));
+  add('bulk',/bulk|wholesale|gift|tohfa|uphaar|corporate|return gift/,chatPick(lang,
+    'Bulk और gift order खुशी से लेते हैं — शादी के return gift, office के पौधे, events। WhatsApp '+chatWaDisplay()+' पर quantity और शहर बताइए, सबसे अच्छी कीमत बता देंगे।',
+    'Bulk aur gift order khushi se lete hain — shaadi ke return gift, office plants, events. WhatsApp '+chatWaDisplay()+' par quantity aur sheher batao, sabse achhi keemat bata denge.',
+    'We happily take bulk and gift orders — wedding return gifts, office plants, events. Tell us the quantity and city on WhatsApp '+chatWaDisplay()+' and we will give you our best price.'));
+  add('contact',/contact|phone number|mobile number|number do|number batao|baat karni|call kar|sampark/,chatPick(lang,
+    'हमसे WhatsApp या call पर बात कीजिए: '+chatWaDisplay()+'। Support समय: '+chatCfg().hoursText+'। Order की जानकारी के लिए order ID साथ रखिए।',
+    'Humse WhatsApp ya call par baat karo: '+chatWaDisplay()+'. Support samay: '+chatCfg().hoursText+'. Order ki jaankari ke liye order ID saath rakho.',
+    'Talk to us on WhatsApp or call: '+chatWaDisplay()+'. Support hours: '+chatCfg().hoursText+'. Please keep your order ID handy for order questions.'));
+  add('minimum',/minimum order|kam se kam order|min order|chhota order/,chatPick(lang,
+    'कोई minimum order नहीं है — एक पौधा भी मँगवा सकते हैं। ₹'+free+' से कम के order पर डिलीवरी ₹'+fee+' लगती है, ₹'+free+' या ज़्यादा पर FREE। पहले order पर FREESHIP code से डिलीवरी बिल्कुल free हो जाएगी।',
+    'Koi minimum order nahi hai — ek plant bhi mangwa sakte ho. ₹'+free+' se kam ke order par delivery ₹'+fee+' lagti hai, ₹'+free+' ya zyada par FREE. Pehle order par FREESHIP code se delivery bilkul free ho jayegi.',
+    'There is no minimum order — you can order even one plant. Delivery is ₹'+fee+' below ₹'+free+', and FREE at ₹'+free+' or more. Code FREESHIP makes delivery free on your first order.'));
+  add('sameday',/same day|aaj hi|turant delivery|jaldi delivery|express/,chatPick(lang,
+    'Same-day डिलीवरी अभी नहीं है। पौधे Monday–Thursday भेजे जाते हैं और डिलीवरी आम तौर पर 2–6 working days में होती है, ताकि पौधा ताज़ा और सुरक्षित पहुँचे।',
+    'Same-day delivery abhi nahi hai. Plants Monday–Thursday bheje jate hain aur delivery aam taur par 2–6 working days me hoti hai, taaki plant taaza aur surakshit pahunche.',
+    'Same-day delivery is not available yet. Plants are dispatched Monday to Thursday and delivery usually takes 2–6 working days, so your plant arrives fresh and safe.'));
+  add('invoice',/invoice|bill chahiye|gst bill/,chatPick(lang,
+    'Order के बाद confirmation email में invoice download का link आता है। Email न मिला हो तो order ID के साथ WhatsApp '+chatWaDisplay()+' पर message कीजिए, हम भेज देंगे।',
+    'Order ke baad confirmation email me invoice download ka link aata hai. Email na mila ho to order ID ke saath WhatsApp '+chatWaDisplay()+' par message karo, hum bhej denge.',
+    'Your order confirmation email carries an invoice download link. If you did not get the email, message us on WhatsApp '+chatWaDisplay()+' with your order ID and we will send it.'));
+  add('payfail',/payment fail|paisa kat|paise kat|payment ho gaya order nahi|double payment/,chatPick(lang,
+    'Payment fail हो जाए तो order नहीं बनता और हमारी तरफ़ से कोई charge नहीं होता। अगर bank से पैसा कटा दिखे तो वह आम तौर पर bank खुद वापस कर देता है। फिर भी दिक्कत हो तो payment का screenshot और mobile number WhatsApp '+chatWaDisplay()+' पर भेजिए, हम जाँचकर बता देंगे।',
+    'Payment fail ho jaye to order nahi banta aur hamari taraf se koi charge nahi hota. Agar bank se paisa kata dikhe to wo aam taur par bank khud wapas kar deta hai. Phir bhi dikkat ho to payment ka screenshot aur mobile number WhatsApp '+chatWaDisplay()+' par bhejo, hum jaanch kar bata denge.',
+    'If a payment fails, no order is placed and we do not charge you. If your bank shows a debit, the bank usually reverses it on its own. If it still looks wrong, send the payment screenshot and your mobile number on WhatsApp '+chatWaDisplay()+' and we will check.'));
+  add('shopwhere',/dukaan kahan|shop kahan|nursery kahan|address kya|pata kya|kahan hai dukaan/,chatPick(lang,
+    'हमारी nursery Balihari, Dhanbad (Jharkhand) में है और हम पूरे भारत में online डिलीवरी करते हैं। पौधा घर बैठे order कीजिए, डिलीवरी 2–6 working days में हो जाएगी।',
+    'Hamari nursery Balihari, Dhanbad (Jharkhand) me hai aur hum poore India me online delivery karte hain. Plant ghar baithe order karo, delivery 2–6 working days me ho jayegi.',
+    'Our nursery is in Balihari, Dhanbad (Jharkhand), and we deliver online across India. Order from home and delivery takes 2–6 working days.'));
   /* Sirf keemat puchhi ho (plant ka naam na ho) to dukaan ki asal
      shuruaati keemat batao — plant ke saath ho to plant wala jawab
      keemat pehle hi deta hai, dohra nahi. */
   if(!chatMatchProduct(text)){
     add('price',/\b(price|daam|keemat|rate|cost)\b/,()=>{
-      const inStock=chatProducts().filter(p=>Number(p.stock)>0);
-      const min=inStock.length?Math.min(...inStock.map(p=>Number(p.price)||0)):0;
+      /* Sirf plant ki keemat — mitti/gamla plant nahi hai */
+      const cheap=chatCheapestPlant();
+      const nonPlant=chatProducts().filter(p=>Number(p.stock)>0&&!chatIsPlant(p)).sort((a,b)=>a.price-b.price)[0];
+      const note=nonPlant&&cheap&&nonPlant.price<cheap.price
+        ?chatPick(lang,' ('+nonPlant.name+' '+chatMoney(nonPlant.price)+' है, वह पौधा नहीं है।)',' ('+nonPlant.name+' '+chatMoney(nonPlant.price)+' hai, wo plant nahi hai.)',' ('+nonPlant.name+' is '+chatMoney(nonPlant.price)+', that is not a plant.)'):'';
+      if(dev)return 'हमारे पौधों की कीमत '+(cheap?chatMoney(cheap.price)+' से शुरू होती है — सबसे सस्ता पौधा '+cheap.name+' है':'हर पौधे के page पर लिखी है')+'।'+note+' हर पौधे के page पर उसकी असली कीमत और stock दिखता है। ₹'+free+' या उससे बड़े order पर डिलीवरी FREE है, और पहले order पर FREESHIP code से डिलीवरी बिल्कुल free हो जाएगी। कौन सा पौधा चाहिए, नाम बताइए तो उसकी कीमत तुरंत बता देता हूँ।';
       return hi
-        ?'Hamare plants ki keemat '+(min?chatMoney(min)+' se shuru hoti hai':'har plant ke page par likhi hai')+' — har plant ke page par uski asal keemat aur stock dikhta hai. ₹'+free+' ya usse bade order par delivery FREE hai, aur pehle order par FREESHIP code se delivery bilkul free ho jayegi. Kaun sa plant chahiye, naam batao to uski keemat turant bata deta hu.'
-        :'Our plants start at '+(min?chatMoney(min):'the price shown on each plant page')+' — every plant page shows its exact price and stock. Delivery is FREE on orders of ₹'+free+' or more, and code FREESHIP makes delivery free on your first order. Tell me which plant you want and I will give you its exact price.';
+        ?'Hamare plants ki keemat '+(cheap?chatMoney(cheap.price)+' se shuru hoti hai — sabse sasta plant '+cheap.name+' hai':'har plant ke page par likhi hai')+'.'+note+' Har plant ke page par uski asal keemat aur stock dikhta hai. ₹'+free+' ya usse bade order par delivery FREE hai, aur pehle order par FREESHIP code se delivery bilkul free ho jayegi. Kaun sa plant chahiye, naam batao to uski keemat turant bata deta hu.'
+        :'Our plants start at '+(cheap?chatMoney(cheap.price)+' — the cheapest plant is '+cheap.name:'the price shown on each plant page')+'.'+note+' Every plant page shows its exact price and stock. Delivery is FREE on orders of ₹'+free+' or more, and code FREESHIP makes delivery free on your first order. Tell me which plant you want and I will give you its exact price.';
     });
-    add('care',/\b(dekhbhal|care)\b/,hi
+    add('care',/\b(dekhbhal|care)\b/,dev
+      ?'पौधे की देखभाल का आसान नियम: तेज़ लेकिन सीधी-नहीं रोशनी, और पानी तभी जब ऊपर की मिट्टी सूखी लगे — ज़्यादा पानी सबसे आम गलती है। हर पौधे के page पर उसकी रोशनी/पानी की जानकारी लिखी है। पौधे का नाम बताइए तो उसकी exact देखभाल बता देता हूँ।'
+      :hi
       ?'Plant ki dekhbhal ka asaan niyam: tez lekin seedhi-nahi roshni, aur paani tabhi jab upar ki mitti sookhi lage — zyada paani sabse aam galti hai. Har plant ke page par uski roshni/paani ki jaankari likhi hai. Plant ka naam batao to uski exact dekhbhal bata deta hu.'
       :'A simple care rule: bright but indirect light, and water only when the top soil feels dry — over-watering is the most common mistake. Every plant page lists its light and water needs. Tell me the plant name and I will give you its exact care.');
   }
@@ -626,15 +884,12 @@ function chatIntent(text){
 /* Stamp ginati: signed-in customer kahin se bhi puchhe (home/shop),
    chat khud data load karke asal ginati de — pehle data sirf
    account/checkout par load hota tha, isliye ginati nahi milti thi. */
-async function chatStampAnswer(hi=true){
-  if(!DB.session)return hi
-    ?'Har complete order par 1 loyalty stamp milta hai, 5 stamp par FREE surprise gift. Apne stamp dekhne ke liye sign in karo — stamp Account page par dikhte hain.'
-    :'You earn 1 loyalty stamp on every completed order, and 5 stamps get you a FREE surprise gift. Sign in to see your stamps — they show on your Account page.';
+async function chatStampAnswer(langOrHi=true){
+  const lang=typeof langOrHi==='string'?langOrHi:(langOrHi?'hi':'en'), hi=lang!=='en', dev=lang==='dev';
+  if(!DB.session)return chatPick(lang,'हर complete order पर 1 loyalty stamp मिलता है, 5 stamp पर FREE surprise gift। अपने stamp देखने के लिए sign in कीजिए — stamp Account page पर दिखते हैं।','Har complete order par 1 loyalty stamp milta hai, 5 stamp par FREE surprise gift. Apne stamp dekhne ke liye sign in karo — stamp Account page par dikhte hain.','You earn 1 loyalty stamp on every completed order, and 5 stamps get you a FREE surprise gift. Sign in to see your stamps — they show on your Account page.');
   let l=(typeof LOYALTY!=='undefined')?LOYALTY.data:null;
   if(!l&&typeof LOYALTY!=='undefined'){ try{l=await LOYALTY.load(false);}catch(e){l=null;} }
-  if(!l)return hi
-    ?'Stamp ki ginati abhi load nahi ho payi — net ki dikkat lagti hai, tumhare stamp surakshit hain. Thodi der me dobara puchho, ya Account page par dekho.'
-    :'Your stamp count could not load just now — it looks like a network hiccup, and your stamps are safe. Please ask again in a little while, or check your Account page.';
+  if(!l)return chatPick(lang,'Stamp की गिनती अभी load नहीं हो पाई — net की दिक्कत लगती है, आपके stamp सुरक्षित हैं। थोड़ी देर में दोबारा पूछिए, या Account page पर देखिए।','Stamp ki ginati abhi load nahi ho payi — net ki dikkat lagti hai, tumhare stamp surakshit hain. Thodi der me dobara puchho, ya Account page par dekho.','Your stamp count could not load just now — it looks like a network hiccup, and your stamps are safe. Please ask again in a little while, or check your Account page.');
   if(!hi)return 'Your loyalty stamps: '+l.stamps+' of '+l.stampsPerReward+(l.rewardsReady>0
     ?'. Your FREE surprise gift is ready — tick “Add my free surprise gift” at checkout and it will be added free to that order.'
     :'. '+(l.remaining===1?'Just 1 more completed order':l.remaining+' more completed orders')+' and your FREE surprise gift is yours.');
@@ -645,16 +900,21 @@ async function chatStampAnswer(hi=true){
 function chatAsk(text){
   const q=String(text||'').trim();
   if(!q)return;
-  GO_CHAT.lang=chatIsHinglish(q)?'hi':'en';
+  GO_CHAT.lang=chatLang(q);
   chatPush('me',q);
   if(/loyalty|stamp|reward|surprise gift|points/.test(' '+chatTokens(q).join(' ')+' ')){
     /* Stamp ke saath dusra sawaal bhi ho to uska jawab bhi jodo */
     const rest=chatIntentParts(q).filter(x=>x.key!=='loyalty').map(x=>x.text);
-    chatStampAnswer(chatIsHinglish(q)).then(ans=>chatPush('bot',rest.length?ans+'\n\n'+rest.join('\n\n'):ans));
+    chatStampAnswer(GO_CHAT.lang).then(ans=>chatPush('bot',rest.length?ans+'\n\n'+rest.join('\n\n'):ans));
     return;
   }
-  const intent=chatIntent(q);
   const plant=chatPlantReply(q);
+  /* Plant ka apna jawab aa raha ho to aam care/keemat/paani wala
+     taiyaar jawab dohra mat do ("Orchid ka care" par pehle aam
+     dekhbhal, fir Orchid — graahak ulajh jata tha). Delivery/COD
+     jaise dusre sawaal ka jawab phir bhi jodega. */
+  const intentParts=chatIntentParts(q).filter(x=>!(plant&&(plant.wiki||plant.followup)&&['care','price','water'].includes(x.key)));
+  const intent=intentParts.length?intentParts.map(x=>x.text).join('\n\n'):null;
   if(intent&&plant&&plant.text){
     /* "Money plant ka price aur delivery kitne din?" — dono jawab */
     setTimeout(()=>chatPush('bot',plant.text+'\n\n'+intent,plant.wa),350); return;
@@ -664,22 +924,23 @@ function chatAsk(text){
   if(plant&&plant.wiki){
     if(intent)chatPush('bot',intent); /* dusre sawaal ka jawab pehle, plant jaankari baad me */
     const waitIdx=GO_CHAT.msgs.length;
-    chatPush('bot',GO_CHAT.lang==='en'?'One moment, let me check about "'+plant.wiki+'"…':'Ek minute, "'+plant.wiki+'" ke baare me dekh kar batata hu…');
+    chatPush('bot',chatPick(GO_CHAT.lang,'एक मिनट, "'+plant.wiki+'" के बारे में देखकर बताता हूँ…','Ek minute, "'+plant.wiki+'" ke baare me dekh kar batata hu…','One moment, let me check about "'+plant.wiki+'"…'));
     chatWikiAnswer(plant.wiki,q).then(ans=>{
       GO_CHAT.msgs.splice(waitIdx,1);
       chatPush('bot',ans.text,ans.wa);
     }).catch(()=>{
       GO_CHAT.msgs.splice(waitIdx,1);
-      chatPush('bot',GO_CHAT.lang==='en'?'I could not get that information just now. Please ask us on WhatsApp — our team will help.':'Abhi ye jaankari nahi mil payi. WhatsApp par puchho — hamari team madad karegi.',chatWhatsAppLink(q));
+      chatPush('bot',chatPick(GO_CHAT.lang,'अभी यह जानकारी नहीं मिल पाई। WhatsApp पर पूछिए — हमारी टीम मदद करेगी।','Abhi ye jaankari nahi mil payi. WhatsApp par puchho — hamari team madad karegi.','I could not get that information just now. Please ask us on WhatsApp — our team will help.'),chatWhatsAppLink(q));
     });
     return;
   }
   setTimeout(()=>{
     if(plant)chatPush('bot',plant.text,plant.wa);
-    else if(hit)chatPush('bot',GO_CHAT.lang==='en'&&hit.aEn?hit.aEn:hit.a);
-    else chatPush('bot',GO_CHAT.lang==='en'
-      ?'I do not have a ready answer for that yet. Our team will help you personally on WhatsApp — your question is already written there, just press Send.'
-      :'Iska taiyaar jawab abhi mere paas nahi hai. Hamari team WhatsApp par khud madad karegi — tumhara sawaal wahan pehle se likha hai, bas Send dabana hai.',chatWhatsAppLink(q));
+    else if(hit)chatPush('bot',GO_CHAT.lang==='dev'&&hit.aDev?hit.aDev:GO_CHAT.lang==='en'&&hit.aEn?hit.aEn:hit.a);
+    else chatPush('bot',chatPick(GO_CHAT.lang,
+      'इसका तैयार जवाब अभी मेरे पास नहीं है — ग़लत जवाब देने से अच्छा है हमारी टीम WhatsApp '+chatWaDisplay()+' पर खुद मदद करे। आपका सवाल वहाँ पहले से लिखा है, बस Send दबाना है।',
+      'Iska taiyaar jawab abhi mere paas nahi hai — galat jawab dene se achha hai hamari team WhatsApp '+chatWaDisplay()+' par khud madad kare. Tumhara sawaal wahan pehle se likha hai, bas Send dabana hai.',
+      'I do not have a ready answer for that yet — rather than guess, our team will help you personally on WhatsApp '+chatWaDisplay()+'. Your question is already written there, just press Send.'),chatWhatsAppLink(q));
   },350);
 }
 function chatSync(route){
@@ -705,10 +966,11 @@ function chatSync(route){
       }
       const chip=t.closest('[data-chat-faq]');
       if(chip){const f=chatCfg().faqs[+chip.dataset.chatFaq];if(f){
-        const en=GO_CHAT.lang==='en';
+        const lang=GO_CHAT.lang||'hi';
+        const qText=lang==='dev'&&f.qDev?f.qDev:lang==='en'&&f.qEn?f.qEn:f.q;
         /* Loyalty chip par taiyaar jawab nahi, asal ginati — chatAsk wala raasta */
-        if(/loyalty|stamp/i.test(f.q)){chatAsk(en&&f.qEn?f.qEn:f.q);}
-        else{chatPush('me',en&&f.qEn?f.qEn:f.q);setTimeout(()=>chatPush('bot',en&&f.aEn?f.aEn:f.a),350);}
+        if(/loyalty|stamp/i.test(f.q)){chatAsk(qText);}
+        else{chatPush('me',qText);setTimeout(()=>chatPush('bot',lang==='dev'&&f.aDev?f.aDev:lang==='en'&&f.aEn?f.aEn:f.a),350);}
       }return;}
       if(t.closest('[data-chat-link]')){GO_CHAT.open=false;chatRender();}
     });

@@ -1150,8 +1150,13 @@ body.is-checkout .wa-float{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
 /* Help chat (original Green Ocean widget) */
 #goChat{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:130;display:flex;flex-direction:column;align-items:flex-end;gap:12px}
 body.is-checkout #goChat{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
-.gochat-btn{width:54px;height:54px;border-radius:50%;border:0;background:#0F4632;color:#fff;display:grid;place-items:center;font-size:26px;line-height:1;cursor:pointer;box-shadow:0 8px 22px rgba(15,70,50,.32);transition:transform .16s ease,box-shadow .2s ease}
-.gochat-btn:hover{transform:translateY(-2px);box-shadow:0 12px 26px rgba(15,70,50,.38)}
+.gochat-btn{position:relative;height:54px;padding:0 20px 0 16px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:linear-gradient(145deg,#176B4B,#0F4632);color:#fff;display:flex;align-items:center;gap:9px;font-size:15px;font-weight:700;line-height:1;cursor:pointer;box-shadow:0 10px 26px rgba(15,70,50,.38),inset 0 1px 0 rgba(255,255,255,.25);transition:transform .16s ease,box-shadow .2s ease}
+.gochat-btn:hover{transform:translateY(-2px);box-shadow:0 14px 30px rgba(15,70,50,.42),inset 0 1px 0 rgba(255,255,255,.25)}
+.gochat-btn.is-open{width:54px;padding:0;justify-content:center;font-size:26px;font-weight:400}
+.gochat-btn-label{letter-spacing:.02em}
+.gochat-badge{position:absolute;top:-3px;right:-3px;width:13px;height:13px;border-radius:50%;background:#F4C24A;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.25);animation:gochat-pulse 2s ease-in-out infinite}
+@keyframes gochat-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.35)}}
+@media(prefers-reduced-motion:reduce){.gochat-badge{animation:none}}
 .gochat-panel{width:min(360px,calc(100vw - 24px));max-height:min(560px,calc(100dvh - 110px));display:flex;flex-direction:column;background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 18px 48px rgba(10,40,28,.28);border:1px solid #dce8df}
 .gochat-head{background:#0F4632;color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .gochat-head b{font-size:15px;display:block}
@@ -1174,7 +1179,11 @@ body.is-checkout #goChat{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
 .gochat-form input:focus{border-color:#0F4632}
 .gochat-form button{width:42px;height:42px;border-radius:50%;border:0;background:#0F4632;color:#fff;font-size:16px;cursor:pointer;flex:none}
 .gochat-note{margin:0;padding:0 14px 10px;font-size:11px;color:#7a8a80;background:#fff;text-align:center}
-@media(max-width:700px){#goChat{right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px))}body.is-checkout #goChat{bottom:calc(96px + env(safe-area-inset-bottom,0px))}.gochat-btn{width:50px;height:50px}.gochat-panel{width:calc(100vw - 24px);max-height:calc(100dvh - 96px)}}
+@media(max-width:700px){#goChat{right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px))}body.is-checkout #goChat{bottom:calc(96px + env(safe-area-inset-bottom,0px))}.gochat-btn{height:50px}.gochat-btn.is-open{width:50px}.gochat-panel{width:calc(100vw - 24px);max-height:calc(100dvh - 96px)}
+/* Checkout/cart par khula panel sticky bar aur summary ke button
+   (Remove wagera) na dhake — panel chhota, neeche ki jagah saaf,
+   bahar tap karne se band bhi hota hai. */
+body.is-checkout .gochat-panel,body.has-cart-bar .gochat-panel{max-height:min(480px,calc(100dvh - 220px))}}
 
 /* ---------- Free-delivery progress (cart drawer + cart page) ---------- */
 .freeship-note{margin:0 0 10px;font-size:12.5px;color:var(--muted)}
@@ -1323,7 +1332,7 @@ body.is-checkout #goChat{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
    toasts sit above it. */
 @media(max-width:700px){
   body{padding-bottom:76px}
-  .gochat-btn{width:48px;height:48px}
+  .gochat-btn{height:48px}.gochat-btn.is-open{width:48px}
   #toasts{bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:220}
   .toast{max-width:92vw;text-align:center;overflow-wrap:anywhere}
 }
@@ -1382,8 +1391,8 @@ body.is-checkout #goChat{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
    - drawer/modal khula ho to bubble chhupa (cart Checkout ka dahina
      hissa, coupon Remove, password aankh — kuch nahi dhakega) */
 @media(max-width:700px){
-  .gochat-btn{width:46px;height:46px}
-  body.is-checkout .gochat-btn,body.has-cart-bar .gochat-btn{width:42px;height:42px}
+  .gochat-btn{height:46px;padding:0 16px 0 13px;font-size:14px}.gochat-btn.is-open{width:46px;padding:0}
+  body.is-checkout .gochat-btn,body.has-cart-bar .gochat-btn{height:44px}body.is-checkout .gochat-btn.is-open,body.has-cart-bar .gochat-btn.is-open{width:44px}
   .ft{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
   .checkout-page{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 }
@@ -1446,8 +1455,8 @@ body.layer-open #goChat{display:none}
 /* Glitch 3 (aur pakka): checkout/cart par bubble baayein-neeche — rakam
    hamesha dahine taraf hoti hai, bubble use kabhi nahi dhakega. Panel
    bhi baayein se khule. */
-body.is-checkout #goChat,body.has-cart-bar #goChat{right:auto;left:12px;align-items:flex-start}
-body.is-checkout .gochat-panel,body.has-cart-bar .gochat-panel{transform-origin:bottom left}
+body.is-checkout #goChat,body.has-cart-bar #goChat{right:12px;left:auto;align-items:flex-end}
+body.is-checkout .gochat-panel,body.has-cart-bar .gochat-panel{transform-origin:bottom right}
 /* Glitch 9: drawer me sujhav form ke neeche poori chaudi line par */
 .drawer .search-sugg{margin-top:8px}
 
@@ -1494,12 +1503,12 @@ body.is-checkout .gochat-panel,body.has-cart-bar .gochat-panel{transform-origin:
    pehli nazar me bhi nahi aur scroll par bhi nahi. Product page par
    bubble daayein hai, wahan daayein gutter. */
 @media(max-width:700px){
-  body.is-checkout .checkout-flow{padding-left:64px;padding-right:12px}
-  body.has-cart-bar .wrap.sec{padding-left:64px;padding-right:12px}
+  body.is-checkout .checkout-flow{padding-left:12px;padding-right:12px}
+  body.has-cart-bar .wrap.sec{padding-left:12px;padding-right:12px}
   body.is-product .wrap.sec{padding-right:64px}
 }
 @media(max-width:700px){
-  body.is-checkout .ft .wrap,body.has-cart-bar .ft .wrap{padding-left:64px}
+  body.is-checkout .ft .wrap,body.has-cart-bar .ft .wrap{padding-left:12px}
   body.is-product .ft .wrap{padding-right:64px}
 }
 /* Round 4 G2 — khali table ka sandesh phone par kata tha ("No orders in
@@ -1787,13 +1796,13 @@ input[type="file"].crop-file::file-selector-button{color:var(--ink);font:inherit
 /* G15 — 64px khali patti kam + santulit: bubble 42px kinare se 8px,
    gutter 56, dusri taraf 20. Bubble kuch nahi dhakta (6px saaf gap). */
 @media(max-width:700px){
-  body.is-checkout #goChat,body.has-cart-bar #goChat{left:8px}
+  body.is-checkout #goChat,body.has-cart-bar #goChat{right:8px;left:auto}
   body.is-product #goChat,body.is-auth #goChat{right:8px}
-  body.is-product .gochat-btn,body.is-auth .gochat-btn{width:42px;height:42px}
-  body.is-checkout .checkout-flow{padding-left:56px;padding-right:20px}
-  body.has-cart-bar .wrap.sec{padding-left:56px;padding-right:20px}
+  body.is-product .gochat-btn,body.is-auth .gochat-btn{height:44px}body.is-product .gochat-btn.is-open,body.is-auth .gochat-btn.is-open{width:44px}
+  body.is-checkout .checkout-flow{padding-left:16px;padding-right:16px}
+  body.has-cart-bar .wrap.sec{padding-left:16px;padding-right:16px}
   body.is-product .wrap.sec{padding-left:20px;padding-right:56px}
-  body.is-checkout .ft .wrap,body.has-cart-bar .ft .wrap{padding-left:56px;padding-right:20px}
+  body.is-checkout .ft .wrap,body.has-cart-bar .ft .wrap{padding-left:16px;padding-right:16px}
   body.is-product .ft .wrap{padding-left:20px;padding-right:56px}
   body.is-auth .auth .wrap{padding-left:20px;padding-right:56px}
   body.is-auth .ft .wrap{padding-left:20px;padding-right:56px}
