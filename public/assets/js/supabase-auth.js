@@ -10,12 +10,46 @@ const sb=(window.supabase&&window.supabase.createClient)?window.supabase.createC
    Leaves auth working normally (no token sent) until a real site key is set. */
 const TURNSTILE_SITE_KEY='0x4AAAAAAFKvq_fI3mc0CMCh';
 function turnstileWidgetsReady(){return typeof turnstile!=='undefined'&&TURNSTILE_SITE_KEY;}
+function turnstileVisible(el){
+  /* 19 Dec fix: checkout ke chaaro step ek saath DOM me hain, Payment
+     panel shuru me display:none hai. Widget chhupe panel me render ho
+     jata tha — challenge wahi fail/stale hota tha aur graahak ke tick
+     par "Verification failed" aata tha. Widget sirf tab bane jab
+     container screen par asal me dikh raha ho. */
+  return !!(el&&el.getClientRects&&el.getClientRects().length);
+}
+function turnstileErrorNote(el,code){
+  let note=el.parentNode&&el.parentNode.querySelector('.ts-error-note');
+  if(!code){ if(note)note.remove(); return; }
+  if(!note&&el.parentNode){ note=document.createElement('p'); note.className='ts-error-note';
+    note.style.cssText='margin:-6px 0 12px;text-align:center;font-size:11.5px;color:#B3261E';
+    el.parentNode.insertBefore(note,el.nextSibling); }
+  if(note)note.textContent='Security check fail hua (code '+code+') — ek baar fir tick karo.';
+}
+let TS_LOAD_TRIES=0;
 function renderTurnstileWidgets(){
-  if(!turnstileWidgetsReady())return;
-  document.querySelectorAll('.cf-turnstile:not([data-rendered])').forEach(el=>{
+  if(!turnstileWidgetsReady()){
+    /* api.js async hai — script aane se pehle render bulaya gaya ho to
+       thodi der khud dobara koshish karo, widget gayab na rahe. */
+    if(TURNSTILE_SITE_KEY&&TS_LOAD_TRIES<40){ TS_LOAD_TRIES++;
+      setTimeout(renderTurnstileWidgets,250); }
+    return;
+  }
+  TS_LOAD_TRIES=0;
+  document.querySelectorAll('.cf-turnstile').forEach(el=>{
+    if(!turnstileVisible(el))return;
+    if(el.dataset.rendered){
+      /* Panel fir dikha aur pichhli baar error aaya tha to taza
+         challenge do — purana fail chipka na rahe. */
+      if(el.dataset.tsError&&el.dataset.widgetId){
+        el.dataset.tsError=''; el.dataset.token='';
+        try{turnstile.reset(el.dataset.widgetId);}catch(e){}
+      }
+      return;
+    }
     el.setAttribute('data-rendered','1');
-    try{ const id=turnstile.render(el,{sitekey:TURNSTILE_SITE_KEY,theme:'light',retry:'auto','refresh-expired':'auto',callback:t=>{el.dataset.token=t;el.dataset.tsError='';},'expired-callback':()=>{el.dataset.token='';},'error-callback':code=>{el.dataset.token='';el.dataset.tsError=String(code||'');if(window.console)console.warn('Turnstile error',code);}});
-      el.dataset.widgetId=id; }catch(e){}
+    try{ const id=turnstile.render(el,{sitekey:TURNSTILE_SITE_KEY,theme:'light',retry:'auto','refresh-expired':'auto',callback:t=>{el.dataset.token=t;el.dataset.tsError='';turnstileErrorNote(el,'');},'expired-callback':()=>{el.dataset.token='';},'error-callback':code=>{el.dataset.token='';el.dataset.tsError=String(code||'');turnstileErrorNote(el,el.dataset.tsError);if(window.console)console.warn('Turnstile error',code);return false;}});
+      el.dataset.widgetId=id; }catch(e){ el.removeAttribute('data-rendered'); }
   });
 }
 function turnstileToken(containerId){ if(!TURNSTILE_SITE_KEY)return undefined; const el=document.getElementById(containerId); return (el&&el.dataset.token)||''; }

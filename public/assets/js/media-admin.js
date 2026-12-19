@@ -684,6 +684,10 @@ function checkoutShowStep(step,backward=false,histMode='push',keepToast=false){
     const dot=x.querySelector('.checkout-step-dot');
     if(dot)dot.innerHTML=n<step?ic('check',13):String(n);});
   updateCheckoutSummary();
+  /* 19 Dec — Payment panel dikhte hi Turnstile widget wahi bane.
+     Pehle widget chhupe panel me render hokar fail/stale ho jata tha. */
+  if(step===4&&typeof renderTurnstileWidgets==='function')
+    requestAnimationFrame(()=>renderTurnstileWidgets());
   /* Round 11 — step badalte hi (Continue/Back/Forward) screen step ke
      upar se dikhe: heading + progress kabhi screen se upar na rahein.
      Smooth scroll Back/Forward par browser ki purani jagah-wapsi se
