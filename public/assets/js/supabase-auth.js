@@ -14,7 +14,7 @@ function renderTurnstileWidgets(){
   if(!turnstileWidgetsReady())return;
   document.querySelectorAll('.cf-turnstile:not([data-rendered])').forEach(el=>{
     el.setAttribute('data-rendered','1');
-    try{ const id=turnstile.render(el,{sitekey:TURNSTILE_SITE_KEY,theme:'light',callback:t=>{el.dataset.token=t;},'error-callback':()=>{el.dataset.token='';}});
+    try{ const id=turnstile.render(el,{sitekey:TURNSTILE_SITE_KEY,theme:'light',retry:'auto','refresh-expired':'auto',callback:t=>{el.dataset.token=t;el.dataset.tsError='';},'expired-callback':()=>{el.dataset.token='';},'error-callback':code=>{el.dataset.token='';el.dataset.tsError=String(code||'');if(window.console)console.warn('Turnstile error',code);}});
       el.dataset.widgetId=id; }catch(e){}
   });
 }
