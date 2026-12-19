@@ -778,13 +778,16 @@ const CSP = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://checkout.razorpay.com https://sdk.cashfree.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https:",
-  "connect-src 'self' https://cdn.jsdelivr.net https://en.wikipedia.org https://kkuxyrwklyszargqfgzw.supabase.co wss://kkuxyrwklyszargqfgzw.supabase.co https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://connect.facebook.net https://www.facebook.com https://challenges.cloudflare.com https://api.razorpay.com https://checkout.razorpay.com https://lumberjack.razorpay.com https://sdk.cashfree.com https://api.cashfree.com",
-  "frame-src 'self' https://challenges.cloudflare.com https://checkout.razorpay.com https://api.razorpay.com https://sdk.cashfree.com https://www.facebook.com",
+  "connect-src 'self' https://cdn.jsdelivr.net https://en.wikipedia.org https://kkuxyrwklyszargqfgzw.supabase.co wss://kkuxyrwklyszargqfgzw.supabase.co https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://connect.facebook.net https://www.facebook.com https://challenges.cloudflare.com https://api.razorpay.com https://checkout.razorpay.com https://lumberjack.razorpay.com https://sdk.cashfree.com https://api.cashfree.com https://payments.cashfree.com",
+  // Cashfree modal iframe api.cashfree.com/pg/view/sessions/checkout se
+  // aata hai (SDK config checkoutURL) — frame-src me na ho to browser
+  // "This content is blocked" dikhata hai aur dialog band bhi nahi hota.
+  "frame-src 'self' https://challenges.cloudflare.com https://checkout.razorpay.com https://api.razorpay.com https://sdk.cashfree.com https://api.cashfree.com https://payments.cashfree.com https://www.facebook.com",
   "worker-src 'self' blob: https://cdn.jsdelivr.net",
   "media-src 'self' data: blob:",
   "object-src 'none'",
   "base-uri 'self'",
-  "form-action 'self' https://checkout.razorpay.com https://api.razorpay.com https://sdk.cashfree.com",
+  "form-action 'self' https://checkout.razorpay.com https://api.razorpay.com https://sdk.cashfree.com https://api.cashfree.com https://payments.cashfree.com",
   "frame-ancestors 'self'",
 ].join("; ");
 function withSecurity(resp) {

@@ -1073,7 +1073,7 @@ function viewThanks(id){
     <a class="btn btn-primary btn-sq" href="${orderWhatsAppLink(o)}" target="_blank" rel="noopener" style="margin-bottom:18px">${ic('phone',15)} Open WhatsApp again</a>`:
     `<h2 style="font-family:var(--serif);margin:0 0 6px">Order ${esc(o.id)} is placed</h2>
     <p style="color:var(--muted);margin:0 0 6px">We will pack it fresh and dispatch within 24 hours.${o.mailed?` A confirmation email is on its way to ${esc(o.email)}.`:''}</p>
-    <p class="hinglish-help" style="margin:0 0 18px">${o.pay==='COD'?'Order mil gaya hai — paisa plant milne par dena hai (COD). WhatsApp par kuch bhejne ki zaroorat nahi.':'Payment ho gaya hai aur order mil gaya hai.'}</p>`}
+    <p class="hinglish-help" style="margin:0 0 18px">${o.pay==='COD'?'Order mil gaya hai — paisa plant milne par dena hai (COD). Neeche "Confirm on WhatsApp" dabakar order pakka kar lo, hum wahi jawab denge.':'Payment ho gaya hai aur order mil gaya hai. Neeche "Confirm on WhatsApp" dabakar order pakka kar lo.'}</p>`}
     ${o.items.some(i=>i.loyaltyReward)?`<div style="background:#EFF6F1;border:1px solid #CFE3D6;border-radius:10px;padding:14px 16px;margin:0 0 14px;text-align:left"><p style="font-size:14.5px;line-height:1.65;margin:0"><b>🎁 Surprise gift! Your order comes with a free surprise — it could be a plant or plant food.</b> Your loyalty reward has been added to this order, completely free.</p></div>`:''}
     <div style="text-align:left">${o.items.map(i=>`<div class="sumrow"><span>${esc(i.name)} × ${i.qty}</span><b>${i.loyaltyReward?'Free':money(i.price*i.qty)}</b></div>`).join('')}
       <div class="sumrow total"><span>Total (${esc(o.pay)})</span><span>${money(o.total)}</span></div>
