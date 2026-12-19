@@ -556,7 +556,11 @@ function autofillPinCityState(form,initialOnly){
   const samePin=ds.pinAutofill===pin;
   const cityEl=form.querySelector('[name="city"]'), stateEl=form.querySelector('[name="state"]');
   let changed=false;
-  const cityManual=ds.pinCityManual===pin, stateManual=ds.pinStateManual===pin;
+  /* City khali karna manual badlav nahi hai — khali khana pin dobara
+     type hone par bharna chahiye (19 Dec live test me khali City
+     chipka reh gaya tha). Bhara hua apna sheher hi bachega. */
+  const cityManual=ds.pinCityManual===pin&&!!String(cityEl&&cityEl.value||'').trim(),
+        stateManual=ds.pinStateManual===pin;
   if(cityEl&&cs.city&&cityEl.value!==cs.city&&!cityManual&&
      (initialOnly?!String(cityEl.value||'').trim()
        :(!samePin||!String(cityEl.value||'').trim()||cityEl.value===ds.pinAutofillCity))){

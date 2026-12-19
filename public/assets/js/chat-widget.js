@@ -3,12 +3,23 @@
    instant answers from the store's own settings, and a WhatsApp hand-off
    when a person is needed. Nothing typed here is sent to or saved on a
    server — the conversation lives only in this browser tab. */
-const GO_CHAT={open:false,started:false,msgs:[],lastPlantId:'',prompt:false,promptCount:0,promptTimer:null,promptHideTimer:null,voiceOn:false};
+const GO_CHAT={open:false,started:false,msgs:[],lastPlantId:'',prompt:false,promptCount:0,promptTimer:null,promptHideTimer:null,voiceOn:false,lang:'hi',langChosen:false,langPickerOpen:false,track:null};
 try{const saved=JSON.parse(sessionStorage.getItem('go_chat_msgs')||'[]');
   if(Array.isArray(saved)&&saved.length){GO_CHAT.msgs=saved.slice(-40);GO_CHAT.started=true;}
   GO_CHAT.lastPlantId=sessionStorage.getItem('go_chat_last_plant')||'';
   GO_CHAT.promptCount=+(sessionStorage.getItem('go_chat_prompt_count')||0)||0;
   GO_CHAT.voiceOn=sessionStorage.getItem('go_chat_voice')==='1';}catch(e){}
+/* Bhasha ka chunav yaad rahe — agli baar site khule to wahi bhasha.
+   localStorage na mile (private mode) to sessionStorage se kaam chale. */
+function chatLangStoreGet(){try{return localStorage.getItem('go_chat_lang');}catch(e){try{return sessionStorage.getItem('go_chat_lang');}catch(e2){return null;}}}
+function chatLangStoreSet(v){try{localStorage.setItem('go_chat_lang',v);}catch(e){try{sessionStorage.setItem('go_chat_lang',v);}catch(e2){}}}
+try{const savedLang=chatLangStoreGet();
+  if(savedLang==='dev'||savedLang==='hi'||savedLang==='en'){GO_CHAT.lang=savedLang;GO_CHAT.langChosen=true;}}catch(e){}
+function chatSetLang(lang){
+  if(lang!=='dev'&&lang!=='hi'&&lang!=='en')return;
+  GO_CHAT.lang=lang;GO_CHAT.langChosen=true;GO_CHAT.langPickerOpen=false;
+  chatLangStoreSet(lang);
+}
 function chatRememberPlant(p){ if(!p||!p.id)return; GO_CHAT.lastPlantId=p.id;
   try{sessionStorage.setItem('go_chat_last_plant',p.id);}catch(e){} }
 function chatPersist(){ try{sessionStorage.setItem('go_chat_msgs',JSON.stringify(GO_CHAT.msgs.slice(-40)));}catch(e){} }
@@ -26,6 +37,10 @@ function chatLang(text){
   return chatIsHinglish(text)?'hi':'en';
 }
 function chatPick(lang,dev,hi,en){return lang==='dev'?dev:lang==='en'?en:hi;}
+/* Graahak ne shuruaat me bhasha chun li ho to poori baatchit usi
+   bhasha me — beech me dusri bhasha me likh de tab bhi. Chunav na
+   hua ho to sawaal ki bhasha se andaza (purana vyavhaar). */
+function chatEffLang(text){return GO_CHAT.langChosen?GO_CHAT.lang:chatLang(text);}
 function chatCfg(){
   const s=(typeof DB!=='undefined'&&DB.settings)||{};
   const c=s.chat&&typeof s.chat==='object'?s.chat:{};
@@ -44,8 +59,8 @@ function chatDefaultFaqs(){
   const free=s.freeShipAbove??499, fee=s.shipFee??59;
   const faqs=[
     {q:'Mera order kahan hai?',qEn:'Where is my order?',keywords:'track order status where parcel kahan pahuncha mera order kab aayega order id',
-     a:'Apna order kabhi bhi Track Order page par dekh sakte ho — sirf order ID aur mobile number chahiye, login ki zaroorat nahi. Yahan dabao: #/track',
-     aEn:'You can check your order any time on the Track Order page — you only need your order ID and mobile number, no login needed. Tap here: #/track'},
+     a:'Apna order yahin chat me dekh sakte ho — page par jaane ki zaroorat nahi. Bas apna order ID likho (jaise GO2026...), fir mobile number, mai yahin order ka haal bata dunga.',
+     aEn:'You can check your order right here in this chat — no need to go to another page. Just type your order ID (like GO2026...), then your mobile number, and I will tell you its status here.'},
     {q:'Delivery kitne din me?',qEn:'Delivery time & charge?',keywords:'delivery time days shipping charge fee pincode dispatch kitne din me aayega delivery charge kitna bhejne ka kharcha',
      a:'Poore India me delivery aam taur par 2–6 working days me ho jati hai. Plants Monday se Thursday bheje jate hain taaki weekend par warehouse me na rukein. ₹'+free+' ya usse bade order par delivery FREE hai; usse kam par ₹'+fee+' delivery charge lagta hai.',
      aEn:'Delivery usually takes 2–6 working days across India. Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend. Delivery is FREE on orders of ₹'+free+' or more; below that a ₹'+fee+' delivery charge applies.'},
@@ -83,7 +98,7 @@ function chatDefaultFaqs(){
   ];
   /* Devanagari roop — graahak Hindi me puchhe to chip aur jawab dono Hindi me */
   const dev=[
-    ['मेरा ऑर्डर कहाँ है?','अपना ऑर्डर कभी भी Track Order page पर देख सकते हैं — सिर्फ़ order ID और mobile number चाहिए, login की ज़रूरत नहीं। यहाँ दबाइए: #/track'],
+    ['मेरा ऑर्डर कहाँ है?','अपना ऑर्डर यहीं chat में देख सकते हैं — किसी page पर जाने की ज़रूरत नहीं। बस अपना order ID लिखिए (जैसे GO2026...), फिर mobile number, मैं यहीं ऑर्डर का हाल बता दूँगा।'],
     ['डिलीवरी कितने दिन में?','पूरे भारत में डिलीवरी आम तौर पर 2–6 working days में हो जाती है। पौधे Monday से Thursday भेजे जाते हैं ताकि weekend पर warehouse में न रुकें। ₹'+free+' या उससे बड़े order पर डिलीवरी FREE है; उससे कम पर ₹'+fee+' डिलीवरी charge लगता है।'],
     ['COD है क्या?',s.codEnabled!==false?'हाँ, COD (Cash on Delivery) है — पैसा पौधा मिलने पर देना है। चाहें तो checkout पर UPI या card से online भी दे सकते हैं।':'COD अभी उपलब्ध नहीं है। Checkout पर UPI या card से online payment कर सकते हैं।'],
     ['पौधा खराब आया तो?','हर पौधे पर हमारी 7-Day Healthy Plant Guarantee है। पौधा टूटा या खराब पहुँचे तो डिलीवरी के 7 दिन के अंदर पौधे और box की photo WhatsApp '+chatWaDisplay()+' पर भेजिए — replacement भेजेंगे या approval के 5–7 working days में पैसा वापस करेंगे। पूरी जानकारी: #/page/returns'],
@@ -423,7 +438,7 @@ function chatStructuredStore(p,hi,lang){
 }
 function chatProductAnswer(p,text){
   const q=' '+chatTokens(text).join(' ')+' ';
-  const lang=chatLang(text), hi=lang!=='en', dev=lang==='dev';
+  const lang=chatEffLang(text), hi=lang!=='en', dev=lang==='dev';
   const price=chatMoney(p.price)+(p.mrp>p.price?' (MRP '+chatMoney(p.mrp)+')':'');
   const stock=Number(p.stock)>0?chatPick(lang,'स्टॉक में है — ऑर्डर कर सकते हैं।','Stock me hai — order kar sakte ho.','In stock — ready to order.'):chatPick(lang,'अभी स्टॉक में नहीं है।','Abhi stock me nahi hai.','Out of stock right now.');
   const link='#/product/'+p.id;
@@ -469,7 +484,7 @@ function chatCheapestPlant(){
   return list[0]||null;
 }
 function chatRecommend(text){
-  const lang=chatLang(text), hi=lang!=='en', dev=lang==='dev';
+  const lang=chatEffLang(text), hi=lang!=='en', dev=lang==='dev';
   const q=' '+chatTokens(text).join(' ')+' ';
   const inStock=chatProducts().filter(p=>Number(p.stock)>0);
   const hay=p=>(p.name+' '+(p.sub||'')+' '+(p.desc||'')+' '+chatCatName(p)+' '+((p.care||{}).light||'')+' '+((p.care||{}).water||'')+' '+((p.care||{}).pet||'')).toLowerCase();
@@ -626,7 +641,7 @@ function chatSimilarLine(name,hi,lang){
     +list.map(p=>p.name+' — '+chatMoney(p.price)+'  #/product/'+p.id).join(' · ');
 }
 async function chatWikiAnswer(name,text){
-  const lang=chatLang(text), en=lang==='en', dev=lang==='dev';
+  const lang=chatEffLang(text), en=lang==='en', dev=lang==='dev';
   let info=null;
   try{info=await chatWikiSummary(name,!en);}catch(e){}
   const wa=chatWhatsAppLink(text);
@@ -739,14 +754,100 @@ function chatPromptText(lang){
 /* ---- Awaaz (optional): browser ki apni speechSynthesis.
    Khud-b-khud KABHI nahi bajti — sirf graahak speaker dabaye,
    ya awaaz wala switch khud ON kare, tabhi bolti hai. ---- */
+/* Awaaz ke liye sahi uchchaaran: "COD" ko awaaz "cod" padh deti thi.
+   Sankshipt shabd poore bolo, English shabd Hindi awaaz me Devanagari
+   roop me do taaki hi-IN awaaz sahi bole. English bhasha me English
+   hi rahe, sirf sankshipt shabd khulein. */
 function chatSpeechText(text,lang){
-  return String(text||'')
+  let t=String(text||'')
     .replace(/#\/[a-z]+(?:\/[A-Za-z0-9_-]+)?/g,'')
     .replace(/https?:\/\/\S+/g,'')
-    .replace(/₹\s?/g,lang==='en'?'rupees ':'रुपये ')
-    .replace(/[·•]/g,', ')
-    .replace(/\s+/g,' ').trim();
+    .replace(/[·•]/g,', ');
+  /* Order ID aur mobile number ank-ank karke bolo, warna awaaz
+     bada number ek saath padh deti hai */
+  t=t.replace(/\bGO(\d{6,})\b/gi,(m,d)=>lang==='en'?'G O '+d.split('').join(' '):'जी ओ '+d.split('').join(' '));
+  t=t.replace(/\b[6-9]\d{9}\b/g,m=>m.split('').join(' '));
+  if(lang==='en'){
+    t=t.replace(/₹\s?/g,'rupees ')
+      .replace(/\bCOD\b/gi,'cash on delivery')
+      .replace(/\bFREESHIP\b/gi,'free ship')
+      .replace(/\bUPI\b/gi,'U P I')
+      .replace(/\bMRP\b/gi,'M R P')
+      .replace(/\bOTP\b/gi,'O T P')
+      .replace(/\bAWB\b/gi,'A W B')
+      .replace(/\bID\b/g,'I D');
+  }else{
+    t=t.replace(/₹\s?/g,'रुपये ')
+      .replace(/\bCOD\b/gi,'कैश ऑन डिलीवरी')
+      .replace(/\bFREESHIP\b/gi,'फ्री शिप')
+      .replace(/\bUPI\b/gi,'यू पी आई')
+      .replace(/\bMRP\b/gi,'एम आर पी')
+      .replace(/\bOTP\b/gi,'ओ टी पी')
+      .replace(/\bAWB\b/gi,'ए डब्ल्यू बी')
+      .replace(/\bID\b/g,'आई डी')
+      .replace(/WhatsApp/gi,'व्हाट्सएप')
+      .replace(/Green Ocean/gi,'ग्रीन ओशन');
+    const words=[['delivery','डिलीवरी'],['dispatch','डिस्पैच'],['checkout','चेकआउट'],
+      ['tracking','ट्रैकिंग'],['track','ट्रैक'],['courier','कूरियर'],['parcel','पार्सल'],
+      ['order','ऑर्डर'],['plant','प्लांट'],['plants','प्लांट्स'],['stock','स्टॉक'],
+      ['online','ऑनलाइन'],['coupon','कूपन'],['refund','रिफंड'],['replacement','रिप्लेसमेंट'],
+      ['guarantee','गारंटी'],['payment','पेमेंट'],['card','कार्ड'],['offer','ऑफर'],
+      ['gift','गिफ्ट'],['loyalty','लॉयल्टी'],['stamp','स्टैंप'],['wishlist','विशलिस्ट'],
+      ['password','पासवर्ड'],['cancel','कैंसिल'],['bulk','बल्क'],['invoice','इनवॉइस'],
+      ['email','ईमेल'],['mobile','मोबाइल'],['support','सपोर्ट'],['website','वेबसाइट'],
+      ['free','फ्री'],['return','रिटर्न'],['login','लॉगिन'],['sign in','साइन इन'],
+      ['account','अकाउंट'],['address','एड्रेस'],['photo','फोटो'],['care','केयर'],
+      ['light','लाइट'],['water','वॉटर'],['healthy','हेल्दी'],['surprise','सरप्राइज'],
+      ['working days','वर्किंग डेज़'],['Monday','मंडे'],['Thursday','थर्सडे'],
+      ['weekend','वीकेंड'],['warehouse','वेयरहाउस'],['nursery','नर्सरी']];
+    for(const [en,dev] of words)t=t.replace(new RegExp('\\b'+en+'\\b','gi'),dev);
+  }
+  return t.replace(/\s+/g,' ').trim();
 }
+
+/* Sabse achhi natural awaaz chuno — pehli mili awaaz aksar robot
+   jaisi hoti hai (khaas kar English). Google/Microsoft Natural/
+   Neural awaazein sabse upar, eSpeak jaisi robot awaaz sabse neeche.
+   Graahak khud awaaz badle to uska chunav yaad rahega. */
+function chatVoicesFor(lang){
+  try{
+    const all=(window.speechSynthesis&&window.speechSynthesis.getVoices())||[];
+    const want=lang==='en'?'en':'hi';
+    return all.filter(v=>String(v.lang||'').toLowerCase().startsWith(want));
+  }catch(e){return [];}
+}
+function chatVoiceScore(v,lang){
+  const name=String(v.name||'').toLowerCase(), vl=String(v.lang||'').toLowerCase();
+  let score=0;
+  if(/natural|neural|premium|enhanced/.test(name))score+=60;
+  if(name.includes('google us english'))score+=55;
+  else if(name.includes('google uk english'))score+=45;
+  else if(name.includes('google'))score+=35;
+  if(/microsoft (aria|jenny|guy|swara|kalpana|hemant)/.test(name))score+=40;
+  else if(name.includes('microsoft'))score+=20;
+  if(/siri|samantha|karen|moira|lekha|veena|rishi/.test(name))score+=30;
+  if(/espeak|festival|mbrola|robot/.test(name))score-=80;
+  if(lang==='en'){ if(vl==='en-in')score+=12; else if(vl==='en-us')score+=10; else if(vl==='en-gb')score+=6; }
+  else if(vl==='hi-in')score+=12;
+  if(v.default)score+=2;
+  return score;
+}
+function chatPickVoice(lang){
+  const list=chatVoicesFor(lang);
+  if(!list.length)return null;
+  if(GO_CHAT.voiceName){
+    const chosen=list.find(v=>v.name===GO_CHAT.voiceName);
+    if(chosen)return chosen;
+  }
+  return list.slice().sort((a,b)=>chatVoiceScore(b,lang)-chatVoiceScore(a,lang))[0];
+}
+function chatSetVoice(name){
+  GO_CHAT.voiceName=name||'';
+  try{localStorage.setItem('go_chat_voice_name',GO_CHAT.voiceName);}catch(e){
+    try{sessionStorage.setItem('go_chat_voice_name',GO_CHAT.voiceName);}catch(e2){}}
+}
+try{GO_CHAT.voiceName=localStorage.getItem('go_chat_voice_name')||'';}catch(e){
+  try{GO_CHAT.voiceName=sessionStorage.getItem('go_chat_voice_name')||'';}catch(e2){GO_CHAT.voiceName='';}}
 function chatSpeak(text,lang){
   try{
     if(!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined')return false;
@@ -760,14 +861,13 @@ function chatSpeak(text,lang){
       while(rest.length>180){let cut=rest.lastIndexOf(' ',180);if(cut<60)cut=180;chunks.push(rest.slice(0,cut));rest=rest.slice(cut).trim();}
       if(rest)chunks.push(rest);
     });
-    const want=lang==='en'?'en':'hi';
-    let voice=null;
-    try{voice=(window.speechSynthesis.getVoices()||[]).find(v=>String(v.lang||'').toLowerCase().startsWith(want))||null;}catch(e){}
+    const voice=chatPickVoice(lang);
     chunks.forEach(chunk=>{
       const u=new SpeechSynthesisUtterance(chunk);
-      u.lang=lang==='en'?'en-IN':'hi-IN';
+      u.lang=voice&&voice.lang?voice.lang:(lang==='en'?'en-IN':'hi-IN');
       if(voice)u.voice=voice;
-      u.rate=0.98;u.pitch=1.05;
+      /* Dheemi, aam pitch — robot jaisa na lage */
+      u.rate=lang==='en'?0.96:0.94;u.pitch=1.0;
       window.speechSynthesis.speak(u);
     });
     return true;
@@ -824,15 +924,36 @@ function chatRender(){
      (greeting bhi wahi), English sawaal ke baad poora frame English. */
   const lang=GO_CHAT.lang||'hi', en=lang==='en', dev=lang==='dev';
   const chips=cfg.faqs.slice(0,8).map((f,i)=>'<button type="button" class="gochat-chip" data-chat-faq="'+i+'">'+chatEsc(dev&&f.qDev?f.qDev:en&&f.qEn?f.qEn:f.q)+'</button>').join('');
+  /* Bot khulte hi bhasha ke options — graahak chun le, fir poori
+     baatchit usi bhasha me. Chunav yaad rehta hai; header ke globe
+     button se baad me badal bhi sakta hai. */
+  const showLangPicker=!GO_CHAT.langChosen||GO_CHAT.langPickerOpen;
+  const langBtn=(code,label)=>'<button type="button" class="gochat-lang-btn'+(GO_CHAT.langChosen&&lang===code?' is-on':'')+'" data-chat-lang="'+code+'" aria-pressed="'+(GO_CHAT.langChosen&&lang===code?'true':'false')+'">'+label+'</button>';
+  const langPicker=showLangPicker
+    ?'<div class="gochat-lang" role="group" aria-label="Choose your language / Apni bhasha chunein">'
+      +'<p class="gochat-lang-title">अपनी भाषा चुनिए · Apni bhasha chunein · Choose your language</p>'
+      +'<div class="gochat-lang-row">'+langBtn('dev','हिंदी')+langBtn('hi','Hinglish')+langBtn('en','English')+'</div></div>'
+    :'';
+  /* Awaaz badalne ka chhota option — is bhasha ki awaazein hi dikhein */
+  const voiceList=(typeof window!=='undefined')?chatVoicesFor(lang):[];
+  const voiceRow=voiceList.length>1
+    ?'<label class="gochat-voicerow"><span>'+chatPick(lang,'आवाज़','Awaaz','Voice')+'</span>'
+      +'<select id="goChatVoiceSel" aria-label="'+chatPick(lang,'आवाज़ चुनिए','Awaaz chuno','Choose a voice')+'">'
+      +voiceList.slice().sort((a,b)=>chatVoiceScore(b,lang)-chatVoiceScore(a,lang))
+        .map(v=>'<option value="'+chatEsc(v.name)+'"'+((GO_CHAT.voiceName?v.name===GO_CHAT.voiceName:v===chatPickVoice(lang))?' selected':'')+'>'+chatEsc(v.name)+'</option>').join('')
+      +'</select></label>'
+    :'';
   box.innerHTML=
     (open?'<section class="gochat-panel" role="dialog" aria-label="'+chatPick(lang,'Green Ocean मदद chat','Green Ocean madad chat','Green Ocean help chat')+'">'
       +'<header class="gochat-head"><span class="gochat-head-robot">'+chatRobotSvg()+'</span><div class="gochat-head-main"><b>'+chatPick(lang,'Green Ocean मदद','Green Ocean Madad','Green Ocean Support')+'</b><small><span class="gochat-dot'+(online?' on':'')+'"></span>'+(online?chatPick(lang,'हम online हैं','Hum online hain','We are online'):chatPick(lang,'Support समय में जवाब देते हैं','Support samay me jawab dete hain','We reply during support hours'))+' · '+chatEsc(cfg.hoursText)+'</small></div>'
+      +'<button type="button" class="gochat-langtoggle" data-chat-lang-toggle="1" aria-label="'+chatPick(lang,'भाषा बदलिए','Bhasha badlo','Change language')+'" title="'+chatPick(lang,'भाषा','Bhasha','Language')+'"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.9 5.7 3.9 9S14.5 18.4 12 21c-2.5-2.6-3.9-5.7-3.9-9S9.5 5.6 12 3z"/></svg></button>'
       +'<button type="button" class="gochat-voice'+(GO_CHAT.voiceOn?' is-on':'')+'" data-chat-voice="1" aria-pressed="'+(GO_CHAT.voiceOn?'true':'false')+'" aria-label="'+chatPick(lang,'आवाज़ चालू या बंद कीजिए — चालू हो तो जवाब बोले जाएँगे','Awaaz chalu ya band karo — chalu ho to jawab bole jayenge','Turn voice on or off — answers are spoken when on')+'" title="'+chatPick(lang,'आवाज़','Awaaz','Voice')+'">'+chatSpeakerSvg()+'</button>'
       +'<button type="button" class="gochat-x" data-chat-toggle="1" aria-label="'+chatPick(lang,'Chat बंद कीजिए','Chat band karo','Close chat')+'">×</button></header>'
-      +'<div class="gochat-body" id="goChatBody">'+msgs
+      +'<div class="gochat-body" id="goChatBody">'+msgs+langPicker
       +'<div class="gochat-chips">'+chips+'</div></div>'
       +'<form class="gochat-form" id="goChatForm"><input id="goChatInput" type="text" maxlength="300" placeholder="'+chatPick(lang,'अपना सवाल लिखिए…','Apna sawaal likho…','Type your question…')+'" autocomplete="off" aria-label="'+chatPick(lang,'अपना सवाल लिखिए','Apna sawaal likho','Type your question')+'">'
       +'<button type="submit" aria-label="'+chatPick(lang,'भेजिए','Bhejo','Send')+'">➤</button></form>'
+      +voiceRow
       +'<p class="gochat-note">'+chatPick(lang,'यहाँ तुरंत जवाब मिलता है। बाकी बात WhatsApp पर आगे बढ़ेगी।','Yahan turant jawab milta hai. Baaki baat WhatsApp par aage badhegi.','Instant answers here. For anything else, we continue on WhatsApp.')+'</p>'
       +'</section>':'')
     +(!open&&GO_CHAT.prompt?'<div class="gochat-prompt" role="status">'
@@ -858,7 +979,7 @@ function chatIntentParts(text){
   const q=' '+chatTokens(text).join(' ')+' ';
   /* Round 8 — taiyaar jawab sawaal ki bhasha me: English sawaal par
      English, Hinglish par Hinglish (delivery/COD/returns/offers sab). */
-  const lang=chatLang(text), hi=lang!=='en', dev=lang==='dev';
+  const lang=chatEffLang(text), hi=lang!=='en', dev=lang==='dev';
   const s=(typeof DB!=='undefined'&&DB.settings)||{};
   const free=s.freeShipAbove??499, fee=s.shipFee??59;
   const faqBy=(re)=>chatCfg().faqs.find(f=>re.test(f.q));
@@ -913,10 +1034,10 @@ function chatIntentParts(text){
       ?'Delivery poore India me 2–6 working days me hoti hai. ₹'+free+' ya usse zyada ke order par delivery FREE hai, usse kam par ₹'+fee+' lagta hai. Pehla order hai to checkout par FREESHIP code se delivery bilkul free ho jayegi. Plants Monday–Thursday bheje jate hain taaki weekend par warehouse me na rukein.'
       :'Delivery takes 2–6 working days across India. Delivery is FREE on orders of ₹'+free+' or more; below that it is ₹'+fee+'. If this is your first order, use code FREESHIP at checkout and delivery is completely free. Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.'});}
   add('track',/track|mera order|order kahan|parcel/,dev
-    ?'Order track करने के लिए login ज़रूरी नहीं — Track Order page पर order ID और mobile number डालिए, हाल दिख जाएगा: #/track'
+    ?'अपना order यहीं chat में देख सकते हैं — किसी page पर जाने की ज़रूरत नहीं। बस अपना order ID लिखिए (जैसे GO2026...), फिर mobile number, मैं यहीं हाल बता दूँगा।'
     :hi
-    ?'Order track karne ke liye login zaroori nahi — Track Order page par order ID aur mobile number daalo, haal dikh jayega: #/track'
-    :'You do not need to log in to track your order — enter your order ID and mobile number on the Track Order page and you will see its status: #/track');
+    ?'Apna order yahin chat me dekh sakte ho — kisi page par jaane ki zaroorat nahi. Bas apna order ID likho (jaise GO2026...), fir mobile number, mai yahin haal bata dunga.'
+    :'You can check your order right here in this chat — no need to go to another page. Just type your order ID (like GO2026...), then your mobile number, and I will tell you its status here.');
   add('coupon',/freeship|coupon|offer|discount|chhoot/,dev
     ?'पहले order पर code FREESHIP लगाइए — डिलीवरी free हो जाएगी। एक order पर एक ही coupon लगता है। ₹'+free+'+ के order पर डिलीवरी वैसे भी free है।'
     :hi
@@ -1002,11 +1123,138 @@ async function chatStampAnswer(langOrHi=true){
     ?'. FREE surprise gift ready hai — checkout par “Add my free surprise gift” tick karo, gift usi order me muft jud jayega.'
     :'. '+(l.remaining===1?'Bas 1 aur complete order':l.remaining+' aur complete order')+' par FREE surprise gift milega.');
 }
+/* ---- Order tracking chat ke andar hi: graahak ko dusre page par
+   nahi bhejna. Bot khud order ID + mobile number maange aur wahi
+   site wale track API (/api/orders/track) se haal bata de. ---- */
+function chatExtractOrderId(text){
+  const t=String(text||'').toUpperCase();
+  const m=t.match(/\bGO\s?\d{6,}\b/);
+  if(m)return m[0].replace(/\s/g,'');
+  const tok=t.trim().match(/^[A-Z0-9-]{6,40}$/);
+  if(tok&&/\d/.test(tok[0]))return tok[0];
+  return '';
+}
+function chatExtractPhone(text){
+  /* Order ID ke ank mobile se chipak na jayein — pehle alag khada
+     10-digit number dhundho ("GO2026334468 8789991983") */
+  const m=String(text||'').match(/(?<!\d)(?:\+91[\s-]?|0)?([6-9]\d{4}[\s-]?\d{5})(?!\d)/);
+  if(m)return m[1].replace(/[^0-9]/g,'');
+  let d=String(text||'').replace(/[^0-9]/g,'');
+  if(d.length===12&&d.startsWith('91'))d=d.slice(2);
+  if(d.length===11&&d.startsWith('0'))d=d.slice(1);
+  return /^[6-9]\d{9}$/.test(d)?d:'';
+}
+function chatTrackIntent(text){
+  const q=' '+chatTokens(text).join(' ')+' ';
+  if(/cancel|band karna/.test(q))return false;
+  if(chatExtractOrderId(text))return true;
+  return / track | mera order | order kahan | order status | order ka haal | parcel | where is my order | order kab aayega | order pahuncha /.test(q);
+}
+function chatTrackStatusText(status,lang){
+  const map={
+    'Processing':['तैयार हो रहा है','Taiyaar ho raha hai','Being prepared'],
+    'Packed':['Pack हो गया है, भेजने की तैयारी है','Pack ho gaya hai, bhejne ki taiyaari hai','Packed, getting ready to dispatch'],
+    'Shipped':['भेज दिया गया है, रास्ते में है','Bhej diya gaya hai, raaste me hai','Shipped, on its way'],
+    'Out for delivery':['आज delivery के लिए निकला है','Aaj delivery ke liye nikla hai','Out for delivery today'],
+    'Delivered':['मिल गया है','Mil gaya hai','Delivered'],
+    'Cancelled':['Cancel हो गया है','Cancel ho gaya hai','Cancelled']
+  };
+  const row=map[status];
+  return row?chatPick(lang,row[0],row[1],row[2])+' ('+status+')':String(status||'');
+}
+function chatTrackFormat(o,lang){
+  const lines=[];
+  lines.push(chatPick(lang,'आपके order '+o.id+' का हाल:','Aapke order '+o.id+' ka haal:','Here is your order '+o.id+':'));
+  lines.push(chatPick(lang,'हाल: ','Haal: ','Status: ')+chatTrackStatusText(o.status,lang));
+  (o.items||[]).forEach(i=>lines.push('• '+i.name+' × '+(i.qty||1)+' — '+chatMoney((i.price||0)*(i.qty||1))));
+  lines.push(chatPick(lang,'कुल: ','Kul: ','Total: ')+chatMoney(o.total)
+    +(o.pay==='COD'?chatPick(lang,' (पैसा पौधा मिलने पर देना है)',' (paisa plant milne par dena hai)',' (pay when your plant arrives)')
+      :o.pay?chatPick(lang,' (online payment हो चुका है)',' (online payment ho chuka hai)',' (paid online)'):''));
+  if(o.date)lines.push(chatPick(lang,'Order की तारीख़: ','Order ki tareekh: ','Ordered on: ')+o.date);
+  if(o.courier)lines.push(chatPick(lang,'Courier: ','Courier: ','Courier: ')+o.courier+(o.awb?' · AWB '+o.awb:''));
+  else if(o.awb)lines.push('AWB: '+o.awb);
+  if(o.trackingUrl)lines.push(chatPick(lang,'Courier tracking: ','Courier tracking: ','Courier tracking: ')+o.trackingUrl);
+  if(o.status==='Processing'||o.status==='Packed')
+    lines.push(chatPick(lang,'पौधे Monday–Thursday भेजे जाते हैं, delivery आम तौर पर 2–6 working days में होती है।','Plants Monday–Thursday bheje jate hain, delivery aam taur par 2–6 working days me hoti hai.','Plants are dispatched Monday to Thursday; delivery usually takes 2–6 working days.'));
+  else if(o.status==='Shipped')
+    lines.push(chatPick(lang,'Delivery आम तौर पर भेजने के 2–6 working days के अंदर हो जाती है।','Delivery aam taur par bhejne ke 2–6 working days ke andar ho jati hai.','Delivery usually happens within 2–6 working days of dispatch.'));
+  if(o.refund)lines.push(chatPick(lang,'Refund का हाल भी इसी order पर दर्ज है — कोई सवाल हो तो WhatsApp पर पूछिए।','Refund ka haal bhi isi order par darj hai — koi sawaal ho to WhatsApp par puchho.','A refund is also recorded on this order — ask us on WhatsApp if you have questions.'));
+  return lines.join('\n');
+}
+async function chatTrackLookup(id,phone,lang){
+  let r=null;
+  try{
+    if(typeof API!=='undefined'&&API&&typeof API.call==='function')
+      r=await API.call('/api/orders/track',{method:'POST',body:{id,phone}});
+    else{
+      const res=await fetch('/api/orders/track',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id,phone})});
+      r=await res.json().catch(()=>({}));
+      r.ok=res.ok&&r.ok!==false;
+    }
+  }catch(e){r={ok:false,offline:true};}
+  if(r&&r.ok&&r.order)return {text:chatTrackFormat(r.order,lang)};
+  if(r&&r.offline){
+    const local=(typeof DB!=='undefined'&&Array.isArray(DB.orders)?DB.orders:[])
+      .find(o=>String(o.id).toUpperCase()===id&&chatExtractPhone(o.phone)===phone);
+    if(local)return {text:chatTrackFormat(local,lang)};
+    return {text:chatPick(lang,'अभी server से बात नहीं हो पाई — net की दिक्कत लगती है। थोड़ी देर में दोबारा पूछिए, या WhatsApp '+chatWaDisplay()+' पर order ID भेजिए।','Abhi server se baat nahi ho payi — net ki dikkat lagti hai. Thodi der me dobara puchho, ya WhatsApp '+chatWaDisplay()+' par order ID bhejo.','I could not reach the server just now — it looks like a network hiccup. Please ask again in a little while, or send your order ID on WhatsApp '+chatWaDisplay()+'.'),wa:chatWhatsAppLink('Order ID: '+id)};
+  }
+  return {text:chatPick(lang,'इस order ID और mobile number से कोई order नहीं मिला। दोनों जाँचकर दोबारा लिखिए — वही 10-digit mobile number चाहिए जो order करते समय दिया था। फिर भी न मिले तो WhatsApp '+chatWaDisplay()+' पर पूछिए।','Is order ID aur mobile number se koi order nahi mila. Dono jaanch kar dobara likho — wahi 10-digit mobile number chahiye jo order karte samay diya tha. Phir bhi na mile to WhatsApp '+chatWaDisplay()+' par puchho.','No order was found with this order ID and mobile number. Please check both and type them again — the same 10-digit mobile number you gave while ordering. If it still does not show, ask us on WhatsApp '+chatWaDisplay()+'.'),wa:chatWhatsAppLink('Order ID: '+id)};
+}
+function chatTrackRun(id,phone,lang){
+  GO_CHAT.track=null;
+  const waitIdx=GO_CHAT.msgs.length;
+  chatPush('bot',chatPick(lang,'एक मिनट, आपका order देखकर बताता हूँ…','Ek minute, aapka order dekh kar batata hu…','One moment, let me check your order…'));
+  chatTrackLookup(id,phone,lang).then(ans=>{
+    GO_CHAT.msgs.splice(waitIdx,1);
+    chatPush('bot',ans.text,ans.wa);
+  }).catch(()=>{
+    GO_CHAT.msgs.splice(waitIdx,1);
+    chatPush('bot',chatPick(lang,'अभी order का हाल नहीं मिल पाया। WhatsApp पर पूछिए — हमारी टीम मदद करेगी।','Abhi order ka haal nahi mil paya. WhatsApp par puchho — hamari team madad karegi.','I could not get your order status just now. Please ask us on WhatsApp — our team will help.'),chatWhatsAppLink('Order ID: '+id));
+  });
+}
+/* Track flow: pehle order ID, fir mobile — dono yahin chat me.
+   Saath me dusra sawaal ho to uska jawab pehle, fir ye flow. */
+function chatTrackHandle(q,lang){
+  const cancel=/^(cancel|band|chhodo|rehne do|stop|रद्द|बंद)$/i.test(q.trim());
+  if(GO_CHAT.track){
+    if(cancel){GO_CHAT.track=null;
+      chatPush('bot',chatPick(lang,'ठीक है, order देखना बंद कर दिया। और कुछ पूछना हो तो बताइए।','Theek hai, order dekhna band kar diya. Aur kuch puchhna ho to batao.','Okay, I have stopped checking the order. Ask me anything else.'));
+      return true;}
+    if(GO_CHAT.track.step==='id'){
+      const id=chatExtractOrderId(q), phone=chatExtractPhone(q);
+      if(id&&phone){chatTrackRun(id,phone,lang);return true;}
+      if(id){GO_CHAT.track={step:'phone',id};
+        chatPush('bot',chatPick(lang,'धन्यवाद। अब वही 10-digit mobile number लिखिए जो order करते समय दिया था — मैं यहीं हाल बता दूँगा।','Dhanyavaad. Ab wahi 10-digit mobile number likho jo order karte samay diya tha — mai yahin haal bata dunga.','Thank you. Now type the same 10-digit mobile number you gave while ordering — I will tell you the status right here.'));
+        return true;}
+      chatPush('bot',chatPick(lang,'Order ID समझ नहीं आया। वह GO से शुरू होता है, जैसे GO2026334468 — confirmation email में मिला होगा। वही यहाँ लिखिए। (बंद करना हो तो "cancel" लिखिए।)','Order ID samajh nahi aaya. Wo GO se shuru hota hai, jaise GO2026334468 — confirmation email me mila hoga. Wahi yahan likho. (Band karna ho to "cancel" likho.)','I could not read that order ID. It starts with GO, like GO2026334468 — it is in your confirmation email. Please type it here. (Type "cancel" to stop.)'));
+      return true;
+    }
+    if(GO_CHAT.track.step==='phone'){
+      const phone=chatExtractPhone(q);
+      if(phone){chatTrackRun(GO_CHAT.track.id,phone,lang);return true;}
+      chatPush('bot',chatPick(lang,'Mobile number सही नहीं लगा — पूरा 10-digit number लिखिए, वही जो order करते समय दिया था। (बंद करना हो तो "cancel" लिखिए।)','Mobile number sahi nahi laga — poora 10-digit number likho, wahi jo order karte samay diya tha. (Band karna ho to "cancel" likho.)','That mobile number does not look right — please type the full 10-digit number you gave while ordering. (Type "cancel" to stop.)'));
+      return true;
+    }
+  }
+  if(!chatTrackIntent(q))return false;
+  const rest=chatIntentParts(q).filter(x=>x.key!=='track').map(x=>x.text);
+  if(rest.length)chatPush('bot',rest.join('\n\n'));
+  const id=chatExtractOrderId(q), phone=chatExtractPhone(q);
+  if(id&&phone){chatTrackRun(id,phone,lang);return true;}
+  if(id){GO_CHAT.track={step:'phone',id};
+    chatPush('bot',chatPick(lang,'धन्यवाद। अब वही 10-digit mobile number लिखिए जो order करते समय दिया था — मैं यहीं हाल बता दूँगा।','Dhanyavaad. Ab wahi 10-digit mobile number likho jo order karte samay diya tha — mai yahin haal bata dunga.','Thank you. Now type the same 10-digit mobile number you gave while ordering — I will tell you the status right here.'));
+    return true;}
+  GO_CHAT.track={step:'id',id:''};
+  chatPush('bot',chatPick(lang,'ज़रूर — order का हाल मैं यहीं chat में बता दूँगा, किसी page पर जाने की ज़रूरत नहीं। पहले अपना order ID लिखिए (GO से शुरू होता है, जैसे GO2026334468)।','Zaroor — order ka haal mai yahin chat me bata dunga, kisi page par jaane ki zaroorat nahi. Pehle apna order ID likho (GO se shuru hota hai, jaise GO2026334468).','Of course — I will tell you your order status right here in this chat, no need to go to another page. First, type your order ID (it starts with GO, like GO2026334468).'));
+  return true;
+}
 function chatAsk(text){
   const q=String(text||'').trim();
   if(!q)return;
-  GO_CHAT.lang=chatLang(q);
+  if(!GO_CHAT.langChosen)GO_CHAT.lang=chatLang(q);
   chatPush('me',q);
+  if(chatTrackHandle(q,GO_CHAT.lang))return;
   if(/loyalty|stamp|reward|surprise gift|points/.test(' '+chatTokens(q).join(' ')+' ')){
     /* Stamp ke saath dusra sawaal bhi ho to uska jawab bhi jodo */
     const rest=chatIntentParts(q).filter(x=>x.key!=='loyalty').map(x=>x.text);
@@ -1073,6 +1321,15 @@ function chatSync(route){
         if(GO_CHAT.voiceOn)chatSpeak(chatPromptText(),GO_CHAT.lang||'hi');else chatStopSpeak();
         return;
       }
+      const langBtnEl=t.closest('[data-chat-lang]');
+      if(langBtnEl){
+        chatSetLang(langBtnEl.dataset.chatLang);
+        chatRender();
+        chatPush('bot',chatPick(GO_CHAT.lang,'ठीक है — अब पूरी बातचीत हिंदी में होगी। कुछ भी पूछिए।','Theek hai — ab poori baatchit Hinglish me hogi. Kuch bhi puchho.','Okay — we will continue in English now. Ask me anything.'));
+        const i=document.getElementById('goChatInput');if(i)i.focus();
+        return;
+      }
+      if(t.closest('[data-chat-lang-toggle]')){GO_CHAT.langPickerOpen=!GO_CHAT.langPickerOpen;chatRender();return;}
       if(t.closest('[data-chat-toggle]')){
         GO_CHAT.open=!GO_CHAT.open;
         if(GO_CHAT.open)chatPromptStop(true);else chatStopSpeak();
@@ -1086,10 +1343,16 @@ function chatSync(route){
         const lang=GO_CHAT.lang||'hi';
         const qText=lang==='dev'&&f.qDev?f.qDev:lang==='en'&&f.qEn?f.qEn:f.q;
         /* Loyalty chip par taiyaar jawab nahi, asal ginati — chatAsk wala raasta */
-        if(/loyalty|stamp/i.test(f.q)){chatAsk(qText);}
+        if(/loyalty|stamp/i.test(f.q)||/order kahan|where is my order/i.test(f.q+' '+(f.qEn||''))){chatAsk(qText);}
         else{chatPush('me',qText);setTimeout(()=>chatPush('bot',lang==='dev'&&f.aDev?f.aDev:lang==='en'&&f.aEn?f.aEn:f.a),350);}
       }return;}
       if(t.closest('[data-chat-link]')){GO_CHAT.open=false;chatRender();}
+    });
+    box.addEventListener('change',e=>{
+      if(e.target.id==='goChatVoiceSel'){
+        chatSetVoice(e.target.value);
+        chatSpeak(chatPromptText(),GO_CHAT.lang||'hi'); /* nayi awaaz turant suna do */
+      }
     });
     box.addEventListener('submit',e=>{
       if(e.target.id==='goChatForm'){e.preventDefault();const i=document.getElementById('goChatInput');const v=i.value;i.value='';chatAsk(v);}

@@ -2300,6 +2300,16 @@ body:not(.is-admin) .field label[for]{display:flex;align-items:center;gap:4px;mi
 .gochat-voice.is-on{background:#F4C24A;border-color:#F4C24A;color:#0F4632;opacity:1}
 .gochat-listen{display:flex;align-items:center;gap:5px;margin-top:8px;border:1.5px solid #CFE0D4;background:#F2F8F4;color:#0F4632;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;min-height:36px}
 .gochat-listen:active{background:#DCEFE3}
+.gochat-lang{background:#fff;border:1.5px solid #CFE0D4;border-radius:14px;padding:12px}
+.gochat-lang-title{margin:0 0 10px;font-size:13px;font-weight:700;color:#0F4632;text-align:center;line-height:1.45}
+.gochat-lang-row{display:flex;gap:8px}
+.gochat-lang-btn{flex:1;min-height:48px;border-radius:12px;border:1.5px solid #0F4632;background:#fff;color:#0F4632;font-size:15px;font-weight:700;cursor:pointer;padding:8px 4px}
+.gochat-lang-btn:hover{background:#e9f3ec}
+.gochat-lang-btn.is-on{background:#0F4632;color:#fff;box-shadow:0 6px 16px rgba(15,70,50,.3)}
+.gochat-langtoggle{flex:none;width:44px;height:44px;border-radius:50%;border:1.5px solid rgba(255,255,255,.45);background:transparent;color:#fff;cursor:pointer;display:grid;place-items:center;opacity:.85}
+.gochat-voicerow{display:flex;align-items:center;gap:8px;padding:8px 12px 0;background:#fff;font-size:12px;font-weight:700;color:#0F4632}
+.gochat-voicerow select{flex:1;min-width:0;min-height:40px;border:1.5px solid #cfddd3;border-radius:10px;padding:6px 8px;font-size:13px;color:#17352a;background:#fff}
+
 @media(max-width:700px){.gochat-robot{width:40px;height:33px}.gochat-btn{padding:0 15px 0 8px}}
 @media(prefers-reduced-motion:reduce){
   .gochat-robot .gr-body,.gochat-robot .gr-leg,.gochat-robot .gr-arm,
