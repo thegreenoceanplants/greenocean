@@ -1078,6 +1078,14 @@ document.addEventListener('input',e=>{
     SEARCH_SUGG_TIMER=setTimeout(()=>showSearchSugg(sf,q),180);
   }
   if(e.target&&e.target.closest&&e.target.closest('#coForm'))saveCheckoutDraft(document.getElementById('coForm'));
+  /* 19 Dec — customer khud City/State badle to us pin ke liye nishan:
+     wahi pin dobara type hone par uska badlav na mite, lekin draft
+     ka purana galat State (khud na badla ho) pin se theek ho jaye. */
+  if(e.target&&['city','state'].includes(e.target.name)&&e.target.closest&&e.target.closest('#coForm,#acForm')){
+    const mf=e.target.closest('form'), mp=mf&&mf.querySelector('[name="pin"]');
+    if(mf&&mp)mf.dataset[e.target.name==='city'?'pinCityManual':'pinStateManual']=
+      String(mp.value||'').replace(/[^0-9]/g,'');
+  }
   if(e.target&&e.target.name==='pin'&&e.target.closest('#coForm')){
     const msg=document.getElementById('pinMsg');
     if(msg)msg.innerHTML=String(e.target.value||'').replace(/[^0-9]/g,'').length===6?pinEstimateHTML(e.target.value):'';
@@ -1105,6 +1113,12 @@ document.addEventListener('input',e=>{
      typeof scheduleCouponEmailRecheck==='function')scheduleCouponEmailRecheck(); });
 document.addEventListener('change',e=>{
   if(e.target&&e.target.closest&&e.target.closest('#shopFilters'))shopFilterPreviewCount();
+  /* State dropdown badlav par bhi manual nishan (input har browser me nahi aata) */
+  if(e.target&&['city','state'].includes(e.target.name)&&e.target.closest&&e.target.closest('#coForm,#acForm')){
+    const mf=e.target.closest('form'), mp=mf&&mf.querySelector('[name="pin"]');
+    if(mf&&mp)mf.dataset[e.target.name==='city'?'pinCityManual':'pinStateManual']=
+      String(mp.value||'').replace(/[^0-9]/g,'');
+  }
   /* Browser autofill/paste se pincode aaye (input event na aaye) to bhi
      City/State bhar jayein — manual badlav wala niyam waisa hi hai */
   if(e.target&&e.target.name==='pin'&&e.target.closest&&e.target.closest('#coForm,#acForm')&&

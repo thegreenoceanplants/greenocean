@@ -3381,7 +3381,12 @@ export default {
     }
     const asset = await env.ASSETS.fetch(req);
     if (asset.ok && /\/assets\//.test(url.pathname)) {
-      const h = new Headers(asset.headers); h.set("cache-control", url.searchParams.has("v") ? "public, max-age=31536000, immutable" : "public, max-age=86400");
+      /* 19 Dec — version wali file par 1 saal immutable tha: index.html
+         kabhi purana reh jaye to purane visitor ke browser me purana
+         JS saal bhar chipka rehta tha (City/State autofill live par
+         isiliye nahi chala). Ab 1 din cache + background refresh —
+         naya code zyada se zyada 1 din me sab tak pahunchega. */
+      const h = new Headers(asset.headers); h.set("cache-control", url.searchParams.has("v") ? "public, max-age=86400, stale-while-revalidate=604800" : "public, max-age=86400");
       return withSecurity(new Response(asset.body, { status: asset.status, headers: h }));
     }
     return withSecurity(asset);

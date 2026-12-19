@@ -539,24 +539,38 @@ function pinCityState(pin){
 /* Form ke city/state pincode se bharo.
    - initialOnly (page khulte/draft restore par): sirf KHALI khane
      bharo — customer ka pehle likha sheher/state kabhi na mite.
-   - pin badalne par: dono dobara bharo; usi pin par dobara nahi,
-     taaki beech me kiya manual badlav bacha rahe.
+   - pin type/badlane par (19 Dec sudhaar): pin naya ho to dono
+     dobara bharo. Wahi pin dobara type ho tab bhi khali City
+     bharo aur purana galat State theek karo — pehle same-pin par
+     poora ruk jata tha, isliye draft ka purana State chipka rehta
+     tha. Customer ne is baithak me khud City/State badla ho
+     (router-events dataset me nishan lagata hai) to wahi bachega;
+     bhara hua alag sheher (apna ilaaka) bhi nahi mitta.
    State khana na ho (account form) to sirf city bharta hai. */
 function autofillPinCityState(form,initialOnly){
   if(!form||typeof pinCityState!=='function')return false;
   const pinEl=form.querySelector('[name="pin"]'); if(!pinEl)return false;
   const pin=String(pinEl.value||'').replace(/[^0-9]/g,'');
   const cs=pinCityState(pin); if(!cs)return false;
-  if(!initialOnly&&form.dataset&&form.dataset.pinAutofill===pin)return false;
+  const ds=form.dataset||{};
+  const samePin=ds.pinAutofill===pin;
   const cityEl=form.querySelector('[name="city"]'), stateEl=form.querySelector('[name="state"]');
   let changed=false;
-  if(cityEl&&cs.city&&(!initialOnly||!String(cityEl.value||'').trim())&&cityEl.value!==cs.city){
+  const cityManual=ds.pinCityManual===pin, stateManual=ds.pinStateManual===pin;
+  if(cityEl&&cs.city&&cityEl.value!==cs.city&&!cityManual&&
+     (initialOnly?!String(cityEl.value||'').trim()
+       :(!samePin||!String(cityEl.value||'').trim()||cityEl.value===ds.pinAutofillCity))){
     cityEl.value=cs.city; changed=true;
   }
-  if(stateEl&&cs.state&&(!initialOnly||!String(stateEl.value||'').trim())&&stateEl.value!==cs.state){
+  if(stateEl&&cs.state&&stateEl.value!==cs.state&&!stateManual&&
+     (initialOnly?!String(stateEl.value||'').trim():true)){
     stateEl.value=cs.state; changed=true;
   }
-  if(form.dataset)form.dataset.pinAutofill=pin;
+  if(form.dataset){
+    form.dataset.pinAutofill=pin;
+    if(cityEl)form.dataset.pinAutofillCity=cityEl.value;
+    if(stateEl)form.dataset.pinAutofillState=stateEl.value;
+  }
   /* Bhara khana purani laal galti ke saath na dikhe */
   [cityEl,stateEl].forEach(el=>{
     if(el&&el.classList&&el.classList.contains('bad')&&typeof markField==='function')markField(el);
