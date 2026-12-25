@@ -4,7 +4,7 @@ function metaEvent(name,params){ try{ if(typeof fbq==='function')fbq('track',nam
 const KEY='greenocean_v1';
 const SEED=()=>({
  settings:{store:'Green Ocean',tag:'Plants, Planters & Gifts',email:'support@greenocean.co.in',phone:'+91 97189 85034',
-   address:'Balihari, Dhanbad, Jharkhand 828116',gst:'',currency:'INR',freeShipAbove:499,shipFee:59,pinDaysMin:4,pinDaysMax:7,
+   address:'Balihari, Dhanbad, Jharkhand 828116',gst:'',currency:'INR',freeShipAbove:0,shipFee:0,priceDelivery59Applied:true,pinDaysMin:4,pinDaysMax:7,
    orderMode:'whatsapp',
    instagram:'https://www.instagram.com/the__green_ocean',
    facebook:'https://www.facebook.com/share/1DXzzjny6W/',
@@ -22,39 +22,39 @@ const SEED=()=>({
   {id:'c5',name:'Gardening Essentials',slug:'gardening',art:'aloe',desc:'Soil, tools and plant food.',img:'img:cat_gardening'},
   {id:'c6',name:'Combos & Gifts',slug:'combos',art:'combo',desc:'Ready-to-gift plant sets.',img:'img:cat_combos'}],
  products:[
-  {id:'p1',name:'Snake Plant',sub:'Low Maintenance',cat:'c1',art:'snake',img:'img:prod_snake',price:399,mrp:499,stock:50,rating:0,reviews:0,badge:'Bestseller',active:true,
+  {id:'p1',name:'Snake Plant',sub:'Low Maintenance',cat:'c1',art:'snake',img:'img:prod_snake',price:458,mrp:558,stock:50,rating:0,reviews:0,badge:'Bestseller',active:true,
    desc:'Sansevieria, the plant that forgives everything. Filters indoor air at night and needs water only once a fortnight.',care:{light:'Low to bright indirect',water:'Every 12–15 days',pet:'Keep away from pets'}},
-  {id:'p2',name:'Money Plant',sub:'Air Purifying',cat:'c1',art:'money',img:'img:prod_money',price:299,mrp:599,stock:30,rating:0,reviews:0,badge:'50% OFF',active:true,
+  {id:'p2',name:'Money Plant',sub:'Air Purifying',cat:'c1',art:'money',img:'img:prod_money',price:358,mrp:658,stock:30,rating:0,reviews:0,badge:'50% OFF',active:true,
    desc:'Pothos with glossy heart-shaped leaves. Grows in soil or a bottle of water on your desk.',care:{light:'Indirect sunlight',water:'Twice a week',pet:'Mildly toxic if chewed'}},
-  {id:'p3',name:'Peace Lily',sub:'Beautiful Blooms',cat:'c2',art:'lily',img:'img:prod_peace',price:449,mrp:599,stock:25,rating:0,reviews:0,badge:'',active:true,
+  {id:'p3',name:'Peace Lily',sub:'Beautiful Blooms',cat:'c2',art:'lily',img:'img:prod_peace',price:508,mrp:658,stock:25,rating:0,reviews:0,badge:'',active:true,
    desc:'White spathe flowers over deep green leaves. Droops when thirsty, so it tells you exactly what it wants.',care:{light:'Shade to indirect',water:'Twice a week',pet:'Keep away from pets'}},
-  {id:'p4',name:'Aloe Vera',sub:'Natural Healer',cat:'c1',art:'aloe',img:'img:prod_aloe',price:249,mrp:399,stock:60,rating:0,reviews:0,badge:'',active:true,
+  {id:'p4',name:'Aloe Vera',sub:'Natural Healer',cat:'c1',art:'aloe',img:'img:prod_aloe',price:308,mrp:458,stock:60,rating:0,reviews:0,badge:'',active:true,
    desc:'Fresh gel for burns and skin, straight from your balcony. Loves sun, hates overwatering.',care:{light:'Bright direct sun',water:'Every 15 days',pet:'Pet safe in small doses'}},
-  {id:'p5',name:'ZZ Plant',sub:'Modern & Stylish',cat:'c1',art:'zz',img:'img:prod_zz',price:499,mrp:699,stock:20,rating:0,reviews:0,badge:'',active:true,
+  {id:'p5',name:'ZZ Plant',sub:'Modern & Stylish',cat:'c1',art:'zz',img:'img:prod_zz',price:558,mrp:758,stock:20,rating:0,reviews:0,badge:'',active:true,
    desc:'Waxy, architectural leaves that survive dark corners and forgotten watering cans.',care:{light:'Low light fine',water:'Every 15–20 days',pet:'Keep away from pets'}},
-  {id:'p6',name:'Jade Plant',sub:'Good Luck Charm',cat:'c3',art:'succulent',img:'img:cat_succulents',price:279,mrp:349,stock:35,rating:0,reviews:0,badge:'',active:true,
+  {id:'p6',name:'Jade Plant',sub:'Good Luck Charm',cat:'c3',art:'succulent',img:'img:cat_succulents',price:338,mrp:408,stock:35,rating:0,reviews:0,badge:'',active:true,
    desc:'Thick coin-shaped leaves, said to bring prosperity. Thrives on neglect and sunlight.',care:{light:'Bright light',water:'Every 10 days',pet:'Keep away from pets'}},
-  {id:'p7',name:'Hibiscus',sub:'Bright Blooms',cat:'c2',art:'flower',img:'img:cat_flowering',price:349,mrp:449,stock:18,rating:0,reviews:0,badge:'',active:true,
+  {id:'p7',name:'Hibiscus',sub:'Bright Blooms',cat:'c2',art:'flower',img:'img:cat_flowering',price:408,mrp:508,stock:18,rating:0,reviews:0,badge:'',active:true,
    desc:'Big tropical flowers all summer. Give it sun and a weekly feed and it will keep going.',care:{light:'Full sun',water:'Daily in summer',pet:'Pet friendly'}},
-  {id:'p8',name:'Self-Watering Planter',sub:'8 inch · Ceramic White',cat:'c4',art:'planter',img:'img:selfwater_plant',price:599,mrp:799,stock:40,rating:0,reviews:0,badge:'New',active:true,
+  {id:'p8',name:'Self-Watering Planter',sub:'8 inch · Ceramic White',cat:'c4',art:'planter',img:'img:selfwater_plant',price:658,mrp:858,stock:40,rating:0,reviews:0,badge:'New',active:true,
    desc:'Built-in reservoir keeps soil evenly moist for up to 10 days. Ideal if you travel.',care:{light:'—',water:'Refill reservoir weekly',pet:'—'}},
-  {id:'p9',name:'Terracotta Pot Set',sub:'Set of 3 · Handmade',cat:'c4',art:'planter',img:'img:content4',price:449,mrp:649,stock:28,rating:0,reviews:0,badge:'',active:true,
+  {id:'p9',name:'Terracotta Pot Set',sub:'Set of 3 · Handmade',cat:'c4',art:'planter',img:'img:content4',price:508,mrp:708,stock:28,rating:0,reviews:0,badge:'',active:true,
    desc:'Breathable clay pots with drainage holes and matching trays, thrown by local potters.',care:{light:'—',water:'—',pet:'—'}},
-  {id:'p10',name:'Desk Buddy Combo',sub:'3 Plants + Pots',cat:'c6',art:'combo',img:'img:cat_combos',price:899,mrp:1299,stock:15,rating:0,reviews:0,badge:'Combo',active:true,
+  {id:'p10',name:'Desk Buddy Combo',sub:'3 Plants + Pots',cat:'c6',art:'combo',img:'img:cat_combos',price:958,mrp:1358,stock:15,rating:0,reviews:0,badge:'Combo',active:true,
    desc:'Snake plant, jade and money plant in matching pots. Our most gifted set.',care:{light:'Indirect',water:'Weekly',pet:'Keep away from pets'}},
-  {id:'p11',name:'Potting Soil Mix',sub:'5 kg · Ready to use',cat:'c5',art:'bush',img:'img:content3',price:199,mrp:299,stock:100,rating:0,reviews:0,badge:'',active:true,
+  {id:'p11',name:'Potting Soil Mix',sub:'5 kg · Ready to use',cat:'c5',art:'bush',img:'img:content3',price:258,mrp:358,stock:100,rating:0,reviews:0,badge:'',active:true,
    desc:'Cocopeat, vermicompost and perlite blended for indoor pots. No smell, no pests.',care:{light:'—',water:'—',pet:'—'}},
-  {id:'p12',name:'Areca Palm',sub:'Air Purifying',cat:'c1',art:'bush',img:'img:content2',price:649,mrp:899,stock:12,rating:0,reviews:0,badge:'',active:true,
+  {id:'p12',name:'Areca Palm',sub:'Air Purifying',cat:'c1',art:'bush',img:'img:content2',price:708,mrp:958,stock:12,rating:0,reviews:0,badge:'',active:true,
    desc:'Feathery fronds that fill a corner and pull dry air back to comfortable.',care:{light:'Bright indirect',water:'Twice a week',pet:'Pet friendly'}}],
  orders:[],
  customers:[],
  banners:[
   {id:'b1',title:'Happier Spaces Greener Lives',sub:'BRING NATURE HOME',cta:'Shop Plants',link:'#/shop',art:'bush',img:'img:prod_snake',active:true},
   {id:'b2',title:'Monsoon Green Sale',sub:'UP TO 40% OFF',cta:'Grab the deal',link:'#/shop',art:'money',img:'img:prod_money',active:true},
-  {id:'b3',title:'Gift a Plant, Gift a Habit',sub:'COMBOS FROM ₹899',cta:'Shop Combos',link:'#/shop?cat=c6',art:'combo',img:'img:prod_aloe',active:false}],
+  {id:'b3',title:'Gift a Plant, Gift a Habit',sub:'COMBOS FROM ₹958',cta:'Shop Combos',link:'#/shop?cat=c6',art:'combo',img:'img:prod_aloe',active:false}],
  coupons:[
   {id:'k1',code:'GREEN10',type:'percent',value:10,min:499,active:true,firstOrderOnly:false,homePromo:true},
-  {id:'k3',code:'FREESHIP',type:'ship',value:0,min:0,active:true,firstOrderOnly:true,homePromo:false}],
+  {id:'k3',code:'FREESHIP',type:'ship',value:0,min:0,active:false,firstOrderOnly:true,homePromo:false}],
  blogs:[
   {id:'g1',title:'5 plants that survive a dark flat',excerpt:'North-facing window? These five still grow.',date:'2026-09-02',active:true,art:'zz',img:'img:prod_zz',
    body:'Low light does not mean no light. Snake plant, ZZ, pothos, lucky bamboo and peace lily all manage on the light that bounces off a wall. Water less in low light — the soil dries slower and roots rot faster than leaves dry.'},
@@ -65,9 +65,9 @@ const SEED=()=>({
  reviews:[],
  pages:[
   {id:'pg1',title:'Our Story',slug:'story',active:true,body:'Green Ocean started in 2019 as a half-acre nursery in Balihari, Dhanbad. We grew tired of watching plants arrive at people\'s homes half dead, so we started packing and shipping them ourselves.\n\nEvery plant is grown on our own farm, hardened for two weeks before it ships, and travels in a box designed so the soil never spills onto the leaves. If a plant reaches you unhappy, we replace it within seven days, no photographs of receipts required.'},
-  {id:'pg2',title:'Shipping Policy',slug:'shipping',active:true,body:'We ship across India within 2–6 working days. Orders of ₹499 or more ship free; below that a flat ₹59 applies.\n\nPlants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.'},
+  {id:'pg2',title:'Shipping Policy',slug:'shipping',active:true,body:'We ship across India within 2–7 working days. Delivery is free on every order — the delivery cost is already included in the product price.\n\nPlants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.'},
   {id:'pg3',title:'Returns & Refunds',slug:'returns',active:true,body:'Seven-day healthy plant guarantee. If a plant arrives damaged, write to support@greenocean.co.in within seven days and we will send a replacement or refund the amount to the original payment method within five working days.'},
-  {id:'pg4',title:'FAQ',slug:'faq',active:true,body:'Do you deliver to my pincode? — We ship to every serviceable pincode in India.\n\nHow can I pay? Is Cash on Delivery available? — Yes, Cash on Delivery (COD) is available — pay when your order arrives. You can also pay online with UPI, debit/credit card or netbanking at checkout.\n\nHow long does delivery take, and what does it cost? — Delivery usually takes 2–6 working days. Orders of ₹499 or more are delivered free; below that a flat ₹59 delivery charge applies. Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.\n\nLoyalty card kya hai? Stamp kaise milte hain? — Har complete order par aapko 1 loyalty stamp milta hai. 5 stamp pure hote hi agle order me ek FREE surprise gift (plant ya plant food) jud jata hai — checkout par “Add my free surprise gift” tick karna hai. Aapke stamp Account page par dikhte hain.\n\nWishlist dusre phone me dikhegi? — Sign in karke save ki wishlist aapke account me rehti hai, dusre phone par sign in karte hi wahi list dikhegi. Bina sign in ke wishlist sirf isi phone/browser me rehti hai.\n\nPassword bhool gaya to? — Sign in page par “Forgot password?” dabao, reset link email par aa jayega.\n\nWill the pot be included? — Yes, every plant ships in the pot shown on the product page.\n\nCan I gift-wrap an order? — Add a note at checkout and we will wrap it free.'},
+  {id:'pg4',title:'FAQ',slug:'faq',active:true,body:'Do you deliver to my pincode? — We ship to every serviceable pincode in India.\n\nHow can I pay? Is Cash on Delivery available? — Yes, Cash on Delivery (COD) is available — pay when your order arrives. You can also pay online with UPI, debit/credit card or netbanking at checkout.\n\nHow long does delivery take, and what does it cost? — Delivery usually takes 2–7 working days. Delivery is free on every order — the delivery cost is already included in the product price. Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.\n\nLoyalty card kya hai? Stamp kaise milte hain? — Har complete order par aapko 1 loyalty stamp milta hai. 5 stamp pure hote hi agle order me ek FREE surprise gift (plant ya plant food) jud jata hai — checkout par “Add my free surprise gift” tick karna hai. Aapke stamp Account page par dikhte hain.\n\nWishlist dusre phone me dikhegi? — Sign in karke save ki wishlist aapke account me rehti hai, dusre phone par sign in karte hi wahi list dikhegi. Bina sign in ke wishlist sirf isi phone/browser me rehti hai.\n\nPassword bhool gaya to? — Sign in page par “Forgot password?” dabao, reset link email par aa jayega.\n\nWill the pot be included? — Yes, every plant ships in the pot shown on the product page.\n\nCan I gift-wrap an order? — Add a note at checkout and we will wrap it free.'},
   {id:'pg6',title:'Privacy Policy',slug:'privacy',active:true,body:PRIVACY_TEXT},
   {id:'pg7',title:'Terms & Conditions',slug:'terms',active:true,body:TERMS_TEXT},
   {id:'pg5',title:'Contact',slug:'contact',active:true,body:'Nursery: Balihari, Dhanbad, Jharkhand 828116\nPhone: +91 97189 85034\nEmail: support@greenocean.co.in\n\nWe answer calls between 9am and 7pm, all days except Sunday.'}],
@@ -87,8 +87,9 @@ const DEMO_CUSTOMER_IDS=['u1','u2','u3','u4','u5'];
 const DEMO_REVIEW_IDS=['r1','r2','r3','r4'];
 function scrubText(s){
   return typeof s==='string'?s.replace(/Panters/g,'Planters').replace(/panters/g,'planters')
-    .replace(/Orders above ₹499/g,'Orders of ₹499 or more')
-    .replace(/Free Pan-India Delivery on Orders Above (\{freeShipAbove\}|₹[\d,]+)/g,'Free Pan-India Delivery on Orders of $1 or More'):s;
+    .replace(/Free Pan-India Delivery on Orders (?:Above|of) (?:\{freeShipAbove\}|₹[\d,]+)(?: or More)?/g,'Free Pan-India Delivery on Every Order')
+    .replace(/Use FREESHIP[^\n]*/g,'Free Delivery on Every Order')
+    .replace(/Orders of ₹[\d,]+ or more (?:are delivered free|ship free); below that a flat ₹[\d,]+ (?:delivery charge )?applies\./g,'Delivery is free on every order — the delivery cost is already included in the product price.'):s;
 }
 /* The old seed shipped a secret 20%-off coupon in this public file, so anyone
    could read and use it. Drop that exact seed row (and the inactive seed
@@ -155,15 +156,13 @@ function scrubDummyDeep(v,key){
   return v;
 }
 const FAQ_PAYMENT_Q='How can I pay? Is Cash on Delivery available? — Yes, Cash on Delivery (COD) is available — pay when your order arrives. You can also pay online with UPI, debit/credit card or netbanking at checkout.';
-const FAQ_DELIVERY_Q='How long does delivery take, and what does it cost? — Delivery usually takes 2–6 working days. Orders of ₹499 or more are delivered free; below that a flat ₹59 delivery charge applies. Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.';
+const FAQ_DELIVERY_Q='How long does delivery take, and what does it cost? — Delivery usually takes 2–7 working days. Delivery is free on every order — the delivery cost is already included in the product price. Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.';
 /* FAQ answers follow the live settings: the free-delivery threshold/charge
    and whether COD is on. Only the exact generated sentences are kept in
    step — an answer the owner wrote themselves is never rewritten. */
 function faqSettings(db){
-  const s=(db&&db.settings)||{},free=Number(s.freeShipAbove),fee=Number(s.shipFee);
-  return {cod:s.codEnabled!==false,
-    free:Number.isFinite(free)&&free>=0?free:499,
-    fee:Number.isFinite(fee)&&fee>=0?fee:59};
+  const s=(db&&db.settings)||{};
+  return {cod:s.codEnabled!==false,free:0,fee:0};
 }
 function faqPaymentQ(db){
   return faqSettings(db).cod?FAQ_PAYMENT_Q
@@ -171,11 +170,10 @@ function faqPaymentQ(db){
 }
 function faqDeliverySentence(db){
   const f=faqSettings(db);
-  return (f.free<=0||f.fee<=0)?'Delivery is free on every order.'
-    :'Orders of ₹'+f.free.toLocaleString('en-IN')+' or more are delivered free; below that a flat ₹'+f.fee.toLocaleString('en-IN')+' delivery charge applies.';
+  return 'Delivery is free on every order — the delivery cost is already included in the product price.';
 }
 function faqDeliveryQ(db){
-  return 'How long does delivery take, and what does it cost? — Delivery usually takes 2–6 working days. '
+  return 'How long does delivery take, and what does it cost? — Delivery usually takes 2–7 working days. '
     +faqDeliverySentence(db)
     +' Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.';
 }
@@ -192,6 +190,7 @@ function scrubFaqPage(db,p){
   else p.body=p.body.replace(/Yes, Cash on Delivery \(COD\) is available — pay when your order arrives\./g,
     'Cash on Delivery (COD) is not available right now.');
   p.body=p.body
+    .replace(/2[–-]6 working days/g,'2–7 working days')
     .replace(/Orders of ₹[\d,]+ or more are delivered free; below that a flat ₹[\d,]+ delivery charge applies\./g,faqDeliverySentence(db))
     .replace(/Delivery is free on every order\./g,faqDeliverySentence(db));
   /* Payment and delivery answers are added on their own missing-ness: an
@@ -207,6 +206,7 @@ function scrubStoreData(db){
   ['settings','products','categories','banners','coupons','blogs','pages','reviews']
     .forEach(k=>{ if(db[k])scrubDummyDeep(db[k],k); });
   if(db.settings){
+    db.settings.freeShipAbove=0;db.settings.shipFee=0; /* delivery daam me shamil, hamesha FREE */
     if(isDummyPhone(db.settings.phone))db.settings.phone=REAL_CONTACT.phone;
     if(isDummyEmail(db.settings.email))db.settings.email=REAL_CONTACT.email;
     if(isDummyAddress(db.settings.address))db.settings.address=REAL_CONTACT.address;
@@ -216,8 +216,8 @@ function scrubStoreData(db){
   (db.pages||[]).forEach(p=>scrubFaqPage(db,p));
   /* Seed-row price/minimum corrections (exact old seed values only — a price
      or minimum the owner set to anything else is never touched). */
-  (db.products||[]).forEach(p=>{ if(p&&p.id==='p2'&&p.name==='Money Plant'&&Number(p.price)===20&&Number(p.mrp)===599)p.price=299; });
-  (db.coupons||[]).forEach(k=>{ if(k&&k.id==='k3'&&String(k.code||'').toUpperCase()==='FREESHIP'&&[299,499].includes(Number(k.min)))k.min=0; });
+  (db.products||[]).forEach(p=>{ if(p&&p.id==='p2'&&p.name==='Money Plant'&&Number(p.price)===20&&Number(p.mrp)===658)p.price=358; });
+  (db.coupons||[]).forEach(k=>{ if(k&&String(k.code||'').toUpperCase()==='FREESHIP'){k.min=0;k.active=false;} });
   if(Array.isArray(db.coupons))db.coupons=db.coupons.filter(k=>!isSeedSecretCoupon(k));
   ['categories','products','pages','blogs','banners'].forEach(k=>{
     (db[k]||[]).forEach(x=>{ if(!x)return;

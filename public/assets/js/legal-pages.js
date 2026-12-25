@@ -70,7 +70,7 @@ Pots and planters are supplied as described on each product page.
 
 ## Prices and payment
 All prices are in Indian Rupees and include applicable taxes unless stated otherwise.
-Delivery charges, if any, are shown at checkout before you pay. Orders of ₹499 or more get free delivery.
+Delivery is free on every order — the delivery cost is already included in the product price, so no separate delivery charge is added at checkout.
 If a price is shown wrongly because of an obvious mistake, we may cancel that order and refund you in full.
 We accept the payment methods shown at checkout, which may include UPI, cards and cash on delivery.
 
@@ -79,7 +79,7 @@ Your order is confirmed when you receive our order confirmation.
 We may cancel an order if the product is out of stock, the pincode cannot be served, or the order looks fraudulent. If you have already paid, you get a full refund.
 
 ## Delivery
-We deliver across India, usually within 2 to 6 working days. Plants are dispatched Monday to Thursday so they do not sit in a warehouse over a weekend.
+We deliver across India, usually within 2 to 7 working days. Plants are dispatched Monday to Thursday so they do not sit in a warehouse over a weekend.
 Please check your package when it arrives. Delivery times can be longer in remote areas or during bad weather.
 
 ## Cancelling an order

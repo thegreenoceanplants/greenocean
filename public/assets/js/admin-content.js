@@ -1,9 +1,9 @@
 /* ================= ADMIN-CONTROLLED SITE CONTENT ================= */
 const SITE_CONTENT_DEFAULTS={
   ribbon:[
-    {icon:'truck',text:'Free Pan-India Delivery on Orders of {freeShipAbove} or More'},
+    {icon:'truck',text:'Free Pan-India Delivery on Every Order'},
     {icon:'shield',text:'7-Day Healthy Plant Guarantee'},
-    {icon:'tag',text:'Use FREESHIP - Free shipping - First order only',bold:true},
+    {icon:'tag',text:'Free Delivery on Every Order',bold:true},
     {icon:'leaf',text:'Plants Make Better Days'}
   ],
   nav:[
@@ -61,7 +61,7 @@ function admContent(){
     <div class="two">
       <div>
         <div class="panel" style="margin-bottom:14px"><div class="card-h"><h3>Header & ribbon</h3></div>
-          ${fieldTA('Top ribbon — one line per message','ribbon',c.ribbon.map(x=>`${x.icon}|${x.text}|${x.bold?'1':'0'}`).join('\n'),'Format: icon|text|bold(1/0). Use {freeShipAbove} for the live free-shipping amount.')}
+          ${fieldTA('Top ribbon — one line per message','ribbon',c.ribbon.map(x=>`${x.icon}|${x.text}|${x.bold?'1':'0'}`).join('\n'),'Format: icon|text|bold(1/0). Delivery har order par FREE hai (daam me shamil).')}
           ${fieldTA('Main navigation','nav',c.nav.map(x=>`${x.label}|${x.link}|${x.key}`).join('\n'),'Format: label|link|active-key. Keep keys: home, plants, planters, care, faq, contact.')}
         </div>
         <div class="panel" style="margin-bottom:14px"><div class="card-h"><h3>Homepage headings & links</h3></div>

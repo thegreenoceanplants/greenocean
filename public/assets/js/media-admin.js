@@ -507,7 +507,7 @@ function shortCouponCode(code){
    tolte hain, taaki total badhne par pehle chetaavni jaye. */
 function couponAmountsFor(c){
   const sub=cartSubtotal(), s=DB.settings;
-  let off=0, ship=sub>=s.freeShipAbove?0:s.shipFee;
+  let off=0, ship=0; /* delivery daam me shamil */
   if(c){if(c.type==='percent')off=Math.round(sub*c.value/100);if(c.type==='ship')ship=0;}
   return {sub,c:c||null,off,ship,total:Math.max(0,sub-off+ship)};
 }
@@ -534,6 +534,7 @@ function couponAppliedText(c,prevObj){
 function couponCheck(code,email){
   code=(code||'').trim().toUpperCase(); const sub=cartSubtotal(), shown=shortCouponCode(code);
   if(!code)return {ok:false,text:'Pehle coupon code likho, fir Apply dabao.'};
+  if(code==='FREESHIP')return {ok:false,text:'Delivery pehle se FREE hai — har product ke daam me delivery shamil hai, isliye FREESHIP code ki zaroorat nahi hai.'};
   const any=DB.coupons.find(x=>String(x.code||'').toUpperCase()===code);
   /* Galat aur band dono par ek jaisa aam sandesh (server jaisa hi) —
      guess se pata na chale ki code asal hai */
@@ -744,9 +745,12 @@ function validateCheckoutAddress(){
     const cutInp=cutNote.closest('.field')?cutNote.closest('.field').querySelector('input,textarea'):null;
     if(cutInp){cutInp.classList.add('bad');ok=false;truncCut=true;if(!first)first=cutInp;}
   }
-  if(ok&&typeof checkPin==='function'){
+  if(typeof checkPin==='function'){
     const pin=box.querySelector('[name="pin"]'), r=pin?checkPin(pin.value):null;
-    if(r&&r.blocked){ ok=false; first=pin; pinBlocked=true;
+    /* Farzi pincode (000000/999999) bhi yahi ruke — sirf blocked nahi.
+       Product/cart/checkout teeno jagah ek hi jaanch, ek hi sandesh. */
+    if(r&&!r.ok){ ok=false; first=first||pin; pinBlocked=true;
+      if(pin)pin.classList.add('bad');
       const msg=document.getElementById('pinMsg'); if(msg)msg.innerHTML=pinEstimateHTML(pin.value);
       toast(r.text,true);
     }

@@ -627,7 +627,7 @@ document.addEventListener('click',e=>{
       <a class="mline" href="#/orders" data-close="1">${ic('bag',17)} My Orders</a>
       <a class="mline" href="#/wishlist" data-close="1">${ic('heart',17)} Wishlist</a>
       <a class="mline" href="${DB.session?'#/account':'#/login'}" data-close="1" ${DB.session?'':'data-loyalty-login="1"'}>${ic('gift',17)} Loyalty Card — 5 stamp = FREE gift</a>
-      <p class="hinglish-help">Har order par 1 loyalty stamp, 5 stamp par muft surprise gift. Pehle order par <b>FREESHIP</b> code se delivery free.</p>`,'','left');
+      <p class="hinglish-help">Har order par 1 loyalty stamp, 5 stamp par muft surprise gift. Delivery har order par FREE hai — daam me shamil hai.</p>`,'','left');
       break;
     case 'searchOpen': {
       const popular=DB.products.filter(x=>x.active!==false).slice(0,6);
@@ -958,7 +958,7 @@ document.addEventListener('submit',async e=>{
       const badPanel=bad&&bad.closest('[data-co-panel]')?+bad.closest('[data-co-panel]').dataset.coPanel:2;
       checkoutShowStep(badPanel||2,false,'replace');return;}
     const coPin=new FormData(f).get('pin'), pinRes=typeof checkPin==='function'?checkPin(coPin):null;
-    if(pinRes&&pinRes.blocked){ CO_PLACING=false; toast(pinRes.text,true); checkoutShowStep(2,true,'replace',true);
+    if(pinRes&&!pinRes.ok){ CO_PLACING=false; toast(pinRes.text,true); checkoutShowStep(2,true,'replace',true);
       const msg=document.getElementById('pinMsg'); if(msg)msg.innerHTML=pinEstimateHTML(coPin); return; }
     if(API.on){ submitOrderLive(f); return; }
     CO_PLACING=false; const id=placeOrder(f);
@@ -1032,7 +1032,7 @@ document.addEventListener('submit',async e=>{
        (pehle bina +91 dikhta tha, reload par sahi hota tha); social
        link bhi turant normalize (HTTPS bade akshar -> https). */
     Object.assign(DB.settings,{store:d.store,tag:d.tag,email:d.email,phone:(typeof formatShopPhone==='function'&&formatShopPhone(d.phone))||d.phone,address:d.address,gst:d.gst,
-      freeShipAbove:+d.freeShipAbove,shipFee:+d.shipFee,razorpayEnabled:!!d.razorpayEnabled,cashfreeEnabled:!!d.cashfreeEnabled,codEnabled:!!d.codEnabled,
+      freeShipAbove:0,shipFee:0,razorpayEnabled:!!d.razorpayEnabled,cashfreeEnabled:!!d.cashfreeEnabled,codEnabled:!!d.codEnabled,
       metaTitle:d.metaTitle,metaDesc:d.metaDesc,domain:(typeof normalizeWebUrl==='function'?normalizeWebUrl(d.domain):(d.domain||'').trim()),orderMode:d.orderMode==='online'?'online':'whatsapp',
       instagram:(typeof normalizeWebUrl==='function'?normalizeWebUrl(d.instagram):(d.instagram||'').trim()),facebook:(typeof normalizeWebUrl==='function'?normalizeWebUrl(d.facebook):(d.facebook||'').trim()),youtube:(typeof normalizeWebUrl==='function'?normalizeWebUrl(d.youtube):(d.youtube||'').trim())});
     const pinZones=String(d.pinZones||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map(x=>{

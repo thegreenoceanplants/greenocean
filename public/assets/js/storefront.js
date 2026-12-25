@@ -268,8 +268,23 @@ function searchNormalizeName(text){
   return t.replace(/\s+/g,' ').trim();
 }
 function searchMatchProducts(termRaw,pool){
-  const term=searchNormalizeName(String(termRaw||'').slice(0,80));
+  let term=searchNormalizeName(String(termRaw||'').slice(0,80));
   if(!term)return {list:pool,near:false,suggestions:[]};
+  /* Graahak ke aam shabd: "sasta plant", "budget wala", "kam daam" —
+     khaali natija nahi, saste plant pehle. Saath me plant ka naam bhi
+     ho ("sasta snake plant") to wahi naam dhundho, saste kram me. */
+  const cheapWords=['sasta','sasti','saste','budget','cheap','affordable','kam daam','kam price','low price','sasta wala','सस्ता','सस्ती'];
+  const cheap=cheapWords.some(w=>(' '+term+' ').includes(' '+w+' ')||term===w);
+  if(cheap){
+    let rest=' '+term+' ';
+    cheapWords.forEach(w=>{rest=rest.split(' '+w+' ').join(' ');});
+    rest=rest.replace(/\b(plant|plants|wala|wali|ke|ka|ki|mein|andar|under|below)\b/g,' ').replace(/\s+/g,' ').trim();
+    const byPrice=[...pool].sort((a,b)=>(+a.price||0)-(+b.price||0));
+    if(!rest)return {list:byPrice,near:false,cheap:true,suggestions:[]};
+    const inner=searchMatchProducts(rest,pool);
+    if(inner.list.length)return {list:[...inner.list].sort((a,b)=>(+a.price||0)-(+b.price||0)),near:inner.near,cheap:true,suggestions:[]};
+    return {list:byPrice,near:false,cheap:true,suggestions:[]};
+  }
   const exact=pool.filter(p=>searchNormalizeName(p.name+' '+(p.sub||'')+' '+(p.desc||'')).includes(term));
   if(exact.length)return {list:exact,near:false,suggestions:[]};
   const qwords=term.split(/[^a-z0-9]+/).filter(w=>w.length>2);
@@ -319,13 +334,13 @@ function viewShop(q){
   const badCat=!!catId&&!(c&&c.active!==false);
   const activeChips=[
     catId&&c&&c.active!==false?`<a class="shop-filter-chip" href="${shopHref({cat:''})}">${esc(c.name)} <span class="x">×</span></a>`:'',
-    max?`<a class="shop-filter-chip" href="${shopHref({max:''})}">Under ${money(max)} <span class="x">×</span></a>`:'',
+    max?`<a class="shop-filter-chip" href="${shopHref({max:''})}">${money(max)} tak <span class="x">×</span></a>`:'',
     sort!=='pop'?`<a class="shop-filter-chip" href="${shopHref({sort:''})}">${esc(sortMap[sort]||'Sorted')} <span class="x">×</span></a>`:''
   ].filter(Boolean).join('');
   return header(catId==='c4'?'planters':'shop')+`<div class="wrap sec">
     ${backBar('Back to home','#/')}
     <div class="sec-head"><div><h2 class="shop-head-term">${badCat?'Category nahi mili':c&&c.active!==false?esc(c.name):(term?`Results for “${esc(termRaw.slice(0,80))}”`:'All Plants & Planters')}</h2>
-      <p>${list.length} item${list.length===1?'':'s'}${c&&c.active!==false?' · '+esc(c.desc):''}${searchRes&&searchRes.near?' · spelling milti-julti hai, ye plants dikha rahe hain':''}</p></div></div>
+      <p>${list.length} item${list.length===1?'':'s'}${c&&c.active!==false?' · '+esc(c.desc):''}${searchRes&&searchRes.cheap?' · saste plant pehle dikha rahe hain':searchRes&&searchRes.near?' · spelling milti-julti hai, ye plants dikha rahe hain':''}</p></div></div>
 
     <div class="shop-mobile-tools" aria-label="Shop controls">
       <button type="button" class="shop-tool-btn" data-act="openShopFilter" data-panel="filter">
@@ -355,7 +370,7 @@ function viewShop(q){
           <div class="fgroup" data-filter-group="budget">
             <div class="filter-group-title"><b>Budget</b><span>Price range</span></div>
             <div class="filter-options">
-              ${[['',"Any price"],['299','Under ₹299'],['499','Under ₹499'],['999','Under ₹999']].map(o=>
+              ${[['',"Any price"],['299','₹299 tak'],['499','₹499 tak'],['999','₹999 tak']].map(o=>
                 `<label class="filter-option"><input type="radio" name="max" value="${o[0]}" ${String(max||'')===o[0]?'checked':''}><span class="filter-radio"></span><span>${o[1]}</span></label>`).join('')}
             </div>
           </div>
@@ -644,8 +659,8 @@ function viewProduct(id){
       <h1>${esc(p.name)}</h1>
       <p style="color:var(--muted);margin:0 0 10px">${esc(p.sub||'')}</p>
       <div class="price" style="font-size:20px"><b style="font-size:26px">${money(p.price)}</b>${p.mrp>p.price?`<s>${money(p.mrp)}</s><span class="pill green">${discount(p)}% off</span>`:''}</div>
-      <p style="font-size:11.5px;color:var(--muted);margin:4px 0 0">Inclusive of all taxes${p.price>=DB.settings.freeShipAbove?' · Free delivery':''}</p>
-      <p class="hinglish-help">${ic('truck',13)} Delivery: ${money(DB.settings.freeShipAbove)}+ ke order par FREE, warna ${money(DB.settings.shipFee)}. Pehla order hai to checkout par <b>FREESHIP</b> code se delivery free. COD bhi hai.</p>
+      <p style="font-size:11.5px;color:var(--muted);margin:4px 0 0">Inclusive of all taxes · Free delivery</p>
+      <p class="hinglish-help">${ic('truck',13)} Delivery bilkul FREE hai — daam me shamil hai, alag se koi charge nahi. COD bhi hai.</p>
       <p style="margin:14px 0 0;max-width:52ch">${esc(p.desc)}</p>
       ${(()=>{const specs=[['Pot ka size',p.potSize],['Plant ki unchai',p.plantHeight],['Box me kya milega',p.inBox]].filter(x=>String(x[1]||'').trim());
         return specs.length?`<dl class="pdp-specs">${specs.map(x=>`<div><dt>${esc(x[0])}</dt><dd>${esc(String(x[1]).trim())}</dd></div>`).join('')}</dl>`:'';})()}
@@ -674,7 +689,7 @@ function viewProduct(id){
         <button class="btn btn-line btn-lg ${w?'pdp-save-on':''}" data-wish="${p.id}" aria-pressed="${w}">${ic('heart',16)} ${w?'Saved ✓':'Save'}</button></div>
       <div class="pdp-trust-grid" aria-label="Why shop with Green Ocean">
         <div class="pdp-trust-item"><span class="ti">${ic('shield',16)}</span><span><b>7-Day Healthy Plant Guarantee</b><small>Covered if your plant arrives unhealthy or damaged</small></span></div>
-        <div class="pdp-trust-item"><span class="ti">${ic('truck',16)}</span><span><b>Plant-safe Pan-India Delivery</b><small>Typical delivery in 2–6 working days</small></span></div>
+        <div class="pdp-trust-item"><span class="ti">${ic('truck',16)}</span><span><b>Plant-safe Pan-India Delivery</b><small>Typical delivery in 2–7 working days</small></span></div>
         <div class="pdp-trust-item"><span class="ti">${ic('home',16)}</span><span><b>Direct from our Nursery</b><small>Nursery-fresh plants from Balihari, Dhanbad</small></span></div>
         <div class="pdp-trust-item"><span class="ti">${ic('card',16)}</span><span><b>Secure checkout</b><small>UPI, cards and cash on delivery where enabled</small></span></div>
       </div>
@@ -729,7 +744,7 @@ function cartAmounts(){
   const sub=cartSubtotal();
   if(DB.cart.length&&typeof CO_COUPON!=='undefined'&&CO_COUPON&&typeof checkoutAmounts==='function')
     return checkoutAmounts();
-  const ship=sub>=DB.settings.freeShipAbove||sub===0?0:DB.settings.shipFee;
+  const ship=0; /* delivery daam me shamil */
   return {sub,c:null,off:0,ship,total:sub+ship};
 }
 /* Round 11 — coupon ka laal message sirf checkout summary ke coupon
@@ -761,7 +776,7 @@ function viewCart(){
   return header()+`<div class="wrap sec">${backBar('Keep shopping','#/shop')}<div class="sec-head"><h2>Your Basket</h2></div>
     <div class="cart-layout">
       <div class="panel">${cartLines()}
-        ${DB.cart.length?`<p class="hinglish-help">Delivery charge pehle se saaf hai: ${money(DB.settings.freeShipAbove)} ya usse zyada ke order par delivery FREE, usse kam par ${money(DB.settings.shipFee)}. Checkout par koi chhupa charge nahi aayega.</p>`:''}</div>
+        ${DB.cart.length?`<p class="hinglish-help">Delivery bilkul FREE hai — daam me shamil hai. Checkout par koi chhupa charge nahi aayega.</p>`:''}</div>
       ${DB.cart.length?`<aside class="panel cart-summary"><h3 style="font-family:var(--serif);margin:0 0 10px;font-size:18px">Order summary</h3>
         <div class="sumrow"><span>Subtotal</span><b>${money(sub)}</b></div>
         ${couponLineHTML(a)}
@@ -853,7 +868,7 @@ function viewCheckout(){
             <button type="button" class="btn btn-primary btn-sq btn-block checkout-next" data-act="checkoutNext" data-step="2">Continue to address ${ic('arrow',15)}</button>
             <p class="checkout-microcopy">Coupon codes are entered later in Order Summary and are never auto-applied.</p>
             ${freeshipHintHTML()}
-            <p class="hinglish-help">Delivery: ${money(s.freeShipAbove)}+ ke order par FREE, warna ${money(s.shipFee)}. COD bhi hai — paisa plant milne par.</p>
+            <p class="hinglish-help">Delivery bilkul FREE hai — daam me shamil hai. COD bhi hai — paisa plant milne par.</p>
           </aside>
         </div>
       </section>
@@ -872,7 +887,7 @@ function viewCheckout(){
       </section>
 
       <section class="checkout-panel ${CO_STEP===3?'active':''}" data-co-panel="3">
-        <div class="checkout-panel-head"><span class="checkout-panel-icon">${ic('doc',20)}</span><div><p>Step 3 of 4</p><h1>Order summary</h1><small>Review your items, delivery charge and optionally apply one coupon.</small></div></div>
+        <div class="checkout-panel-head"><span class="checkout-panel-icon">${ic('doc',20)}</span><div><p>Step 3 of 4</p><h1>Order summary</h1><small>Review your items — delivery is free — and optionally apply one coupon.</small></div></div>
         <div class="checkout-grid checkout-summary-grid">
           <div class="checkout-card">
             <div class="checkout-card-title"><div><h3>Your order</h3><p>${cartCount()} item${cartCount()===1?'':'s'} in this basket</p></div><button type="button" class="checkout-text-btn" data-act="checkoutBack" data-step="1">Edit basket</button></div>
@@ -881,7 +896,7 @@ function viewCheckout(){
               <div class="checkout-coupon-heading"><span>${ic('tag',17)}</span><div><b>Have a coupon?</b><small>Enter it manually for this checkout.</small></div></div>
               <div class="checkout-coupon-entry"><input class="inp" id="cpn" autocomplete="off" placeholder="Coupon code" maxlength="40" style="text-transform:uppercase" aria-describedby="cpnMsg" value="${esc(CO_COUPON||'')}"><button type="button" class="btn btn-soft btn-sq" data-act="applyCoupon">Apply</button></div>
               <div id="cpnMsg" class="cpn-msg ${CPN_MSG?(CPN_MSG.tone||(CPN_MSG.ok?'good':'bad')):''}" role="status">${CPN_MSG?esc(CPN_MSG.text):''}</div><div id="couponAppliedRow" class="checkout-coupon-applied">${a.c?`<span class="checkout-coupon-ok">${ic('check',13)} ${esc(a.c.code)} applied</span><button type="button" class="checkout-text-btn" data-act="removeCoupon">Remove</button>`:''}</div>
-              <p class="checkout-coupon-note">Galat code lagane par pehle se laga coupon nahi hatega — total waisa hi rahega.${a.ship?' Pehla order hai to <b>FREESHIP</b> se delivery free.':' Delivery is order par pehle se FREE hai.'}</p>
+              <p class="checkout-coupon-note">Ek order par ek hi coupon lagega. Galat code lagane par pehle se laga coupon nahi hatega. Delivery daam me shamil hai — alag se koi charge nahi.</p>
             </div>
             <div id="loyaltyGiftBox"></div>
           </div>
@@ -962,7 +977,7 @@ function placeOrder(f,server){
   const d=Object.fromEntries(new FormData(f).entries());
   const sub=cartSubtotal(), s=DB.settings;
   const c=CO_COUPON&&(CO_COUPON_OBJ||DB.coupons.find(k=>String(k.code||'').toUpperCase()===CO_COUPON&&k.active));
-  let off=0, ship=sub>=s.freeShipAbove?0:s.shipFee;
+  let off=0, ship=0;
   if(c){ if(c.type==='percent')off=Math.round(sub*c.value/100); if(c.type==='ship')ship=0; }
   /* Thanks screen aur WhatsApp sandesh server wali asal keemat se banein —
      phone ki local keemat badli hui ho to item line jhoothi padti thi
@@ -1479,8 +1494,8 @@ function shippingDefaultSections(){
   return [
     {title:'Where we deliver',paras:['Green Ocean ships nursery-fresh plants, planters and plant gifts to serviceable pincodes across India. Delivery availability can vary by pincode, plant type, parcel size and courier coverage.']},
     {title:'Order processing & nursery dispatch',paras:['Live plants need careful preparation before travel. We inspect, hydrate and secure eligible plants before packing. Orders are normally dispatched Monday to Thursday so living plants are less likely to remain inside a courier facility over a weekend.']},
-    {title:'Estimated delivery time',paras:['Most orders are expected to arrive within 2–6 working days after dispatch. Remote areas, public holidays, severe weather, courier disruptions or temporary service restrictions can take longer. Delivery estimates are not a guaranteed arrival date.']},
-    {title:'Shipping charges',paras:[`Orders of ${money(DB.settings.freeShipAbove)} or more qualify for free standard delivery. For orders below that value, the current standard delivery charge is ${money(DB.settings.shipFee)} unless an offer or coupon changes it. The final delivery charge is shown before order confirmation.`]},
+    {title:'Estimated delivery time',paras:['Most orders are expected to arrive within 2–7 working days after dispatch. Remote areas, public holidays, severe weather, courier disruptions or temporary service restrictions can take longer. Delivery estimates are not a guaranteed arrival date.']},
+    {title:'Shipping charges',paras:[`Delivery is free on every order — the delivery cost is already included in the product price, so no separate delivery charge is added at checkout.`]},
     {title:'Plant-safe packaging',paras:['Plants are living products, so we use protective nursery packaging designed to reduce soil movement, leaf damage and moisture loss during transit. Natural variation in leaf position or minor cosmetic marks can occur after shipping and do not necessarily mean a plant is unhealthy.']},
     {title:'Tracking your order',paras:['When tracking information is available, use Your Orders to review the latest order status. Courier tracking may take some time to update after a parcel is handed over for delivery.']},
     {title:'Address & delivery attempts',paras:['Please enter a complete delivery address, correct pincode and reachable mobile number. A wrong or incomplete address can delay delivery or cause a parcel to be returned. Courier partners may contact you when they need directions or another delivery attempt.']},

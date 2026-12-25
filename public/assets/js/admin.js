@@ -563,7 +563,7 @@ function admOffers(){
        <button class="btn btn-sm btn-line btn-sq" data-toggle-coupon="${k.id}">${k.active?'Turn off':'Turn on'}</button>
        <button class="btn btn-sm btn-danger btn-sq adm-icon-btn" data-del-coupon="${k.id}" aria-label="Delete coupon ${esc(k.code)}">${ic('trash',13)}</button></td></tr>`).join('')}</tbody></table></div></div>
    <div class="panel" style="margin-top:12px;background:#F7FAF8"><b style="font-size:13px">Homepage offer control</b><p style="font-size:12.5px;color:var(--muted);margin:5px 0 0">Edit a coupon and turn on <b>Show as homepage offer</b>. Only one coupon is shown at a time in the homepage offer bar and hero badge.</p></div>`,
-   'Offers & Coupons','Coupons are manual at checkout. FREESHIP is automatically restricted to one first order per customer.',
+   'Offers & Coupons','Coupons are manual at checkout. Delivery is free on every order (included in the price), so FREESHIP is no longer needed.',
    `<button class="btn btn-primary btn-sq" data-edit-coupon="new">${ic('plus',15)} Create New Coupon</button>`);
 }
 function couponForm(id){
@@ -672,8 +672,8 @@ function admSettings(){
      <small class="hint">Leave a box empty to hide that icon in the footer.</small></div>
    <div>
      <div class="panel" style="margin-bottom:14px"><div class="card-h"><h3>Payment & shipping</h3></div>
-       <div class="row2"><div class="field"><label>Free delivery on orders of ₹… or more <span class="req" aria-hidden="true">*</span></label><input class="inp" type="number" name="freeShipAbove" data-v="num" data-label="Free delivery limit" value="${s.freeShipAbove}"></div>
-         <div class="field"><label>Delivery fee (₹) <span class="req" aria-hidden="true">*</span></label><input class="inp" type="number" name="shipFee" data-v="num" data-label="Delivery fee" value="${s.shipFee}"></div></div>
+       <p class="auth-note" style="margin:0 0 12px">Delivery har order par <b>FREE</b> hai — delivery ka kharcha har product ke daam me shamil hai, isliye alag delivery charge wala khana band hai.</p>
+       <input type="hidden" name="freeShipAbove" value="0"><input type="hidden" name="shipFee" value="0">
        <div class="field"><label>How customers place orders</label>
          <select class="inp" name="orderMode">
            <option value="whatsapp" ${s.orderMode!=='online'?'selected':''}>On WhatsApp (recommended)</option>
@@ -687,7 +687,7 @@ function admSettings(){
         <div class="field"><label>Baaki ilaakon me delivery — zyada se zyada din</label><input class="inp" type="number" name="pinDaysMax" min="1" max="30" value="${Math.max(1,Math.min(30,+s.pinDaysMax||7))}"></div></div>
       <div class="field"><label>Estimate zones (one per line: pincode-start | days | area)</label>
         <textarea class="inp" name="pinZones" style="min-height:110px" placeholder="828|2–3|Dhanbad &amp; nearby">${esc((Array.isArray(s.pinZones)&&s.pinZones.length?s.pinZones:PIN_ZONES_DEFAULT).map(z=>`${z.prefix}|${z.days}|${z.label||''}`).join('\n'))}</textarea>
-        <small class="hint">Customers see this as an <b>estimated</b> delivery time on the product page, in the cart and at checkout — it is not a promise. Longest matching pincode-start wins. Pincodes not in this list use the minimum/maximum days above. Changing days or the delivery charge here updates the whole website automatically.</small></div>
+        <small class="hint">Customers see this as an <b>estimated</b> delivery time on the product page, in the cart and at checkout — it is not a promise. Longest matching pincode-start wins. Pincodes not in this list use the minimum/maximum days above. Changing days here updates the whole website automatically.</small></div>
       <div class="field"><label>Pincodes you cannot deliver to (comma separated, full or starting digits)</label>
         <input class="inp" name="pinBlocked" value="${esc(s.pinBlocked||'')}" placeholder="e.g. 799, 744101">
         <small class="hint">Leave empty if you deliver everywhere in India.</small></div></div>

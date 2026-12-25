@@ -56,14 +56,14 @@ function chatCfg(){
 }
 function chatDefaultFaqs(){
   const s=(typeof DB!=='undefined'&&DB.settings)||{};
-  const free=s.freeShipAbove??499, fee=s.shipFee??59;
+  const free=0, fee=0; /* delivery daam me shamil, hamesha FREE */
   const faqs=[
     {q:'Mera order kahan hai?',qEn:'Where is my order?',keywords:'track order status where parcel kahan pahuncha mera order kab aayega order id',
      a:'Apna order yahin chat me dekh sakte ho — page par jaane ki zaroorat nahi. Bas apna order ID likho (jaise GO2026...), fir mobile number, mai yahin order ka haal bata dunga.',
      aEn:'You can check your order right here in this chat — no need to go to another page. Just type your order ID (like GO2026...), then your mobile number, and I will tell you its status here.'},
     {q:'Delivery kitne din me?',qEn:'Delivery time & charge?',keywords:'delivery time days shipping charge fee pincode dispatch kitne din me aayega delivery charge kitna bhejne ka kharcha',
-     a:'Poore India me delivery aam taur par 2–6 working days me ho jati hai. Plants Monday se Thursday bheje jate hain taaki weekend par warehouse me na rukein. ₹'+free+' ya usse bade order par delivery FREE hai; usse kam par ₹'+fee+' delivery charge lagta hai.',
-     aEn:'Delivery usually takes 2–6 working days across India. Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend. Delivery is FREE on orders of ₹'+free+' or more; below that a ₹'+fee+' delivery charge applies.'},
+     a:'Poore India me delivery aam taur par 2–7 working days me ho jati hai. Plants Monday se Thursday bheje jate hain taaki weekend par warehouse me na rukein. Delivery har order par bilkul FREE hai — daam me shamil hai, alag se koi charge nahi.',
+     aEn:'Delivery usually takes 2–7 working days across India. Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend. Delivery is FREE on every order — it is already included in the product price, with no separate charge.'},
     {q:'COD hai kya?',qEn:'Is COD available?',keywords:'cod cash on delivery payment upi card pay paisa kab dena cash chalega',
      a:s.codEnabled!==false
        ?'Haan, COD (Cash on Delivery) hai — paisa plant milne par dena hai. Chaaho to checkout par UPI ya card se online bhi de sakte ho, jo aasan lage.'
@@ -78,8 +78,8 @@ function chatDefaultFaqs(){
      a:'Zyadaatar indoor plants ko tez lekin seedhi-nahi roshni pasand hai, aur paani tabhi do jab upar ki mitti sookhi lage — zyada paani kam paani se zyada nuksan karta hai. Har plant ke page par uski roshni aur paani ki jaankari likhi hai. Phir bhi samajh na aaye to WhatsApp par photo bhejo, hum bata denge.',
      aEn:'Most indoor plants like bright but indirect light, and water only when the top soil feels dry — over-watering hurts more than under-watering. Every plant page lists its light and water needs. Still unsure? Send us a photo on WhatsApp and we will guide you.'},
     {q:'Offer / pehla order',qEn:'Offers / first order',keywords:'offer discount coupon freeship first order sale chhoot code',
-     a:'Naye customer pehle order par code FREESHIP lagayein — delivery bilkul free ho jayegi. Ek order par ek hi coupon lagta hai.',
-     aEn:'New customers can apply code FREESHIP on their first order — delivery becomes completely free. Only one coupon applies per order.'},
+     a:'Delivery har order par pehle se FREE hai — daam me shamil hai, isliye FREESHIP code ki zaroorat nahi hai. Dusre offer/coupon checkout par lag sakte hain, ek order par ek hi coupon lagta hai.',
+     aEn:'Delivery is already FREE on every order — it is included in the price, so no FREESHIP code is needed. Other offers/coupons can be applied at checkout, one coupon per order.'},
     {q:'Bulk / gift order',qEn:'Bulk / gift orders',keywords:'bulk wholesale gift gifting corporate wedding return gift quantity',
      a:'Bulk aur gift order khushi se lete hain — shaadi ke return gift, office plants, events. WhatsApp par quantity aur sheher batao, sabse achhi keemat bata denge.',
      aEn:'We happily take bulk and gift orders — wedding return gifts, office plants, events. Tell us the quantity and city on WhatsApp and we will give you our best price.'},
@@ -99,11 +99,11 @@ function chatDefaultFaqs(){
   /* Devanagari roop — graahak Hindi me puchhe to chip aur jawab dono Hindi me */
   const dev=[
     ['मेरा ऑर्डर कहाँ है?','अपना ऑर्डर यहीं chat में देख सकते हैं — किसी page पर जाने की ज़रूरत नहीं। बस अपना order ID लिखिए (जैसे GO2026...), फिर mobile number, मैं यहीं ऑर्डर का हाल बता दूँगा।'],
-    ['डिलीवरी कितने दिन में?','पूरे भारत में डिलीवरी आम तौर पर 2–6 working days में हो जाती है। पौधे Monday से Thursday भेजे जाते हैं ताकि weekend पर warehouse में न रुकें। ₹'+free+' या उससे बड़े order पर डिलीवरी FREE है; उससे कम पर ₹'+fee+' डिलीवरी charge लगता है।'],
+    ['डिलीवरी कितने दिन में?','पूरे भारत में डिलीवरी आम तौर पर 2–7 working days में हो जाती है। पौधे Monday से Thursday भेजे जाते हैं ताकि weekend पर warehouse में न रुकें। डिलीवरी हर order पर बिल्कुल FREE है — दाम में शामिल है, अलग से कोई charge नहीं।'],
     ['COD है क्या?',s.codEnabled!==false?'हाँ, COD (Cash on Delivery) है — पैसा पौधा मिलने पर देना है। चाहें तो checkout पर UPI या card से online भी दे सकते हैं।':'COD अभी उपलब्ध नहीं है। Checkout पर UPI या card से online payment कर सकते हैं।'],
     ['पौधा खराब आया तो?','हर पौधे पर हमारी 7-Day Healthy Plant Guarantee है। पौधा टूटा या खराब पहुँचे तो डिलीवरी के 7 दिन के अंदर पौधे और box की photo WhatsApp '+chatWaDisplay()+' पर भेजिए — replacement भेजेंगे या approval के 5–7 working days में पैसा वापस करेंगे। पूरी जानकारी: #/page/returns'],
     ['पौधे की देखभाल','ज़्यादातर घर के पौधों को तेज़ लेकिन सीधी-नहीं रोशनी पसंद है, और पानी तभी दीजिए जब ऊपर की मिट्टी सूखी लगे — ज़्यादा पानी कम पानी से ज़्यादा नुकसान करता है। हर पौधे के page पर उसकी रोशनी और पानी की जानकारी लिखी है। फिर भी समझ न आए तो WhatsApp पर photo भेजिए, हम बता देंगे।'],
-    ['ऑफ़र / पहला ऑर्डर','नए ग्राहक पहले order पर code FREESHIP लगाएँ — डिलीवरी बिल्कुल free हो जाएगी। एक order पर एक ही coupon लगता है।'],
+    ['ऑफ़र / पहला ऑर्डर','डिलीवरी हर order पर पहले से FREE है — दाम में शामिल है, इसलिए FREESHIP code की ज़रूरत नहीं है। दूसरे offer/coupon checkout पर लग सकते हैं, एक order पर एक ही coupon लगता है।'],
     ['Bulk / gift ऑर्डर','Bulk और gift order खुशी से लेते हैं — शादी के return gift, office के पौधे, events। WhatsApp पर quantity और शहर बताइए, सबसे अच्छी कीमत बता देंगे।'],
     ['Loyalty stamp और free gift','हर complete order पर आपको 1 loyalty stamp मिलता है। 5 stamp पूरे होते ही अगले order में एक FREE surprise gift (पौधा या plant food) जुड़ जाता है — checkout पर बस “Add my free surprise gift” tick करना है। आपके stamp Account page पर दिखते हैं (sign in करके देखिए)।'],
     ['Wishlist दूसरे phone में?','Sign in करके wishlist में जो पौधा save करेंगे, वह आपके account में रहता है — दूसरे phone पर sign in करते ही वही list दिखेगी। बिना sign in के wishlist सिर्फ़ इसी phone/browser में रहती है।'],
@@ -984,7 +984,7 @@ function chatIntentParts(text){
      English, Hinglish par Hinglish (delivery/COD/returns/offers sab). */
   const lang=chatEffLang(text), hi=lang!=='en', dev=lang==='dev';
   const s=(typeof DB!=='undefined'&&DB.settings)||{};
-  const free=s.freeShipAbove??499, fee=s.shipFee??59;
+  const free=0, fee=0; /* delivery daam me shamil, hamesha FREE */
   const faqBy=(re)=>chatCfg().faqs.find(f=>re.test(f.q));
   const faqText=(f)=>f?(dev&&f.aDev?f.aDev:!hi&&f.aEn?f.aEn:f.a):'';
   const parts=[];
@@ -1032,20 +1032,20 @@ function chatIntentParts(text){
     const qd=q.replace(/cash on delivery/g,' cod ');
     const md=qd.match(/delivery|shipping|kitne din|kab aayega|charge kitna|bhejne|how many days|how long/);
     if(md)parts.push({key:'delivery',at:md.index,text:dev
-      ?'डिलीवरी पूरे भारत में 2–6 working days में होती है। ₹'+free+' या उससे ज़्यादा के order पर डिलीवरी FREE है, उससे कम पर ₹'+fee+' लगता है। पहला order है तो checkout पर FREESHIP code से डिलीवरी बिल्कुल free हो जाएगी। पौधे Monday–Thursday भेजे जाते हैं ताकि weekend पर warehouse में न रुकें।'
+      ?'डिलीवरी पूरे भारत में 2–7 working days में होती है। डिलीवरी हर order पर बिल्कुल FREE है — दाम में शामिल है, अलग से कोई charge नहीं। पौधे Monday–Thursday भेजे जाते हैं ताकि weekend पर warehouse में न रुकें।'
       :hi
-      ?'Delivery poore India me 2–6 working days me hoti hai. ₹'+free+' ya usse zyada ke order par delivery FREE hai, usse kam par ₹'+fee+' lagta hai. Pehla order hai to checkout par FREESHIP code se delivery bilkul free ho jayegi. Plants Monday–Thursday bheje jate hain taaki weekend par warehouse me na rukein.'
-      :'Delivery takes 2–6 working days across India. Delivery is FREE on orders of ₹'+free+' or more; below that it is ₹'+fee+'. If this is your first order, use code FREESHIP at checkout and delivery is completely free. Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.'});}
+      ?'Delivery poore India me 2–7 working days me hoti hai. Delivery har order par bilkul FREE hai — daam me shamil hai, alag se koi charge nahi. Plants Monday–Thursday bheje jate hain taaki weekend par warehouse me na rukein.'
+      :'Delivery takes 2–7 working days across India. Delivery is FREE on every order — it is already included in the product price, with no separate charge. Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.'});}
   add('track',/track|mera order|order kahan|parcel/,dev
     ?'अपना order यहीं chat में देख सकते हैं — किसी page पर जाने की ज़रूरत नहीं। बस अपना order ID लिखिए (जैसे GO2026...), फिर mobile number, मैं यहीं हाल बता दूँगा।'
     :hi
     ?'Apna order yahin chat me dekh sakte ho — kisi page par jaane ki zaroorat nahi. Bas apna order ID likho (jaise GO2026...), fir mobile number, mai yahin haal bata dunga.'
     :'You can check your order right here in this chat — no need to go to another page. Just type your order ID (like GO2026...), then your mobile number, and I will tell you its status here.');
   add('coupon',/freeship|coupon|offer|discount|chhoot/,dev
-    ?'पहले order पर code FREESHIP लगाइए — डिलीवरी free हो जाएगी। एक order पर एक ही coupon लगता है। ₹'+free+'+ के order पर डिलीवरी वैसे भी free है।'
+    ?'डिलीवरी हर order पर पहले से FREE है — दाम में शामिल है, इसलिए FREESHIP code की ज़रूरत नहीं है। एक order पर एक ही coupon लगता है।'
     :hi
-    ?'Pehle order par code FREESHIP lagao — delivery free ho jayegi. Ek order par ek hi coupon lagta hai. ₹'+free+'+ ke order par delivery waise bhi free hai.'
-    :'On your first order, apply code FREESHIP — delivery becomes free. Only one coupon applies per order. Delivery is free anyway on orders of ₹'+free+' or more.');
+    ?'Delivery har order par pehle se FREE hai — daam me shamil hai, isliye FREESHIP code ki zaroorat nahi hai. Ek order par ek hi coupon lagta hai.'
+    :'Delivery is already FREE on every order — it is included in the price, so no FREESHIP code is needed. Only one coupon applies per order.');
   add('return',/return|refund|toota|kharab|damaged|murjha|paisa wapas|guarantee|warranty/,dev
     ?'हर पौधे पर 7-Day Healthy Plant Guarantee है। पौधा टूटा/खराब पहुँचे तो 7 दिन के अंदर पौधे और box की photo WhatsApp '+chatWaDisplay()+' पर भेजिए — replacement भेजेंगे या पैसा वापस करेंगे (approval के 5–7 working days में)। पूरी जानकारी: #/page/returns'
     :hi
@@ -1064,13 +1064,13 @@ function chatIntentParts(text){
     'Humse WhatsApp ya call par baat karo: '+chatWaDisplay()+'. Support samay: '+chatCfg().hoursText+'. Order ki jaankari ke liye order ID saath rakho.',
     'Talk to us on WhatsApp or call: '+chatWaDisplay()+'. Support hours: '+chatCfg().hoursText+'. Please keep your order ID handy for order questions.'));
   add('minimum',/minimum order|kam se kam order|min order|chhota order/,chatPick(lang,
-    'कोई minimum order नहीं है — एक पौधा भी मँगवा सकते हैं। ₹'+free+' से कम के order पर डिलीवरी ₹'+fee+' लगती है, ₹'+free+' या ज़्यादा पर FREE। पहले order पर FREESHIP code से डिलीवरी बिल्कुल free हो जाएगी।',
-    'Koi minimum order nahi hai — ek plant bhi mangwa sakte ho. ₹'+free+' se kam ke order par delivery ₹'+fee+' lagti hai, ₹'+free+' ya zyada par FREE. Pehle order par FREESHIP code se delivery bilkul free ho jayegi.',
-    'There is no minimum order — you can order even one plant. Delivery is ₹'+fee+' below ₹'+free+', and FREE at ₹'+free+' or more. Code FREESHIP makes delivery free on your first order.'));
+    'कोई minimum order नहीं है — एक पौधा भी मँगवा सकते हैं। डिलीवरी हर order पर बिल्कुल FREE है — दाम में शामिल है।',
+    'Koi minimum order nahi hai — ek plant bhi mangwa sakte ho. Delivery har order par bilkul FREE hai — daam me shamil hai.',
+    'There is no minimum order — you can order even one plant. Delivery is FREE on every order — it is included in the price.'));
   add('sameday',/same day|aaj hi|turant delivery|jaldi delivery|express/,chatPick(lang,
-    'Same-day डिलीवरी अभी नहीं है। पौधे Monday–Thursday भेजे जाते हैं और डिलीवरी आम तौर पर 2–6 working days में होती है, ताकि पौधा ताज़ा और सुरक्षित पहुँचे।',
-    'Same-day delivery abhi nahi hai. Plants Monday–Thursday bheje jate hain aur delivery aam taur par 2–6 working days me hoti hai, taaki plant taaza aur surakshit pahunche.',
-    'Same-day delivery is not available yet. Plants are dispatched Monday to Thursday and delivery usually takes 2–6 working days, so your plant arrives fresh and safe.'));
+    'Same-day डिलीवरी अभी नहीं है। पौधे Monday–Thursday भेजे जाते हैं और डिलीवरी आम तौर पर 2–7 working days में होती है, ताकि पौधा ताज़ा और सुरक्षित पहुँचे।',
+    'Same-day delivery abhi nahi hai. Plants Monday–Thursday bheje jate hain aur delivery aam taur par 2–7 working days me hoti hai, taaki plant taaza aur surakshit pahunche.',
+    'Same-day delivery is not available yet. Plants are dispatched Monday to Thursday and delivery usually takes 2–7 working days, so your plant arrives fresh and safe.'));
   add('invoice',/invoice|bill chahiye|gst bill/,chatPick(lang,
     'Order के बाद confirmation email में invoice download का link आता है। Email न मिला हो तो order ID के साथ WhatsApp '+chatWaDisplay()+' पर message कीजिए, हम भेज देंगे।',
     'Order ke baad confirmation email me invoice download ka link aata hai. Email na mila ho to order ID ke saath WhatsApp '+chatWaDisplay()+' par message karo, hum bhej denge.',
@@ -1080,9 +1080,9 @@ function chatIntentParts(text){
     'Payment fail ho jaye to order nahi banta aur hamari taraf se koi charge nahi hota. Agar bank se paisa kata dikhe to wo aam taur par bank khud wapas kar deta hai. Phir bhi dikkat ho to payment ka screenshot aur mobile number WhatsApp '+chatWaDisplay()+' par bhejo, hum jaanch kar bata denge.',
     'If a payment fails, no order is placed and we do not charge you. If your bank shows a debit, the bank usually reverses it on its own. If it still looks wrong, send the payment screenshot and your mobile number on WhatsApp '+chatWaDisplay()+' and we will check.'));
   add('shopwhere',/dukaan kahan|shop kahan|nursery kahan|address kya|pata kya|kahan hai dukaan/,chatPick(lang,
-    'हमारी nursery Balihari, Dhanbad (Jharkhand) में है और हम पूरे भारत में online डिलीवरी करते हैं। पौधा घर बैठे order कीजिए, डिलीवरी 2–6 working days में हो जाएगी।',
-    'Hamari nursery Balihari, Dhanbad (Jharkhand) me hai aur hum poore India me online delivery karte hain. Plant ghar baithe order karo, delivery 2–6 working days me ho jayegi.',
-    'Our nursery is in Balihari, Dhanbad (Jharkhand), and we deliver online across India. Order from home and delivery takes 2–6 working days.'));
+    'हमारी nursery Balihari, Dhanbad (Jharkhand) में है और हम पूरे भारत में online डिलीवरी करते हैं। पौधा घर बैठे order कीजिए, डिलीवरी 2–7 working days में हो जाएगी।',
+    'Hamari nursery Balihari, Dhanbad (Jharkhand) me hai aur hum poore India me online delivery karte hain. Plant ghar baithe order karo, delivery 2–7 working days me ho jayegi.',
+    'Our nursery is in Balihari, Dhanbad (Jharkhand), and we deliver online across India. Order from home and delivery takes 2–7 working days.'));
   /* Sirf keemat puchhi ho (plant ka naam na ho) to dukaan ki asal
      shuruaati keemat batao — plant ke saath ho to plant wala jawab
      keemat pehle hi deta hai, dohra nahi. */
@@ -1093,10 +1093,10 @@ function chatIntentParts(text){
       const nonPlant=chatProducts().filter(p=>Number(p.stock)>0&&!chatIsPlant(p)).sort((a,b)=>a.price-b.price)[0];
       const note=nonPlant&&cheap&&nonPlant.price<cheap.price
         ?chatPick(lang,' ('+nonPlant.name+' '+chatMoney(nonPlant.price)+' है, वह पौधा नहीं है।)',' ('+nonPlant.name+' '+chatMoney(nonPlant.price)+' hai, wo plant nahi hai.)',' ('+nonPlant.name+' is '+chatMoney(nonPlant.price)+', that is not a plant.)'):'';
-      if(dev)return 'हमारे पौधों की कीमत '+(cheap?chatMoney(cheap.price)+' से शुरू होती है — सबसे सस्ता पौधा '+cheap.name+' है':'हर पौधे के page पर लिखी है')+'।'+note+' हर पौधे के page पर उसकी असली कीमत और stock दिखता है। ₹'+free+' या उससे बड़े order पर डिलीवरी FREE है, और पहले order पर FREESHIP code से डिलीवरी बिल्कुल free हो जाएगी। कौन सा पौधा चाहिए, नाम बताइए तो उसकी कीमत तुरंत बता देता हूँ।';
+      if(dev)return 'हमारे पौधों की कीमत '+(cheap?chatMoney(cheap.price)+' से शुरू होती है — सबसे सस्ता पौधा '+cheap.name+' है':'हर पौधे के page पर लिखी है')+'।'+note+' हर पौधे के page पर उसकी असली कीमत और stock दिखता है। डिलीवरी हर order पर बिल्कुल FREE है — दाम में शामिल है। कौन सा पौधा चाहिए, नाम बताइए तो उसकी कीमत तुरंत बता देता हूँ।';
       return hi
-        ?'Hamare plants ki keemat '+(cheap?chatMoney(cheap.price)+' se shuru hoti hai — sabse sasta plant '+cheap.name+' hai':'har plant ke page par likhi hai')+'.'+note+' Har plant ke page par uski asal keemat aur stock dikhta hai. ₹'+free+' ya usse bade order par delivery FREE hai, aur pehle order par FREESHIP code se delivery bilkul free ho jayegi. Kaun sa plant chahiye, naam batao to uski keemat turant bata deta hu.'
-        :'Our plants start at '+(cheap?chatMoney(cheap.price)+' — the cheapest plant is '+cheap.name:'the price shown on each plant page')+'.'+note+' Every plant page shows its exact price and stock. Delivery is FREE on orders of ₹'+free+' or more, and code FREESHIP makes delivery free on your first order. Tell me which plant you want and I will give you its exact price.';
+        ?'Hamare plants ki keemat '+(cheap?chatMoney(cheap.price)+' se shuru hoti hai — sabse sasta plant '+cheap.name+' hai':'har plant ke page par likhi hai')+'.'+note+' Har plant ke page par uski asal keemat aur stock dikhta hai. Delivery har order par bilkul FREE hai — daam me shamil hai. Kaun sa plant chahiye, naam batao to uski keemat turant bata deta hu.'
+        :'Our plants start at '+(cheap?chatMoney(cheap.price)+' — the cheapest plant is '+cheap.name:'the price shown on each plant page')+'.'+note+' Every plant page shows its exact price and stock. Delivery is FREE on every order — it is included in the price. Tell me which plant you want and I will give you its exact price.';
     });
     add('care',/\b(dekhbhal|care)\b/,dev
       ?'पौधे की देखभाल का आसान नियम: तेज़ लेकिन सीधी-नहीं रोशनी, और पानी तभी जब ऊपर की मिट्टी सूखी लगे — ज़्यादा पानी सबसे आम गलती है। हर पौधे के page पर उसकी रोशनी/पानी की जानकारी लिखी है। पौधे का नाम बताइए तो उसकी exact देखभाल बता देता हूँ।'
@@ -1178,9 +1178,9 @@ function chatTrackFormat(o,lang){
   else if(o.awb)lines.push('AWB: '+o.awb);
   if(o.trackingUrl)lines.push(chatPick(lang,'Courier tracking: ','Courier tracking: ','Courier tracking: ')+o.trackingUrl);
   if(o.status==='Processing'||o.status==='Packed')
-    lines.push(chatPick(lang,'पौधे Monday–Thursday भेजे जाते हैं, delivery आम तौर पर 2–6 working days में होती है।','Plants Monday–Thursday bheje jate hain, delivery aam taur par 2–6 working days me hoti hai.','Plants are dispatched Monday to Thursday; delivery usually takes 2–6 working days.'));
+    lines.push(chatPick(lang,'पौधे Monday–Thursday भेजे जाते हैं, delivery आम तौर पर 2–7 working days में होती है।','Plants Monday–Thursday bheje jate hain, delivery aam taur par 2–7 working days me hoti hai.','Plants are dispatched Monday to Thursday; delivery usually takes 2–7 working days.'));
   else if(o.status==='Shipped')
-    lines.push(chatPick(lang,'Delivery आम तौर पर भेजने के 2–6 working days के अंदर हो जाती है।','Delivery aam taur par bhejne ke 2–6 working days ke andar ho jati hai.','Delivery usually happens within 2–6 working days of dispatch.'));
+    lines.push(chatPick(lang,'Delivery आम तौर पर भेजने के 2–7 working days के अंदर हो जाती है।','Delivery aam taur par bhejne ke 2–7 working days ke andar ho jati hai.','Delivery usually happens within 2–7 working days of dispatch.'));
   if(o.refund)lines.push(chatPick(lang,'Refund का हाल भी इसी order पर दर्ज है — कोई सवाल हो तो WhatsApp पर पूछिए।','Refund ka haal bhi isi order par darj hai — koi sawaal ho to WhatsApp par puchho.','A refund is also recorded on this order — ask us on WhatsApp if you have questions.'));
   return lines.join('\n');
 }

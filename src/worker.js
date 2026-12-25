@@ -740,8 +740,30 @@ function isSeedSecretCoupon(c) {
   if (code === "WELCOME") return String(c.id) === "k4" && c.type === "percent" && Number(c.value) === 15 && Number(c.min) === 399 && !c.active && !c.homePromo;
   return false;
 }
+/* 25 Dec 2026 — ek-baari daam badlav: har product ke daam (aur MRP)
+   me ₹59 delivery jod do, delivery FREE. Nishan settings me lagta hai,
+   isliye dobara kabhi nahi judega. Purane order isse bilkul nahi badalte
+   (order apna hisaab alag rakhta hai). */
+async function migrateDeliveryIntoPrice(env, s) {
+  if (!s || !Array.isArray(s.products) || !s.products.length) return s;
+  s.settings = (s.settings && typeof s.settings === "object") ? s.settings : {};
+  if (s.settings.priceDelivery59Applied) return s;
+  for (const p of s.products) {
+    if (!p) continue;
+    const price = Number(p.price);
+    if (Number.isFinite(price) && price > 0) p.price = price + 59;
+    const mrp = Number(p.mrp);
+    if (Number.isFinite(mrp) && mrp > 0) p.mrp = mrp + 59;
+  }
+  s.settings.priceDelivery59Applied = true;
+  s.settings.freeShipAbove = 0; s.settings.shipFee = 0;
+  try { await saveStore(env, scrubStoreData(s)); } catch (e) { /* agli baar fir koshish hogi */ }
+  logEvent("price_delivery59_migrated", { products: s.products.length });
+  return s;
+}
 async function getStore(env) {
-  const s = (await env.DATA.get("store", "json")) || null;
+  let s = (await env.DATA.get("store", "json")) || null;
+  if (s) s = await migrateDeliveryIntoPrice(env, s);
   if (s && Array.isArray(s.coupons)) s.coupons = s.coupons.filter((c) => !isSeedSecretCoupon(c));
   /* Scrub on every read, not just on display: order pricing, coupon minimums
      and contact details must use the corrected values even before the owner
@@ -1015,7 +1037,7 @@ function publicStore(s) {
   if (s.settings && typeof s.settings === "object") {
     /* Allowlist: settings me galti se koi secret field aa jaye to public
        /api/store par kabhi na jaye. Sirf ye jaane-pehchane khane bahar. */
-    const allowed = ["store","domain","email","phone","address","gst","metaTitle","metaDesc","theme","content","chat","media","homeSlides","freeShipAbove","shipFee","codEnabled","razorpayEnabled","cashfreeEnabled","orderMode","pinBlocked","pinZones","pinDaysMin","pinDaysMax","stampsPerReward","rewardProductId","tag","currency","instagram","facebook","youtube","whatsapp","social"];
+    const allowed = ["store","domain","email","phone","address","gst","metaTitle","metaDesc","theme","content","chat","media","homeSlides","freeShipAbove","shipFee","priceDelivery59Applied","codEnabled","razorpayEnabled","cashfreeEnabled","orderMode","pinBlocked","pinZones","pinDaysMin","pinDaysMax","stampsPerReward","rewardProductId","tag","currency","instagram","facebook","youtube","whatsapp","social"];
     out.settings = {};
     for (const k of allowed) if (k in s.settings) out.settings[k] = s.settings[k];
   }
@@ -1041,7 +1063,7 @@ function publicViewStore(s) {
   for (const k of ["products", "categories", "banners", "blogs", "pages"])
     if (Array.isArray(s[k])) out[k] = s[k].filter((x) => x && x.active !== false);
   out.coupons = (Array.isArray(s.coupons) ? s.coupons : [])
-    .filter((c) => c && c.active && (c.homePromo || String(c.code || "").toUpperCase() === "FREESHIP"))
+    .filter((c) => c && c.active && c.homePromo && String(c.code || "").toUpperCase() !== "FREESHIP")
     .map((c) => ({ id: c.id, code: c.code, type: c.type, value: c.value, min: c.min, active: true, homePromo: !!c.homePromo, firstOrderOnly: firstOrderOnly(c) }));
   out.reviews = (Array.isArray(s.reviews) ? s.reviews : []).filter((r) => r && r.status === "Published");
   if (s.settings && typeof s.settings === "object") {
@@ -1060,8 +1082,12 @@ function publicViewStore(s) {
 const DEMO_REVIEW_IDS = new Set(["r1", "r2", "r3", "r4"]);
 function scrubStoreText(s) {
   return s.replace(/Panters/g, "Planters").replace(/panters/g, "planters")
-    .replace(/Orders above ₹499/g, "Orders of ₹499 or more")
-    .replace(/Free Pan-India Delivery on Orders Above (\{freeShipAbove\}|₹[\d,]+)/g, "Free Pan-India Delivery on Orders of $1 or More");
+    /* 25 Dec 2026 niyam: delivery daam me shamil, har order par FREE.
+       Purane ribbon/banner/FAQ sandesh jahan bhi bache hon, badal do. */
+    .replace(/Free Pan-India Delivery on Orders (?:Above|of) (?:\{freeShipAbove\}|₹[\d,]+)(?: or More)?/g, "Free Pan-India Delivery on Every Order")
+    .replace(/Use FREESHIP[^\n]*/g, "Free Delivery on Every Order")
+    .replace(/Orders of ₹[\d,]+ or more (?:are delivered free|ship free); below that a flat ₹[\d,]+ (?:delivery charge )?applies\./g, "Delivery is free on every order — the delivery cost is already included in the product price.")
+    .replace(/Orders of ₹[\d,]+ or more qualify for free standard delivery\. For orders below that value, the current standard delivery charge is ₹[\d,]+ unless an offer or coupon changes it\. The final delivery charge is shown before order confirmation\./g, "Delivery is free on every order — the delivery cost is already included in the product price, so no separate delivery charge is added at checkout.");
 }
 /* Dummy contact details from very old seed data must never be served to a
    customer. The storefront scrubs again before first paint; this keeps the
@@ -1121,27 +1147,23 @@ function scrubStoreStrings(value, key = "") {
   return value;
 }
 const FAQ_PAYMENT_Q = "How can I pay? Is Cash on Delivery available? — Yes, Cash on Delivery (COD) is available — pay when your order arrives. You can also pay online with UPI, debit/credit card or netbanking at checkout.";
-const FAQ_DELIVERY_Q = "How long does delivery take, and what does it cost? — Delivery usually takes 2–6 working days. Orders of ₹499 or more are delivered free; below that a flat ₹59 delivery charge applies. Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.";
+const FAQ_DELIVERY_Q = "How long does delivery take, and what does it cost? — Delivery usually takes 2–7 working days and is free on every order — the delivery cost is already included in the product price. Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.";
 /* FAQ answers follow the live settings: the free-delivery threshold/charge
    and whether COD is on. Only the exact generated sentences are kept in
    step — an answer the owner wrote themselves is never rewritten. */
 function faqSettings(store) {
-  const s = (store && store.settings) || {}, free = Number(s.freeShipAbove), fee = Number(s.shipFee);
-  return { cod: s.codEnabled !== false,
-    free: Number.isFinite(free) && free >= 0 ? free : 499,
-    fee: Number.isFinite(fee) && fee >= 0 ? fee : 59 };
+  const s = (store && store.settings) || {};
+  return { cod: s.codEnabled !== false, free: 0, fee: 0 };
 }
 function faqPaymentQ(store) {
   return faqSettings(store).cod ? FAQ_PAYMENT_Q
     : "How can I pay? Is Cash on Delivery available? — Cash on Delivery (COD) is not available right now. Please pay online with UPI, debit/credit card or netbanking at checkout.";
 }
 function faqDeliverySentence(store) {
-  const f = faqSettings(store);
-  return (f.free <= 0 || f.fee <= 0) ? "Delivery is free on every order."
-    : "Orders of ₹" + f.free.toLocaleString("en-IN") + " or more are delivered free; below that a flat ₹" + f.fee.toLocaleString("en-IN") + " delivery charge applies.";
+  return "Delivery is free on every order — the delivery cost is already included in the product price.";
 }
 function faqDeliveryQ(store) {
-  return "How long does delivery take, and what does it cost? — Delivery usually takes 2–6 working days. "
+  return "How long does delivery take, and what does it cost? — Delivery usually takes 2–7 working days. "
     + faqDeliverySentence(store)
     + " Plants are dispatched Monday to Thursday so they never sit in a warehouse over a weekend.";
 }
@@ -1158,6 +1180,7 @@ function scrubFaqPage(store, p) {
   else p.body = p.body.replace(/Yes, Cash on Delivery \(COD\) is available — pay when your order arrives\./g,
     "Cash on Delivery (COD) is not available right now.");
   p.body = p.body
+    .replace(/2[–-]6 working days/g, "2–7 working days")
     .replace(/Orders of ₹[\d,]+ or more are delivered free; below that a flat ₹[\d,]+ delivery charge applies\./g, faqDeliverySentence(store))
     .replace(/Delivery is free on every order\./g, faqDeliverySentence(store));
   /* Payment and delivery answers are added on their own missing-ness: an
@@ -1172,6 +1195,8 @@ function scrubStoreData(store) {
   if (!store || typeof store !== "object") return store;
   const out = scrubStoreStrings(store);
   if (out.settings) {
+    /* Delivery hamesha FREE (daam me shamil) — purani setting jo bhi ho */
+    out.settings.freeShipAbove = 0; out.settings.shipFee = 0;
     if (isDummyPhone(out.settings.phone)) out.settings.phone = REAL_CONTACT.phone;
     if (isDummyEmail(out.settings.email)) out.settings.email = REAL_CONTACT.email;
     if (isDummyAddress(out.settings.address)) out.settings.address = REAL_CONTACT.address;
@@ -1181,7 +1206,7 @@ function scrubStoreData(store) {
   if (Array.isArray(out.pages)) for (const p of out.pages) scrubFaqPage(out, p);
   /* Seed-row corrections, exact old seed values only. */
   if (Array.isArray(out.coupons)) for (const k of out.coupons)
-    if (k && k.id === "k3" && String(k.code || "").toUpperCase() === "FREESHIP" && [299, 499].includes(Number(k.min))) k.min = 0;
+    if (k && String(k.code || "").toUpperCase() === "FREESHIP") { k.min = 0; k.active = false; }
   if (Array.isArray(out.coupons)) out.coupons = out.coupons.filter((c) => !isSeedSecretCoupon(c));
   if (Array.isArray(out.reviews)) out.reviews = out.reviews.filter((r) => r && !DEMO_REVIEW_IDS.has(String(r.id)));
   const published = (Array.isArray(out.reviews) ? out.reviews : []).filter((r) => r && r.status === "Published");
@@ -1550,12 +1575,13 @@ async function computeCartPricing(d, store, env) {
   if (!items.length) return { error: "Your basket is empty." };
   const s = store.settings || {};
   const sub = items.reduce((x, i) => x + i.price * i.qty, 0);
-  let off = 0, ship = sub >= (s.freeShipAbove ?? 499) ? 0 : (s.shipFee ?? 59), coupon = "";
+  let off = 0, ship = 0, coupon = ""; /* delivery daam me shamil, hamesha FREE */
   if (d.coupon) {
     const code = String(d.coupon).trim().toUpperCase();
     const c = (store.coupons || []).find((k) => k && String(k.code || "").toUpperCase() === code);
     /* Galat aur band coupon par ek hi aam sandesh — guess karke pata
        na chale ki code asal me hai (jaankari leak nahi) */
+    if (code === "FREESHIP") return { error: "Delivery pehle se FREE hai — har product ke daam me delivery shamil hai, isliye FREESHIP code ki zaroorat nahi hai." };
     if (!c || !c.active) return { error: `“${code.slice(0, 14)}” is order par nahi lag sakta. Code check karke dobara try karo.` };
     if (sub < Number(c.min || 0)) return { error: couponMinError(code, c.min, sub) };
     if (firstOrderOnly(c) && env && await hasPriorOrder(env, String(d.email || "").trim().toLowerCase())) return { error: `“${code}” nahi lagega — is email se pehla order ho chuka hai, aur “${code}” sirf pehle order par hai.` };
@@ -2045,12 +2071,9 @@ async function api(req, env, url, ctx, internal = false) {
       }
       /* Keemat wale khane: UI number mangta hai; galat/negative/gayab
          server par bhi na save ho (delivery hisaab bigad jayega). */
-      for (const [key, label] of [["freeShipAbove", "Free delivery ki seema"], ["shipFee", "Delivery fee"]]) {
-        const n = (st[key] === "" || st[key] == null) ? NaN : Number(st[key]);
-        if (!Number.isFinite(n) || n < 0 || n > 100000)
-          return bad(label + " sahi number me likho (0 ya usse zyada). Kuch save nahi hua.");
-        st[key] = n;
-      }
+      /* Delivery daam me shamil hai — ye khane ab istemal me nahi,
+         hamesha 0 rahenge, malik galti se charge wapas nahi laga sakta. */
+      st.freeShipAbove = 0; st.shipFee = 0;
     }
     /* Server-side coupon guard: percent 0–90, no duplicate codes — browser
        checks alone are not enough. */
@@ -2068,6 +2091,22 @@ async function api(req, env, url, ctx, internal = false) {
       }
     }
     const oldStore = await getStore(env);
+    /* Daam me delivery shamil wala nishan hamesha bana rahe. Purane
+       browser (migration se pehle ke daam) se publish ho to har daam
+       me ₹59 jod kar sahi karo — dobara judna bhi nahi, ghatna bhi nahi. */
+    if (oldStore && oldStore.settings && oldStore.settings.priceDelivery59Applied) {
+      pub.settings.priceDelivery59Applied = true;
+      const oldById = new Map((oldStore.products || []).map((p) => [p && p.id, p]));
+      const looksOld = (pub.products || []).length > 0 && (pub.products || []).every((p) => {
+        const o = p && oldById.get(p.id);
+        return !o || Number(p.price) === Number(o.price) - 59 || Number(p.price) === Number(o.price);
+      }) && (pub.products || []).some((p) => { const o = p && oldById.get(p.id); return o && Number(p.price) === Number(o.price) - 59; });
+      if (looksOld) for (const p of pub.products) {
+        const o = p && oldById.get(p.id);
+        if (o && Number(p.price) === Number(o.price) - 59) { p.price = Number(p.price) + 59; if (Number(p.mrp) > 0) p.mrp = Number(p.mrp) + 59; }
+      }
+    }
+    pub.settings.freeShipAbove = 0; pub.settings.shipFee = 0;
     await env.DATA.put("store", JSON.stringify(pub));
     await env.DATA.put("ver", pub.updatedAt);
     try { await deleteUnreferencedOldMedia(env, oldStore, pub); } catch (e) {}
@@ -2423,11 +2462,12 @@ async function api(req, env, url, ctx, internal = false) {
     }
     const s = store.settings || {};
     const sub = items.reduce((x, i) => x + i.price * i.qty, 0);
-    let off = 0, ship = sub >= (s.freeShipAbove ?? 499) ? 0 : (s.shipFee ?? 59), coupon = "";
+    let off = 0, ship = 0, coupon = ""; /* delivery daam me shamil, hamesha FREE */
     if (d.coupon) {
       const code = String(d.coupon).trim().toUpperCase();
       const c = (store.coupons || []).find((k) => k && String(k.code || "").toUpperCase() === code);
-      if (!c || !c.active) return await failOrder(`“${code.slice(0, 14)}” is order par nahi lag sakta. Code check karke dobara try karo.`);
+      if (code === "FREESHIP") return await failOrder("Delivery pehle se FREE hai — har product ke daam me delivery shamil hai, isliye FREESHIP code ki zaroorat nahi hai.");
+    if (!c || !c.active) return await failOrder(`“${code.slice(0, 14)}” is order par nahi lag sakta. Code check karke dobara try karo.`);
       if (sub < Number(c.min || 0)) return await failOrder(couponMinError(code, c.min, sub));
       if (firstOrderOnly(c) && await hasPriorOrder(env, String(d.email).trim().toLowerCase())) return await failOrder(`“${code}” nahi lagega — is email se pehla order ho chuka hai, aur “${code}” sirf pehle order par hai.`);
       coupon = String(c.code || code).toUpperCase();
