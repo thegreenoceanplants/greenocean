@@ -95,9 +95,30 @@ async function uploadManagedMedia(dataUrl){
   if(!r.ok)throw new Error(r.error||'Image upload failed');
   return r.url||'';
 }
+/* Photo WebP me badal kar bhejo (25 Dec fix): halki photo, tez page.
+   Crop tool pehle se WebP banata hai — wo waisa hi jayega. JPEG photo
+   browser me hi canvas se WebP (quality 0.82, zyada se zyada 1600px)
+   banegi; jo browser WebP na bana paye, wahan asal photo jayegi.
+   PNG (logo, pardarshi) ko haath nahi lagta. */
+function webpDataUrl(dataUrl){
+  return new Promise(resolve=>{
+    if(!/^data:image\/jpe?g[;,]/i.test(String(dataUrl||''))){resolve(dataUrl);return;}
+    const img=new Image();
+    img.onload=()=>{ try{
+        const max=1600,sc=Math.min(1,max/Math.max(img.width,img.height));
+        const cv=document.createElement('canvas');
+        cv.width=Math.max(1,Math.round(img.width*sc));cv.height=Math.max(1,Math.round(img.height*sc));
+        cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+        const out=cv.toDataURL('image/webp',0.82);
+        resolve(out.indexOf('data:image/webp')===0&&out.length<dataUrl.length?out:dataUrl);
+      }catch(e){resolve(dataUrl);} };
+    img.onerror=()=>resolve(dataUrl);
+    img.src=dataUrl;
+  });
+}
 async function storeImageValue(dataUrl,currentUrl){
   if(!dataUrl)return currentUrl||'';
-  return uploadManagedMedia(dataUrl);
+  return uploadManagedMedia(await webpDataUrl(dataUrl));
 }
 
 /* repaint in place: keep the scroll position, never interrupt someone typing or a popup */
@@ -373,7 +394,9 @@ function fitImage(file,w,h,done){
       const cx=cv.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,w,h);
       const sc=Math.max(w/img.width,h/img.height), iw=img.width*sc, ih=img.height*sc;
       cx.drawImage(img,(w-iw)/2,(h-ih)/2,iw,ih);
-      done(cv.toDataURL('image/webp',0.9)); };
+      let out=cv.toDataURL('image/webp',0.82);
+      if(out.indexOf('data:image/webp')!==0)out=cv.toDataURL('image/jpeg',0.82);
+      done(out); };
     img.onerror=()=>toast('That photo could not be read',true); img.src=fr.result; };
   fr.readAsDataURL(file);
 }
@@ -381,10 +404,12 @@ function readImage(file,done){
   if(!file||!/^image\//.test(file.type)){toast('Please choose a photo file',true);return;}
   const fr=new FileReader();
   fr.onload=()=>{ const img=new Image(); img.onload=()=>{
-      const max=1000, sc=Math.min(1,max/Math.max(img.width,img.height));
+      const max=1600, sc=Math.min(1,max/Math.max(img.width,img.height));
       const cv=document.createElement('canvas'); cv.width=Math.round(img.width*sc); cv.height=Math.round(img.height*sc);
       const cx=cv.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,cv.width,cv.height); cx.drawImage(img,0,0,cv.width,cv.height);
-      done(cv.toDataURL('image/jpeg',0.82)); };
+      let out=cv.toDataURL('image/webp',0.82);
+      if(out.indexOf('data:image/webp')!==0)out=cv.toDataURL('image/jpeg',0.82);
+      done(out); };
     img.onerror=()=>toast('That photo could not be read',true); img.src=fr.result; };
   fr.readAsDataURL(file);
 }
@@ -395,7 +420,10 @@ function readReviewImage(file,done){
     const max=680,sc=Math.min(1,max/Math.max(img.width,img.height));
     const cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(img.width*sc));cv.height=Math.max(1,Math.round(img.height*sc));
     const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);cx.drawImage(img,0,0,cv.width,cv.height);
-    const out=cv.toDataURL('image/jpeg',0.70);if(out.length>155000){toast('Photo is still too large. Please choose a smaller image.',true);return;}done(out);
+    let out=cv.toDataURL('image/webp',0.82);
+    if(out.indexOf('data:image/webp')!==0)out=cv.toDataURL('image/jpeg',0.70);
+    if(out.length>155000)out=cv.toDataURL('image/jpeg',0.70);
+    if(out.length>155000){toast('Photo is still too large. Please choose a smaller image.',true);return;}done(out);
   };img.onerror=()=>toast('That photo could not be read',true);img.src=fr.result;};fr.readAsDataURL(file);
 }
 /* coupon messages shown under the box */

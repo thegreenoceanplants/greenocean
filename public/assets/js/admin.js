@@ -697,8 +697,21 @@ function admSettings(){
        <div class="field"><label>Your website address</label><input class="inp" name="domain" data-v="url" data-label="Website address" value="${esc(s.domain||'')}" placeholder="https://greenocean.in"></div>
        <button class="btn btn-line btn-sq" type="button" data-act="sitemap">${ic('doc',15)} Google ke liye page list download karo</button>
        <small class="hint">Ye file Google ko batati hai ki website par kaun-kaun se page hain, taaki log search me aapko dhundh sakein. Khud kuch karna na aaye to website banane wale ko bhej do.</small></div>
-     <button class="btn btn-primary btn-sq btn-block btn-lg" style="margin-top:14px">Save settings</button></div></form>`,
+     <button class="btn btn-primary btn-sq btn-block btn-lg" style="margin-top:14px">Save settings</button></div></form>
+   <div class="panel" style="margin-top:14px"><div class="card-h"><h3>Roz ka backup</h3></div>
+     <p style="font-size:13px;color:var(--muted);margin:0 0 10px">Poori dukaan ka data (product, order, customer) roz raat apne aap backup ho jata hai. Aakhri 14 din ke backup rehte hain. Kuch bigad jaye to purani tareekh wala backup wapas la sakte ho — restore se pehle maujooda data ka bhi snapshot ban jata hai.</p>
+     <div id="backupList" style="font-size:13.5px">Backup list load ho rahi hai…</div>
+     <button class="btn btn-line btn-sq" type="button" data-act="backupRun" style="margin-top:10px">Abhi backup banao</button></div>`,
    'Website Settings','These details show across the website and on invoices.');
+}
+async function fillBackupPanel(){
+  const box=document.getElementById('backupList'); if(!box)return;
+  if(!API.on){box.textContent='Backup live website par chalta hai.';return;}
+  const r=await API.call('/api/admin/backups',{admin:true,timeout:20000});
+  const box2=document.getElementById('backupList'); if(!box2)return;
+  if(!r.ok){box2.textContent='Backup list nahi mili — dobara try karo.';return;}
+  if(!r.backups||!r.backups.length){box2.textContent='Abhi koi backup nahi hai. Pehla backup aaj raat apne aap banega, ya neeche wala button dabakar abhi bana lo.';return;}
+  box2.innerHTML=r.backups.map(bk=>'<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)"><span><b>'+esc(bk.date)+'</b> <small style="color:var(--muted)">'+(bk.keyCount||0)+' record</small></span><button class="btn btn-line btn-sq" type="button" data-act="backupRestore" data-date="'+esc(bk.date)+'">Is tareekh par wapas jao</button></div>').join('');
 }
 function admAppearance(){
   const s=DB.settings,first=homeHeroSlides()[0];

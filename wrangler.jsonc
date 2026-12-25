@@ -37,7 +37,8 @@
   },
 
   // hourly: auto-cancel unconfirmed COD orders older than 72 hours (stock release)
-  "triggers": { "crons": ["17 * * * *"] },
+  // roz raat 03:17 IST (21:47 UTC): poora data backup (aakhri 14 din rehte hain)
+  "triggers": { "crons": ["17 * * * *", "47 21 * * *"] },
 
   "observability": { "enabled": true }
 }

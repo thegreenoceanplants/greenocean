@@ -218,11 +218,114 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&":
 const inr = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
 const todayIST = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
 
+/* ---------- structured logging + API timeout (25 Dec production fix) ----------
+   Har zaroori ghatna ek JSON line me console.log — Cloudflare
+   observability me dikhega. Secret/password/token/key wale khane
+   kabhi log nahi hote, lambi value kat jati hai. */
+const LOG_SECRET_KEY = /secret|password|passwd|token|api[-_]?key|authorization|auth|credential|signature/i;
+function logEvent(event, fields) {
+  try {
+    const out = { at: new Date().toISOString(), event: String(event || "event").slice(0, 60) };
+    for (const [k, v] of Object.entries(fields || {})) {
+      if (LOG_SECRET_KEY.test(k)) continue;
+      if (v == null) continue;
+      out[k] = typeof v === "string" ? v.slice(0, 200)
+        : (typeof v === "number" || typeof v === "boolean") ? v
+        : String(v).slice(0, 200);
+    }
+    console.log(JSON.stringify(out));
+  } catch (e) {}
+}
+/* Bahar ki har API call par samay-seema: jawab na aaye to 9 second me
+   saaf error, graahak latka nahi rahega. Timeout par AbortError aata
+   hai — bulane wale hisse pehle se try/catch me hain. */
+const API_TIMEOUT_MS = 9000;
+async function fetchWithTimeout(url, opts, ms) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms || API_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...(opts || {}), signal: ctrl.signal });
+  } catch (e) {
+    let host = "";
+    try { host = new URL(String(url)).host; } catch (x) {}
+    logEvent("api_call_failed", { host, timeout: !!(e && e.name === "AbortError") });
+    throw e;
+  } finally { clearTimeout(t); }
+}
+
+/* ---------- roz ka backup (25 Dec production fix) ----------
+   Poora KV data (store, order, customer, sab) roz ek baar
+   backup:YYYY-MM-DD key me copy hota hai; aakhri 14 din ke backup
+   rehte hain, purane apne aap hat jate hain. Photo ki asal file
+   (media:) backup me nahi jati — sirf unki id list jati hai, kyunki
+   photo KV me alag surakshit rehti hai aur backup halka rehta hai.
+   Restore sirf admin (x-admin-key) kar sakta hai, aur restore se
+   pehle maujooda data ka ek suraksha snapshot bhi ban jata hai. */
+const BACKUP_KEEP_DAYS = 14;
+const backupKeyFor = (date) => "backup:" + date;
+async function listAllKeys(env, prefix) {
+  const names = []; let cursor;
+  do {
+    const l = await env.DATA.list({ ...(prefix ? { prefix } : {}), limit: 1000, ...(cursor ? { cursor } : {}) });
+    for (const k of l.keys) names.push(k.name);
+    if (l.list_complete) break;
+    cursor = l.cursor;
+  } while (cursor);
+  return names;
+}
+async function makeBackup(env, label) {
+  const names = await listAllKeys(env);
+  const data = {}, mediaIds = [];
+  for (const name of names) {
+    if (name.startsWith("backup:")) continue;
+    if (name.startsWith("media:")) { mediaIds.push(name.slice(6)); continue; }
+    if (name.startsWith("rl:")) continue; /* rate-limit ka kachra backup me nahi */
+    const v = await env.DATA.get(name);
+    if (v != null) data[name] = v;
+  }
+  const bundle = { createdAt: new Date().toISOString(), label: label || "daily",
+    keyCount: Object.keys(data).length, mediaIds, data };
+  const key = backupKeyFor(label && /^\d{4}-\d{2}-\d{2}$/.test(label) ? label : todayIST());
+  await env.DATA.put(key, JSON.stringify(bundle));
+  /* purane backup seemit rakho — aakhri 14 din wale hi rahein */
+  const backups = (await listAllKeys(env, "backup:"))
+    .filter((k) => /^backup:\d{4}-\d{2}-\d{2}$/.test(k)).sort();
+  for (const old of backups.slice(0, Math.max(0, backups.length - BACKUP_KEEP_DAYS)))
+    await env.DATA.delete(old);
+  logEvent("backup_done", { key, keys: bundle.keyCount, media: mediaIds.length });
+  return { key, keyCount: bundle.keyCount, mediaCount: mediaIds.length, createdAt: bundle.createdAt };
+}
+async function restoreBackup(env, date) {
+  const raw = await env.DATA.get(backupKeyFor(date));
+  if (!raw) return { ok: false, error: "Us tareekh ka backup nahi mila." };
+  let bundle; try { bundle = JSON.parse(raw); } catch (e) { return { ok: false, error: "Backup file kharab hai — restore nahi hua." }; }
+  if (!bundle || typeof bundle.data !== "object" || !bundle.data.store)
+    return { ok: false, error: "Backup adhura hai — restore nahi hua, maujooda data waisa hi hai." };
+  /* restore se pehle maujooda data ka suraksha snapshot */
+  const snapKey = "backup:pre-restore-" + new Date().toISOString().replace(/[:.]/g, "-");
+  const names = await listAllKeys(env);
+  const cur = {};
+  for (const name of names) {
+    if (name.startsWith("backup:") || name.startsWith("media:") || name.startsWith("rl:")) continue;
+    const v = await env.DATA.get(name); if (v != null) cur[name] = v;
+  }
+  await env.DATA.put(snapKey, JSON.stringify({ createdAt: new Date().toISOString(),
+    label: "pre-restore", keyCount: Object.keys(cur).length, mediaIds: [], data: cur }));
+  let restored = 0;
+  for (const [k, v] of Object.entries(bundle.data)) {
+    if (k.startsWith("backup:") || k.startsWith("media:")) continue;
+    await env.DATA.put(k, String(v)); restored++;
+  }
+  logEvent("backup_restored", { date, keys: restored });
+  return { ok: true, restored, snapshot: snapKey };
+}
+
+
 async function supabaseUserFromRequest(req) {
   const auth = String(req.headers.get("authorization") || "");
   const m = auth.match(/^Bearer\s+(.+)$/i); if (!m) return null;
   try {
-    const r = await fetch(SUPABASE_URL + "/auth/v1/user", { headers: { apikey: SUPABASE_ANON_KEY, authorization: "Bearer " + m[1] } });
+    const r = await fetchWithTimeout(SUPABASE_URL + "/auth/v1/user", { headers: { apikey: SUPABASE_ANON_KEY, authorization: "Bearer " + m[1] } });
     if (!r.ok) return null;
     const u = await r.json(); const email = String(u && u.email || "").trim().toLowerCase();
     if (!u || !u.id || !RULES.email(email)) return null;
@@ -554,7 +657,7 @@ async function supabaseFindUserByEmail(env, email) {
   const key = env.SUPABASE_SERVICE_ROLE_KEY;
   const headers = { apikey: key, authorization: `Bearer ${key}` };
   for (let page = 1; page <= 10; page++) {
-    const r = await fetch(`${SUPABASE_URL}/auth/v1/admin/users?page=${page}&per_page=200`, { headers });
+    const r = await fetchWithTimeout(`${SUPABASE_URL}/auth/v1/admin/users?page=${page}&per_page=200`, { headers });
     if (!r.ok) return { error: true };
     const data = await r.json();
     const users = Array.isArray(data) ? data : (Array.isArray(data.users) ? data.users : []);
@@ -586,7 +689,7 @@ async function ensureGuestAccount(env, { email, name, phone, address }) {
     }
     const password = strongPassword();
     const key = env.SUPABASE_SERVICE_ROLE_KEY;
-    const r = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
+    const r = await fetchWithTimeout(`${SUPABASE_URL}/auth/v1/admin/users`, {
       method: "POST",
       headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json" },
       body: JSON.stringify({ email, password, email_confirm: true,
@@ -605,7 +708,7 @@ async function ensureGuestAccount(env, { email, name, phone, address }) {
     // Profile row so the account page shows name/phone/address right away.
     // Best effort only — the account works without it.
     try {
-      await fetch(`${SUPABASE_URL}/rest/v1/profiles`, {
+      await fetchWithTimeout(`${SUPABASE_URL}/rest/v1/profiles`, {
         method: "POST",
         headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json", prefer: "resolution=merge-duplicates" },
         body: JSON.stringify({ id: userId, name: String(name || "").slice(0, 80), email,
@@ -1140,6 +1243,7 @@ async function adminGuard(req, env) {
   if (!seen.includes(hash)) seen.push(hash);
   const lockUntil = seen.length >= 5 ? now + 15 * 60 * 1000 : 0;
   await env.DATA.put(key, JSON.stringify({ hashes: seen.slice(-20), until: now + 15 * 60 * 1000, lockUntil }), { expirationTtl: 15 * 60 });
+  logEvent("admin_login_fail", { tries: seen.length, locked: !!lockUntil });
   return bad(lockUntil ? "Too many wrong admin passwords. Admin access is locked for 15 minutes." : "Wrong admin password.", lockUntil ? 429 : 401);
 }
 /* Blocked delivery pincodes: the same Admin → Website Settings list (and the
@@ -1166,7 +1270,7 @@ async function verifyTurnstile(env, token, req) {
   if (!token) return { configured: true, ok: false };
   try {
     const body = new URLSearchParams({ secret: env.TURNSTILE_SECRET_KEY, response: String(token), remoteip: clientIp(req) });
-    const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body });
+    const r = await fetchWithTimeout("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body });
     const data = await r.json().catch(() => ({}));
     return { configured: true, ok: !!(r.ok && data.success) };
   } catch (e) { return { configured: true, ok: false }; }
@@ -1265,19 +1369,20 @@ async function mailOwner(env, { subject, html, text, replyTo }) {
     const raw = mime({ from: env.FROM_EMAIL, fromName: `${env.STORE_NAME || "Green Ocean"} Website`, to: env.OWNER_EMAIL, replyTo, subject, html, text });
     await env.MAIL.send(new EmailMessage(env.FROM_EMAIL, env.OWNER_EMAIL, raw));
     return { sent: true };
-  } catch (e) { return { sent: false, reason: String(e && e.message || e) }; }
+  } catch (e) { logEvent("email_fail", { kind: "owner" }); return { sent: false, reason: String(e && e.message || e) }; }
 }
 async function mailCustomer(env, { to, name, subject, html }) {
   if (!env.BREVO_API_KEY) return { sent: false, reason: "email bhejne wala hissa abhi on nahi hai" };
   try {
-    const r = await fetch("https://api.brevo.com/v3/smtp/email", {
+    const r = await fetchWithTimeout("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
       headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify({ sender: { name: env.STORE_NAME || "Green Ocean", email: env.SUPPORT_EMAIL || env.FROM_EMAIL },
         to: [{ email: to, name }], replyTo: { email: env.SUPPORT_EMAIL || env.FROM_EMAIL }, subject, htmlContent: html }),
     });
+    if (!r.ok) logEvent("email_fail", { kind: "customer", status: r.status });
     return { sent: r.ok };
-  } catch (e) { return { sent: false }; }
+  } catch (e) { logEvent("email_fail", { kind: "customer" }); return { sent: false }; }
 }
 function shell(title, inner, env) {
   return `<!doctype html><html><body style="margin:0;background:#F3F6F2;font-family:Arial,Helvetica,sans-serif;color:#16221C">
@@ -1306,7 +1411,7 @@ async function supabaseAdminUsers(env) {
   const out = [];
   try {
     for (let page = 1; page <= 10; page++) {
-      const r = await fetch(`${SUPABASE_URL}/auth/v1/admin/users?page=${page}&per_page=200`, { headers });
+      const r = await fetchWithTimeout(`${SUPABASE_URL}/auth/v1/admin/users?page=${page}&per_page=200`, { headers });
       if (!r.ok) return { ok: false, status: 502, error: "Could not load Supabase Auth users." };
       const data = await r.json();
       const users = Array.isArray(data) ? data : (Array.isArray(data.users) ? data.users : []);
@@ -1330,8 +1435,8 @@ async function supabaseAdminUserAction(env, id, action) {
   const url = `${SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(id)}`;
   try {
     const r = action === "delete"
-      ? await fetch(url, { method: "DELETE", headers })
-      : await fetch(url, { method: "PUT", headers, body: JSON.stringify({ ban_duration: action === "block" ? "87600h" : "none" }) });
+      ? await fetchWithTimeout(url, { method: "DELETE", headers })
+      : await fetchWithTimeout(url, { method: "PUT", headers, body: JSON.stringify({ ban_duration: action === "block" ? "87600h" : "none" }) });
     if (!r.ok) return { ok: false, status: 502, error: `Could not ${action} that Supabase account.` };
     return { ok: true };
   } catch (e) { return { ok: false, status: 502, error: "Could not reach Supabase Auth." }; }
@@ -1472,7 +1577,7 @@ async function verifyRazorpaySignature(orderId, paymentId, signature, secret) {
 async function razorpayOrderStatus(orderId, env) {
   try {
     const auth = btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`);
-    const r = await fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(orderId)}`, { headers: { authorization: `Basic ${auth}` } });
+    const r = await fetchWithTimeout(`https://api.razorpay.com/v1/orders/${encodeURIComponent(orderId)}`, { headers: { authorization: `Basic ${auth}` } });
     if (!r.ok) return null;
     const data = await r.json();
     return { amountPaid: (data.amount_paid || 0) / 100, status: data.status };
@@ -1480,7 +1585,7 @@ async function razorpayOrderStatus(orderId, env) {
 }
 async function cashfreeOrderStatus(orderId, env) {
   try {
-    const r = await fetch(`https://api.cashfree.com/pg/orders/${encodeURIComponent(orderId)}`, {
+    const r = await fetchWithTimeout(`https://api.cashfree.com/pg/orders/${encodeURIComponent(orderId)}`, {
       headers: { "x-client-id": env.CASHFREE_APP_ID, "x-client-secret": env.CASHFREE_SECRET_KEY, "x-api-version": "2023-08-01" },
     });
     if (!r.ok) return null;
@@ -1588,7 +1693,7 @@ function refundGatewayError(data, status) {
 async function razorpayFindRefund(env, paymentId, reference) {
   try {
     const auth = btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`);
-    const r = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/refunds`,
+    const r = await fetchWithTimeout(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/refunds`,
       { headers: { authorization: `Basic ${auth}` } });
     if (!r.ok) return null;
     const data = await r.json();
@@ -1598,7 +1703,7 @@ async function razorpayFindRefund(env, paymentId, reference) {
 }
 async function cashfreeFindRefund(env, cfOrderId, reference) {
   try {
-    const r = await fetch(`https://api.cashfree.com/pg/orders/${encodeURIComponent(cfOrderId)}/refunds/${encodeURIComponent(reference)}`,
+    const r = await fetchWithTimeout(`https://api.cashfree.com/pg/orders/${encodeURIComponent(cfOrderId)}/refunds/${encodeURIComponent(reference)}`,
       { headers: { "x-client-id": env.CASHFREE_APP_ID, "x-client-secret": env.CASHFREE_SECRET_KEY, "x-api-version": "2023-08-01" } });
     if (!r.ok) return null;
     const data = await r.json();
@@ -1619,7 +1724,7 @@ async function gatewayCreateRefund(env, order, entry) {
       if (existing) return { gatewayRefundId: String(existing.id || ""),
         status: refundStatusMap(gateway, existing.status), adopted: true };
       const auth = btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`);
-      const r = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/refund`, {
+      const r = await fetchWithTimeout(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/refund`, {
         method: "POST", headers: { authorization: `Basic ${auth}`, "content-type": "application/json" },
         body: JSON.stringify({ amount: toPaise(entry.amount), speed: "normal", receipt: entry.reference,
           notes: { order_id: String(order.id), reason: String(entry.reason || "Order refund").slice(0, 120) } }),
@@ -1636,7 +1741,7 @@ async function gatewayCreateRefund(env, order, entry) {
       if (existing) return { gatewayRefundId: String(existing.cf_refund_id || existing.refund_id || ""),
         status: refundStatusMap(gateway, existing.refund_status), adopted: true };
     }
-    const r = await fetch(`https://api.cashfree.com/pg/orders/${encodeURIComponent(cfOrderId)}/refunds`, {
+    const r = await fetchWithTimeout(`https://api.cashfree.com/pg/orders/${encodeURIComponent(cfOrderId)}/refunds`, {
       method: "POST",
       headers: { "x-client-id": env.CASHFREE_APP_ID, "x-client-secret": env.CASHFREE_SECRET_KEY,
         "x-api-version": "2023-08-01", "content-type": "application/json" },
@@ -1974,6 +2079,37 @@ async function api(req, env, url, ctx, internal = false) {
     return json({ ok: true });
   }
 
+  /* roz ka backup — dekhna / abhi banana / restore, sirf admin */
+  if (p === "/api/admin/backups" && m === "GET") {
+    const denied = await adminGuard(req, env); if (denied) return denied;
+    const keys = (await listAllKeys(env, "backup:"))
+      .filter((k) => /^backup:\d{4}-\d{2}-\d{2}$/.test(k)).sort().reverse();
+    const list = [];
+    for (const k of keys) {
+      let meta = {};
+      try { const b = JSON.parse((await env.DATA.get(k)) || "{}");
+        meta = { createdAt: b.createdAt || "", keyCount: b.keyCount || 0,
+                 mediaCount: Array.isArray(b.mediaIds) ? b.mediaIds.length : 0 }; } catch (e) {}
+      list.push({ date: k.slice(7), ...meta });
+    }
+    return json({ ok: true, backups: list, keepDays: BACKUP_KEEP_DAYS });
+  }
+  if (p === "/api/admin/backups/run" && m === "POST") {
+    const denied = await adminGuard(req, env); if (denied) return denied;
+    const r = await makeBackup(env, todayIST());
+    return json({ ok: true, ...r });
+  }
+  if (p === "/api/admin/backups/restore" && m === "POST") {
+    const denied = await adminGuard(req, env); if (denied) return denied;
+    let d; try { d = await readJSON(req); } catch { return bad("Request padh nahi paya."); }
+    const date = String(d.date || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || d.confirm !== true)
+      return bad("Restore ke liye tareekh aur pakki haan dono chahiye.");
+    const r = await restoreBackup(env, date);
+    if (!r.ok) return bad(r.error, 404);
+    return json({ ok: true, restored: r.restored, date });
+  }
+
   /* coupon validation — used by checkout before the customer proceeds to payment */
   if (p === "/api/coupons/validate" && m === "POST") {
     if (await limited(env, req, "coupon", 20, 600)) return bad("Too many coupon tries. Please wait a few minutes.", 429);
@@ -2064,7 +2200,7 @@ async function api(req, env, url, ctx, internal = false) {
     const lookupKey = env.SUPABASE_SERVICE_ROLE_KEY; if (!lookupKey) return bad(generic, 401);
     let email = "";
     try {
-      const r = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=email&phone=eq.${encodeURIComponent(phone)}&limit=1`,
+      const r = await fetchWithTimeout(`${SUPABASE_URL}/rest/v1/profiles?select=email&phone=eq.${encodeURIComponent(phone)}&limit=1`,
         { headers: { apikey: lookupKey, authorization: "Bearer " + lookupKey } });
       if (r.ok) { const rows = await r.json(); email = String((rows && rows[0] && rows[0].email) || "").trim().toLowerCase(); }
     } catch (e) {}
@@ -2072,7 +2208,7 @@ async function api(req, env, url, ctx, internal = false) {
     try {
       const body = { email, password: String(d.pass) };
       if (d.captchaToken) body.gotrue_meta_security = { captcha_token: String(d.captchaToken) };
-      const r = await fetch(SUPABASE_URL + "/auth/v1/token?grant_type=password", {
+      const r = await fetchWithTimeout(SUPABASE_URL + "/auth/v1/token?grant_type=password", {
         method: "POST", headers: { apikey: SUPABASE_ANON_KEY, "content-type": "application/json" }, body: JSON.stringify(body) });
       const data = await r.json().catch(() => ({}));
       if (!r.ok || !data.access_token || !data.refresh_token) return bad(generic, 401);
@@ -2107,7 +2243,7 @@ async function api(req, env, url, ctx, internal = false) {
     const amountPaise = Math.round(pricing.total * 100);
     if (amountPaise < 100) return bad("Order total is too small to pay online.");
     const auth = btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`);
-    const r = await fetch("https://api.razorpay.com/v1/orders", {
+    const r = await fetchWithTimeout("https://api.razorpay.com/v1/orders", {
       method: "POST", headers: { authorization: `Basic ${auth}`, "content-type": "application/json" },
       body: JSON.stringify({ amount: amountPaise, currency: "INR", receipt: "go_" + Date.now(), notes: { email: String(d.email || "").slice(0, 80), source: "greenocean.co.in" } }),
     });
@@ -2138,7 +2274,7 @@ async function api(req, env, url, ctx, internal = false) {
     if (!RULES.email(d.email)) return bad("A valid email is required.");
     if (!RULES.phone(d.phone)) return bad("A valid 10-digit mobile number is required.");
     const orderId = "go" + Date.now() + randomCode(6).toLowerCase();
-    const r = await fetch("https://api.cashfree.com/pg/orders", {
+    const r = await fetchWithTimeout("https://api.cashfree.com/pg/orders", {
       method: "POST",
       headers: { "x-client-id": env.CASHFREE_APP_ID, "x-client-secret": env.CASHFREE_SECRET_KEY, "x-api-version": "2023-08-01", "content-type": "application/json" },
       body: JSON.stringify({ order_id: orderId, order_amount: pricing.total, order_currency: "INR", order_note: "Green Ocean order for " + String(d.email).trim().toLowerCase().slice(0, 80),
@@ -2242,7 +2378,7 @@ async function api(req, env, url, ctx, internal = false) {
     // If money was taken but the order can't be created (stock/coupon/price changed), never lose track of it.
     const failOrder = async (msg) => {
       if (!paymentInfo) return bad(msg);
-      await env.DATA.put("payfail:" + Date.now() + ":" + paymentInfo.ref, JSON.stringify({ ...paymentInfo, email: orderEmail0, phone: normalizePhone(d.phone), name: String(d.name), reason: msg, at: new Date().toISOString() }));
+      logEvent("payment_fail", { gateway: paymentInfo && paymentInfo.gateway || "webhook" }); await env.DATA.put("payfail:" + Date.now() + ":" + paymentInfo.ref, JSON.stringify({ ...paymentInfo, email: orderEmail0, phone: normalizePhone(d.phone), name: String(d.name), reason: msg, at: new Date().toISOString() }));
       ctx.waitUntil(mailOwner(env, { subject: `⚠️ Payment received but order NOT created — ${paymentInfo.ref}`,
         text: `${paymentInfo.gateway} payment ${paymentInfo.ref} of ${inr(paymentInfo.amountPaid)} from ${d.name} (${orderEmail0}, ${d.phone}) could not become an order: ${msg}`,
         html: shell("Payment received, order not created", `<table style="width:100%;font-size:14px">${row("Gateway", paymentInfo.gateway)}${row("Payment ref", paymentInfo.ref)}${row("Amount", inr(paymentInfo.amountPaid))}${row("Customer", String(d.name))}${row("Email", orderEmail0)}${row("Mobile", String(d.phone))}${row("Why", msg)}</table><p style="font-size:14px;line-height:1.6">Please refund this payment from your ${esc(paymentInfo.gateway)} dashboard or contact the customer.</p>`, env) }).catch(() => {}));
@@ -2354,6 +2490,7 @@ async function api(req, env, url, ctx, internal = false) {
     const orderKey = "order:" + order.createdAt + ":" + id;
     await env.DATA.put(orderKey, JSON.stringify(order));
     await env.DATA.put("orderid:" + id, orderKey);
+    logEvent("order_placed", { orderId: id, total: order.total, pay: order.pay });
     await env.DATA.put("ordered:" + order.email, "1");
     if (idem) await env.DATA.put(idem.key,
       JSON.stringify({ state: "done", fp: idem.fp, email: order.email, orderId: id, at: new Date().toISOString() }),
@@ -2474,7 +2611,7 @@ async function api(req, env, url, ctx, internal = false) {
     if (await env.DATA.get("pay:Razorpay:" + pay.id)) return json({ ok: true, duplicate: true });
     const draft = await env.DATA.get("pending:Razorpay:" + pay.order_id, "json");
     if (!draft) {
-      await env.DATA.put("payfail:" + Date.now() + ":" + pay.id, JSON.stringify({ gateway: "Razorpay", ref: pay.id, orderRef: pay.order_id, amountPaid: (pay.amount || 0) / 100, reason: "Webhook: no checkout draft found", at: new Date().toISOString() }));
+      logEvent("payment_fail", { gateway: "Razorpay", reason: "webhook_no_draft" }); await env.DATA.put("payfail:" + Date.now() + ":" + pay.id, JSON.stringify({ gateway: "Razorpay", ref: pay.id, orderRef: pay.order_id, amountPaid: (pay.amount || 0) / 100, reason: "Webhook: no checkout draft found", at: new Date().toISOString() }));
       ctx.waitUntil(mailOwner(env, { subject: `⚠️ Razorpay payment ${pay.id} received but no order draft found`,
         text: `Razorpay payment ${pay.id} of ${inr((pay.amount || 0) / 100)} (order ${pay.order_id}) arrived by webhook but no checkout details were saved. Please check the Razorpay dashboard and contact/refund the customer.`,
         html: shell("Payment received, order not created", `<p style="font-size:14px;line-height:1.6">Razorpay payment <b>${esc(pay.id)}</b> of ${inr((pay.amount || 0) / 100)} arrived but no checkout details were saved for it. Please check the Razorpay dashboard and contact or refund the customer.</p>`, env) }).catch(() => {}));
@@ -2516,7 +2653,7 @@ async function api(req, env, url, ctx, internal = false) {
     if (!draft) {
       const info = await cashfreeOrderStatus(cfOrder.order_id, env);
       if (info && await env.DATA.get("pay:Cashfree:" + (info.cfOrderId || cfOrder.order_id))) return json({ ok: true, duplicate: true });
-      await env.DATA.put("payfail:" + Date.now() + ":" + cfOrder.order_id, JSON.stringify({ gateway: "Cashfree", ref: String(cfPay.cf_payment_id || cfOrder.order_id), orderRef: cfOrder.order_id, amountPaid: Number(cfOrder.order_amount || 0), reason: "Webhook: no checkout draft found", at: new Date().toISOString() }));
+      logEvent("payment_fail", { gateway: "Cashfree", reason: "webhook_no_draft" }); await env.DATA.put("payfail:" + Date.now() + ":" + cfOrder.order_id, JSON.stringify({ gateway: "Cashfree", ref: String(cfPay.cf_payment_id || cfOrder.order_id), orderRef: cfOrder.order_id, amountPaid: Number(cfOrder.order_amount || 0), reason: "Webhook: no checkout draft found", at: new Date().toISOString() }));
       ctx.waitUntil(mailOwner(env, { subject: `⚠️ Cashfree payment for ${cfOrder.order_id} received but no order draft found`,
         text: `Cashfree order ${cfOrder.order_id} of ${inr(cfOrder.order_amount || 0)} was paid but no checkout details were saved. Please check the Cashfree dashboard and contact/refund the customer.`,
         html: shell("Payment received, order not created", `<p style="font-size:14px;line-height:1.6">Cashfree order <b>${esc(cfOrder.order_id)}</b> of ${inr(cfOrder.order_amount || 0)} was paid but no checkout details were saved. Please check the Cashfree dashboard and contact or refund the customer.</p>`, env) }).catch(() => {}));
@@ -2751,7 +2888,7 @@ async function api(req, env, url, ctx, internal = false) {
       fd.append("organs", "auto");
       let r;
       try {
-        r = await fetch("https://my-api.plantnet.org/v2/identify/all?api-key=" +
+        r = await fetchWithTimeout("https://my-api.plantnet.org/v2/identify/all?api-key=" +
           encodeURIComponent(env.PLANTNET_API_KEY) + "&lang=en&nb-results=3",
           { method: "POST", body: fd });
       } catch (e) { return bad("Plant identification service could not be reached. Please write the name manually.", 502); }
@@ -2803,7 +2940,7 @@ async function api(req, env, url, ctx, internal = false) {
       const headers = { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json" };
       let custEmail = "", custName = "";
       try {
-        const gr = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(uid)}`, { headers });
+        const gr = await fetchWithTimeout(`${SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(uid)}`, { headers });
         if (!gr.ok) return bad("Could not find that customer account.", 404);
         const gu = await gr.json();
         custEmail = String(gu.email || "").trim().toLowerCase();
@@ -2812,7 +2949,7 @@ async function api(req, env, url, ctx, internal = false) {
       if (!RULES.email(custEmail)) return bad("That account has no valid email address.", 400);
       const password = strongPassword();
       try {
-        const ur = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(uid)}`,
+        const ur = await fetchWithTimeout(`${SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(uid)}`,
           { method: "PUT", headers, body: JSON.stringify({ password }) });
         if (!ur.ok) return bad("Could not reset that customer's password.", 502);
       } catch (e) { return bad("Customer login wala hissa abhi jawab nahi de raha — thodi der me dobara try karo.", 502); }
@@ -3364,13 +3501,25 @@ async function expirePendingCod(env) {
 export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(expirePendingCod(env).catch(() => {}));
+    /* Roz ka backup: raat 3 baje IST ke baad pehle cron par, din me
+       ek hi baar (aaj ka backup pehle se ho to dobara nahi). Purana
+       ghante wala cron hi kaafi hai; wrangler me alag raat wala cron
+       bhi joda hai taaki samay pakka rahe. */
+    ctx.waitUntil((async () => {
+      try {
+        const istHour = new Date(Date.now() + 5.5 * 3600e3).getUTCHours();
+        if (istHour < 3) return;
+        if (await env.DATA.get(backupKeyFor(todayIST()))) return;
+        await makeBackup(env, todayIST());
+      } catch (e) { logEvent("backup_fail", {}); }
+    })());
   },
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     let resp;
     if (url.pathname.startsWith("/api/")) {
       try { resp = await api(req, env, url, ctx); }
-      catch (e) { resp = bad("Something went wrong on our side. Please try again.", 500); }
+      catch (e) { logEvent("api_error", { path: url.pathname }); resp = bad("Something went wrong on our side. Please try again.", 500); }
       return withSecurity(resp);
     }
     if (req.method === "GET" && /^\/media\/[A-Za-z0-9-]+$/.test(url.pathname)) return withSecurity(await serveManagedMedia(env, url.pathname.split("/").pop()));

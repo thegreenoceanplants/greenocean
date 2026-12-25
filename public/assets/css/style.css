@@ -2315,3 +2315,19 @@ body:not(.is-admin) .field label[for]{display:flex;align-items:center;gap:4px;mi
   .gochat-robot .gr-body,.gochat-robot .gr-leg,.gochat-robot .gr-arm,
   .gochat-robot .gr-antenna,.gochat-robot .gr-speed,.gochat-prompt{animation:none}
 }
+
+/* Skeleton loader (25 Dec fix): pehla data aane tak card ke dhache,
+   khaali safed page nahi. Asal paint aate hi ye hat jata hai. */
+.go-skel{max-width:1200px;margin:0 auto;padding:18px 16px 40px}
+.go-skel-bar{height:52px;border-radius:14px;background:#E4EEE6;margin-bottom:16px}
+.go-skel-hero{aspect-ratio:979/322;border-radius:26px;background:#E4EEE6;margin-bottom:22px}
+.go-skel-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.go-skel-card{border:1px solid var(--line,#E0E7E2);border-radius:16px;overflow:hidden;background:#fff}
+.go-skel-card .ph{aspect-ratio:1;background:#E4EEE6}
+.go-skel-card .ln{height:13px;border-radius:7px;background:#E4EEE6;margin:12px}
+.go-skel-card .ln.short{width:55%}
+.go-skel-bar,.go-skel-hero,.go-skel-card .ph,.go-skel-card .ln{position:relative;overflow:hidden}
+.go-skel-bar::after,.go-skel-hero::after,.go-skel-card .ph::after,.go-skel-card .ln::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.65) 50%,transparent 70%);animation:goSkelShine 1.3s infinite}
+@keyframes goSkelShine{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+@media(max-width:700px){.go-skel-grid{grid-template-columns:repeat(2,1fr)}.go-skel-hero{aspect-ratio:4/3}}
+@media(prefers-reduced-motion:reduce){.go-skel-bar::after,.go-skel-hero::after,.go-skel-card .ph::after,.go-skel-card .ln::after{animation:none}}

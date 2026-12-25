@@ -380,6 +380,7 @@ function paint(){
   if(q){const i=document.querySelector('.search input'); if(i){i.value=q;
     const f=i.closest('.admin-search'); if(f)f.classList.add('has-q');}}
   if(seg[0]==='csboss'&&DB.admin&&API.on)loadInbox(false);
+  if(seg[0]==='csboss'&&seg[1]==='settings'&&DB.admin&&typeof fillBackupPanel==='function')fillBackupPanel();
   if((seg[0]==='orders'||seg[0]==='account')&&DB.session&&API.on)setTimeout(()=>syncMyOrders(false),0);
   if((seg[0]==='account'||seg[0]==='checkout')&&DB.session&&API.on&&typeof fillLoyaltyUI==='function')setTimeout(()=>fillLoyaltyUI(),0);
 }
@@ -583,6 +584,22 @@ document.addEventListener('click',e=>{
   switch(d.act){
     case 'back': { closeLayer();
       if(NAV_DEPTH>0){NAV_DEPTH-=2;history.back();} else go(d.href||'#/'); break;}
+    case 'backupRun': {
+      if(!API.on){toast('Backup live website par chalta hai',true);break;}
+      toast('Backup ban raha hai…');
+      API.call('/api/admin/backups/run',{method:'POST',admin:true,timeout:60000}).then(r=>{
+        if(r.ok){toast('Backup ban gaya — '+r.keyCount+' record surakshit');if(typeof fillBackupPanel==='function')fillBackupPanel();}
+        else toast(r.error||'Backup nahi bana',true);});
+      break;}
+    case 'backupRestore': {
+      const date=t.dataset.date||'';
+      confirmBox(date+' wala backup wapas laun? Us tareekh ke baad ke badlav hat jayenge. Maujooda data ka snapshot pehle ban jayega.',()=>{
+        toast('Restore ho raha hai…');
+        API.call('/api/admin/backups/restore',{method:'POST',admin:true,body:{date,confirm:true},timeout:60000}).then(r=>{
+          if(r.ok){toast('Restore ho gaya — page dobara load karo');setTimeout(()=>location.reload(),1200);}
+          else toast(r.error||'Restore nahi hua',true);});
+      });
+      break;}
     case 'sitemap': {
       const dom=(document.querySelector('[name="domain"]')||{}).value||'';
       if(!/^https?:\/\//.test(dom.trim())){toast('Add your website address first, like https://greenocean.in',true);break;}

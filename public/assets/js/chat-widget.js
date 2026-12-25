@@ -575,9 +575,12 @@ function chatUnknownPlant(text){
 async function chatWikiSummary(name,hi){
   const title=encodeURIComponent(name.replace(/\b\w/g,c=>c.toUpperCase()));
   const get=async url=>{
-    const r=await fetch(url,{headers:{'Accept':'application/json'}});
-    if(!r.ok)throw new Error('wiki '+r.status);
-    return r.json();
+    const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),6000);
+    try{
+      const r=await fetch(url,{headers:{'Accept':'application/json'},signal:ctl.signal});
+      if(!r.ok)throw new Error('wiki '+r.status);
+      return await r.json();
+    }finally{clearTimeout(t);}
   };
   /* Hinglish sawaal par pehle Hindi Wikipedia — jawab apni bhasha me
      mile to English paragraph chipkana nahi padta. */
